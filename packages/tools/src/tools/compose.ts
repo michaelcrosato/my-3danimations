@@ -352,6 +352,8 @@ export const graphSim = defineTool<{ graph: string; script: string; character: s
   params: { type: "object", properties: { graph: DOC, script: DOC, character: { ...CHARACTER, default: "tiny" }, mapping: MAPPING, expect: { type: "string", description: "expected trace file" }, clips: CLIPS }, required: ["graph", "script"] },
   output: output({ script: "string?", graph: "string?", character: "string", steps: "integer", states: "array", events: "integer", hits: "array", went: "object?", rate: "array?", sensors: "object?", findings: "array", warnings: "array", trace: "string?", matches: "boolean?", diff: "string?", issues: "array" }),
   positionals: ["graph"],
+  // npm run sim names the script --input
+  aka: { input: "script" },
   examples: [{ args: { graph: "spec/graphs/Locomotion.json", script: "spec/sims/Walk_In_Place.json" }, expect: "findings" }],
   async run(a, ctx) {
     // every refusal first (a document, a clip, the character, a run too long), then the issues, then the run

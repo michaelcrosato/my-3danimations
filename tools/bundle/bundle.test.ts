@@ -4,8 +4,10 @@
 // fresh install links the m3a bin) and the published ones (exports, types and the m3a bin pointed at dist/, the bin
 // with its shebang, CHANGELOG.md, three's types an optional peer, the library's license naming its clips', "private"
 // kept unless made publishable; the tools' manual and m3a's skill, named by its "files"), the subset m3a.js carries,
-// the library it opens and its runCli running m3a calls on the example's files given as text, the manual's complete
-// example as the extractor reads it, its recorded form (the program on @m3a/three, its player recorded), its headless
+// the library it opens, its host's files in memory (what a tool writes read back, game.json's tiers, a sheet's PNG
+// bytes, paths named as the Node host names them) and its cli running m3a calls on the example's files, its own zlib
+// (any inflater reads it back), the install the pack's report ends with, the manual's complete example as the extractor
+// reads it, its recorded form (the program on @m3a/three, its player recorded), its headless
 // form and the stand-ins it imports (binding and playing as @m3a/three does, bit for bit, the two records equal), its
 // rewrite for m3a.js, its sh lines read as sh reads them, and how the check's `m3a mcp` step fails (a bin missing,
 // unable to start, exiting, writing what isn't JSON-RPC, never answering: each a failure, not a crash or a hang; fake
@@ -15,22 +17,24 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { inflateSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import { Animator, playable } from "../../packages/core/src/index.ts";
 import { checkGame } from "../../packages/library/src/index.ts";
 import { directory, licenseText, openLibrary } from "../../packages/library/src/node.ts";
 import * as threeApi from "../../packages/three/src/index.ts";
 import { character, loadGlb, variant } from "../../packages/three/test-characters/index.ts";
-import { runCli, tools } from "../../packages/tools/src/index.ts";
+import { tools } from "../../packages/tools/src/index.ts";
 import { ROOT } from "../run/cli.ts";
-import { BENCH_WORDS, jsSpecifiers, PACKAGES, packedChangelog, packReport, packSets, publishable, publishedExports, publishedManifest, REPOSITORY, stagedManifest, tiersOf, TOOLS_FILES, withDataLicenses } from "./build.ts";
+import { BENCH_WORDS, installLine, jsSpecifiers, PACKAGES, packedChangelog, packReport, packSets, publishable, publishedExports, publishedManifest, REPOSITORY, SKILL_LINE, stagedManifest, tiersOf, TOOLS_FILES, withDataLicenses } from "./build.ts";
+import { zlib } from "./deflate.ts";
 import { argvOf, callsOnSingle, completeExample, forSingle, HEADLESS, headlessForm, importsOf, PLAYED, RECORDED, recordedForm, sameRun, SECTION, STANDINS } from "./example.ts";
 import * as headless from "./headless.ts";
 import { MCP_TIMEOUT_MS, mcpTools } from "./mcp.ts";
 import * as recorded from "./recorded.ts";
-import { bundled } from "./runtime.ts";
-import { bundleData, ENTRIES, namesOf, OWN, readManifest } from "./single.ts";
+import { bundled, fileKey } from "./runtime.ts";
+import { BESIDE, bundleData, ENTRIES, moduleFile, namesOf, OWN, readManifest } from "./single.ts";
 
 const pkgOf = (p: string) => JSON.parse(readFileSync(join(ROOT, "packages", p, "package.json"), "utf8")) as Record<string, unknown>;
 const SETS = join(ROOT, "library/sets");
@@ -168,29 +172,94 @@ describe("the subset m3a.js carries", () => {
     const lib = openLibrary({ tiers: ["cc0", "cc-by"], warn: (m) => said.push(m) });
     expect(() => lib.verify()).not.toThrow();
     expect(lib.clip("QUATERNIUS_3D2DGE/Punch_Jab").tier).toBe("cc0");
-    expect(said).toEqual(["m3a.js carries CC0 clips alone (tools/bundle/manifest.json), no cc-by set: the packages carry them (npm install @m3a/library @m3a/library-cc-by)"]);
+    expect(said).toEqual(["m3a.js carries CC0 clips alone (tools/bundle/manifest.json), no cc-by set: the packages carry them (npm install @m3a/library @m3a/library-cc-by, or the m3a-library-cc-by tarball npm run pack writes)"]);
     expect(host.library!().library.search("jab").rows[0]!.id).toBe("QUATERNIUS_3D2DGE/Punch_Jab");
     // what opening it warned goes to every call it serves, not the first alone
     expect([host.library!(["cc0", "cc-by"]).warnings, host.library!(["cc0", "cc-by"]).warnings, host.library!().warnings]).toEqual([said, said, []]);
   });
-  it("runs m3a calls through its runCli as the bin does, the files given as text, each call's writes kept for the next", async () => {
-    const { host } = bundled(data), m3a = { runCli, tools, host };
+  it("runs m3a calls through its cli as the bin does, the files put in its host's, each call's writes kept for the next", async () => {
     const files = { "jab.json": '{ "format": "2.0", "id": "KNIGHT/Jab", "steps": [{ "op": "clip", "id": "QUATERNIUS_3D2DGE/Punch_Jab", "as": "jab" }] }', "g.json": '{ "format": "2.0", "id": "GRAPHS/Jab", "start": "jab", "states": { "jab": { "clip": "KNIGHT/Jab" } }, "transitions": [] }' };
-    // its host alone reads no files: a tool given a path answers E_HOST
-    expect((await tools.call("recipe.compile", { recipe: "jab.json" }, { host })).error).toMatchObject({ code: "E_HOST", message: expect.stringMatching(/reads no files \(jab\.json\); pass the text instead/) });
+    const m3a = bundled(data);
+    // a file its files hold none of: E_PATH, saying where a file goes (it reads no disk)
+    expect((await tools.call("recipe.compile", { recipe: "jab.json" }, { host: m3a.host })).error).toMatchObject({ code: "E_PATH", message: "can't read jab.json: m3a.js's files hold none (it reads no disk: put the file in host.files first, or pass its text)" });
     const said = await callsOnSingle(m3a, ["npx m3a recipe.compile jab.json      # writes check-output/recipe.compile/Jab.clip.json", "m3a graph.validate ./g.json --clips check-output/recipe.compile/Jab.clip.json"], files);
     expect(said.map((l) => l.split(":")[0])).toEqual(["recipe.compile jab.json", "graph.validate ./g.json"]);
-    await expect(callsOnSingle(m3a, ["m3a graph.validate g.json"], files)).rejects.toThrow(/^m3a graph\.validate g\.json exits 1 on m3a\.js:\n[^]*G-E009 states\.jab: clip KNIGHT\/Jab is not among the clips given/);
-    await expect(callsOnSingle(m3a, ["m3a recipe.compile nope.json"], files)).rejects.toThrow(/^m3a recipe\.compile nope\.json exits 1 on m3a\.js:\n[^]*no file nope\.json: the example has none, and no call before this one wrote it/);
+    // recipe.compile wrote its clip into the host's files, which the next call read back
+    expect(JSON.parse(m3a.host.files.get("check-output/recipe.compile/Jab.clip.json") as string)).toMatchObject({ id: "KNIGHT/Jab" });
+    await expect(callsOnSingle(bundled(data), ["m3a graph.validate g.json"], files)).rejects.toThrow(/^m3a graph\.validate g\.json exits 1 on m3a\.js:\n[^]*G-E009 states\.jab: clip KNIGHT\/Jab is not among the clips given/);
+    await expect(callsOnSingle(bundled(data), ["m3a recipe.compile nope.json"], files)).rejects.toThrow(/^m3a recipe\.compile nope\.json exits 2 on m3a\.js:\n[^]*can't read nope\.json: m3a\.js's files hold none/);
   });
-  it("gives every entry's names once: VERSION core's, PACKAGE m3a.js's own", async () => {
-    const names = await namesOf(), all = [...OWN, ...Object.values(names).flat()];
+  it("is usable from m3a.js alone: cli resolves to { exit, text }, license.check needs no game.json, game.json's tiers read from its files", async () => {
+    const { cli, host } = bundled(data);
+    const lc = await cli(["license.check", "--clips", "QUATERNIUS_3D2DGE/Punch_Jab"]);
+    expect([lc.exit, lc.text.split("\n")[0]]).toEqual([0, "license.check 1 clip (tiers cc0): PASS, 0 credits owed"]);
+    expect([(await cli(["serch", "jab"])).exit, (await cli(["search", "jab"])).text.split("\n")[0]]).toEqual([2, expect.stringMatching(/^search "jab": /)]);
+    await expect(cli("search jab" as unknown as string[])).rejects.toThrow(new TypeError('cli takes the command\'s words as an array, as cli(["search", "jab"]), not string'));
+    // game.json in its files: its tiers, a tier m3a.js doesn't carry warned; one it can't read refused (E_GAME)
+    const game = await cli(["license.check"], { files: { "game.json": '{ "tiers": ["cc0", "cc-by"], "clips": ["QUATERNIUS_3D2DGE/Punch_Jab"] }' } });
+    expect([game.exit, game.text.split("\n").slice(0, 2)]).toEqual([0, [expect.stringMatching(/^license\.check game\.json's 1 clip \(tiers cc0, cc-by\): PASS/), expect.stringMatching(/^warning: m3a\.js carries CC0 clips alone \(tools\/bundle\/manifest\.json\), no cc-by set/)]]);
+    host.files.set("game.json", '{ "tiers": ["cc0", "gold"] }');
+    expect(() => host.library!()).toThrow(expect.objectContaining({ code: "E_GAME" }));
+    host.files.delete("game.json");
+    expect(host.library!().tiers).toEqual(["cc0"]);
+  });
+  it("gives a sheet's image back as PNG bytes, in the call's pngs and in its files", async () => {
+    const { host } = bundled(data), pngs = new Map<string, Uint8Array>();
+    const r = await tools.call("sheet", { clip: "QUATERNIUS_3D2DGE/Punch_Jab", frames: 4 }, { host, pngs });
+    const path = (r.data as { image: string }).image, png = host.files.get(path) as Uint8Array;
+    expect([r.status, path.startsWith("check-output/sheet/"), [...png.subarray(0, 8)], [...pngs.values()][0]]).toEqual(["ok", true, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], png]);
+    // its IDAT inflates (Node's zlib) to the image's scanlines: a filter byte and four bytes a pixel each row
+    const { width, height } = r.data as { width: number; height: number }, dv = new DataView(png.buffer, png.byteOffset), idat: Uint8Array[] = [];
+    for (let at = 8; at < png.length; at += 12 + dv.getUint32(at)) if (String.fromCharCode(...png.subarray(at + 4, at + 8)) === "IDAT") idat.push(png.subarray(at + 8, at + 8 + dv.getUint32(at)));
+    expect(inflateSync(Buffer.concat(idat)).length).toBe(height * (1 + width * 4));
+  });
+  it("names its files as the Node host does: relative, \".\" and \"..\" resolved, nothing absolute or outside", () => {
+    expect(["a/./b/../c.json", "./x.json", "a\\b.json"].map(fileKey)).toEqual(["a/c.json", "x.json", "a/b.json"]);
+    for (const [p, why] of [["", "is empty"], ["/etc/x", "is absolute"], ["C:/x", "is absolute"], ["a/../../x", "is outside the working directory"]]) {
+      expect(() => fileKey(p!), p).toThrow(expect.objectContaining({ code: "E_PATH", message: expect.stringContaining(why!) }));
+    }
+  });
+  it("gives every entry's names once: VERSION core's, PACKAGE m3a.js's own, the test characters beside them", async () => {
+    const names = await namesOf(), all = [...OWN, ...Object.values(BESIDE).flat(), ...Object.values(names).flat()];
     expect(Object.keys(names)).toEqual([...ENTRIES]);
     expect(new Set(all).size).toBe(all.length);
     expect(names["@m3a/core"]).toContain("VERSION");
-    expect(["Animator", "metrics", "readGltf", "Library", "tools"].every((n) => all.includes(n))).toBe(true);
+    expect(["Animator", "metrics", "readGltf", "Library", "tools", "cli", "character", "variant", "TEST_SEEDS"].every((n) => all.includes(n))).toBe(true);
+    // bind is core's (a skeleton to the profile): @m3a/three's bind(scene) is not among them
+    expect(names["@m3a/core"]).toContain("bind");
+    // m3a.js's entry names each module by this checkout's file, wherever the entry lies
+    for (const m of [...ENTRIES, ...Object.keys(BESIDE)]) expect([m, moduleFile(m).startsWith(join(ROOT, "packages/"))]).toEqual([m, true]);
     // the stand-ins the complete example's headless form imports run on it too
     expect(() => forSingle(readFileSync(join(import.meta.dirname, "headless.ts"), "utf8"), all)).not.toThrow();
+  });
+});
+
+describe("m3a.js's zlib", () => {
+  /** `n` bytes of a fixed pseudo-random sequence over `alphabet` letters. */
+  const noise = (n: number, alphabet = 256) => {
+    let s = 7;
+    return Uint8Array.from({ length: n }, () => ((s = (Math.imul(s, 1103515245) + 12345) >>> 0) >>> 16) % alphabet);
+  };
+  it("writes a stream node:zlib inflates back to the input, every match length and distance, the same bytes each run", () => {
+    const text = new TextEncoder().encode("a walk, a run, a jab; ".repeat(4000)), far = new Uint8Array(70000);
+    far.set(noise(32768), 0);
+    far.set(noise(32768), 32768); // the same bytes again, 32 KB back: the farthest distance deflate takes
+    const cases = [new Uint8Array(0), Uint8Array.of(9), new Uint8Array(100000), noise(200000), noise(50000, 3), text, far, Uint8Array.from({ length: 2000 }, (_, i) => (i % 517 < 258 ? 1 : i & 0xff))];
+    for (const [i, raw] of cases.entries()) expect([i, Buffer.compare(inflateSync(zlib(raw)), Buffer.from(raw))]).toEqual([i, 0]);
+    expect([zlib(noise(5000)), zlib(new Uint8Array(100000)).length < 1000]).toEqual([zlib(noise(5000)), true]);
+  });
+});
+
+describe("the install npm run pack's report ends with", () => {
+  it("is one npm install of the default packs' tarballs by absolute path and three, the opt-in packs apart, and the skill's copy", () => {
+    const packs = Object.fromEntries([...PACKAGES, "library-cc-by", "library-cmu"].map((k) => [k, { tarball: `.cache/pack/m3a-${k}-1.0.0.tgz`, files: [], bytes: 0, stage: "" }]));
+    const { install, optIn } = installLine(packs, "0.182.0"), abs = (k: string) => resolve(`.cache/pack/m3a-${k}-1.0.0.tgz`);
+    expect(install).toBe(`npm install ${PACKAGES.map(abs).join(" ")} three@0.182.0`);
+    expect(optIn).toEqual([abs("library-cc-by"), abs("library-cmu")]);
+    expect(SKILL_LINE).toBe("mkdir -p .claude/skills && cp -r node_modules/@m3a/tools/skills/m3a .claude/skills/");
+    // the skill it copies is the one @m3a/tools packs, and three the version @m3a/three's peer names
+    expect(TOOLS_FILES["skills/m3a"]).toBeDefined();
+    expect((pkgOf("three").peerDependencies as Record<string, string>).three).toBe("0.182.0");
   });
 });
 

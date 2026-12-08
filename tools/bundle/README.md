@@ -26,14 +26,24 @@ is committed, and nothing here publishes: `publish.yml` does, [below](#publishin
 - **The single file** (`single.ts`, `runtime.ts`): `single/m3a.js`, one self-contained ES module for agents that can't
   install packages. It holds `@m3a/core`, `sensors`, `io`, `library` and `tools`' API, every name once, plus the CC0
   clips that `manifest.json` lists (a game manifest: `tiers: ["cc0"]` and its clips; every clip the manual's complete
-  example names among them, which `bundle.test.ts` checks). `openLibrary()` opens those
+  example names among them, which `bundle.test.ts` checks), and no other. `openLibrary()` opens those
   clips, verified with core's SHA-256, and `tools.call(name, args, { host })` runs a tool on them. Its opening comment
   carries the code's MIT license, the credits block and the license text of every tier it includes, which are also
-  exported as `CREDITS` and `LICENSES`. three.js and `@m3a/three`'s API are left out (only its three-free test-character generator is inside, for
-  `gen-<seed>`). An agent that can't install packages
+  exported as `CREDITS` and `LICENSES`. three.js and `@m3a/three`'s API are left out: only its three-free test
+  characters are inside, exported (`character`, `variant`, `TEST_SEEDS`: `character(variant(7)).glb` is a rig's
+  bytes) and read by the tools' `gen-<seed>`. Its `bind` is `@m3a/core`'s (a skeleton to the humanoid profile), not
+  `@m3a/three`'s `bind(scene)`. An agent that can't install packages
   can't install three either, and the API it can use is headless (find, make, check, export, the tools). A bundled
   three would also triple the file and sit beside a game's own copy, whose objects fail the other copy's `instanceof`.
   m3a.js has no Node built-in either (it runs in a browser), so `@m3a/sensors/node`'s `writePng` isn't in it.
+- **m3a.js's host** (`runtime.ts`): it reads no disk, so it keeps files in memory, `host.files` (a `Map` by path
+  relative to the working directory, named as the Node host names them: `fileKey`). A caller puts a recipe's text or a
+  `.glb`'s bytes there; what a tool writes stays there and the calls after it read it back (`recipe.compile`'s clip),
+  `game.json`'s `"tiers"` included (without one, a call's clips and tiers are what `license.check` checks). A file it
+  holds none of is `E_PATH`, saying to put it there or pass its text. Images (`sheet`, `film`) come back as PNG bytes,
+  in the call's `pngs` and under `check-output/<tool>/`, compressed by `deflate.ts` (one fixed-Huffman deflate block
+  over LZ77 matches; any inflater reads it). `cli(["search", "jab"], { files })` runs an m3a command line on that host
+  and resolves to `{ exit, text }`, what the bin would exit with and print.
 
 `--check` also proves the build, failing on any of these:
 - a set in the wrong pack;
@@ -49,9 +59,12 @@ is committed, and nothing here publishes: `publish.yml` does, [below](#publishin
   help`, `npx m3a version`, `m3a mcp`'s `tools/list` and `openLibrary` over the opt-in packs;
 - the complete example's headless form, run there and on m3a.js, failing on either, printing otherwise on the two, or
   playing otherwise than the example did on `@m3a/three`;
-- the complete example's m3a calls on m3a.js, through its own `runCli`, each exiting 0 as on the packages.
+- the complete example's m3a calls on m3a.js, through its own `cli`, each exiting 0 as on the packages.
 
-A step that fails says why and the rest still run, so the report always prints. `m3a mcp` (`mcp.ts`) fails its step
+A step that fails says why and the rest still run, so the report always prints. Its `next:` is the install a game
+pastes once the packs are built: one `npm install` of the six default tarballs by absolute path and `three` at
+`@m3a/three`'s peer version, the line that copies m3a's skill into `.claude/skills/`, and the opt-in packs' tarballs,
+which that install takes beside them (`build.ts`, `installLine`, `SKILL_LINE`). `m3a mcp` (`mcp.ts`) fails its step
 when npm linked no bin (a `"bin"` naming a file the tarball lacks), the server can't start, exits or writes what isn't
 JSON-RPC first, or doesn't answer `tools/list` within 30 s; it is stopped either way, so the gate never hangs on it.
 
@@ -59,8 +72,9 @@ JSON-RPC first, or doesn't answer `tools/list` within 30 s; it is stopped either
 
 The complete example is the section of `packages/tools/MANUAL.md` whose heading starts with `## A complete example`,
 read as `packages/tools/test/manual.test.ts` reads it. No info string needs adding: the heading is the marker.
-- Its json blocks named as files (```` ```json knight.json ````) are written into the scratch project, with
-  `character.glb`, a generated test character (`@m3a/three/test-characters`), which the manual says a game has.
+- Its json blocks named as files (```` ```json knight.json ````) are written into the scratch project, and nothing
+  else: the example runs as a fresh project has it, without a `character.glb` (it binds a generated test character,
+  `@m3a/three/test-characters`, when the project has none; `manual.test.ts` runs the branch that reads one).
 - Its ts blocks run in order as one program, `example.ts`: their imports merged at the top, their names shared, and
   `@m3a/three`'s player recorded (below). A block marked `norun` is left out.
 - Its sh lines are m3a calls (`m3a ...` or `npx m3a ...`), run after it in order through the installed bin. Each must
@@ -74,7 +88,8 @@ runs another one: a manual (`.md`), its section read the same way, or a program 
 The complete example binds a three.js character (`@m3a/three`'s `bind` and `attach`, `@m3a/three/test-characters`'
 `loadGlb`) and writes a PNG through Node (`@m3a/sensors/node`'s `writePng`). m3a.js leaves those out by design, so
 m3a.js runs the example's headless form (`example.ts`, `headlessForm`): the same program, the same files and clips,
-with those four names taken from `headless.ts` and what they saw printed at the end. On the installed packages and on
+with those four names taken from `headless.ts` and what they saw printed at the end (the test characters' `character`
+and `variant` pass through it from their three-free generator, as m3a.js exports them). On the installed packages and on
 m3a.js it must print the same, bit for bit, and it must play as the example does on `@m3a/three` itself:
 - `loadGlb` reads the character's skeleton from its glTF nodes (`@m3a/io`'s `parseGlb`, `skeletonOfGltf`);
 - `bind` recognizes and binds it with core's solver as `@m3a/three`'s bind does, each foot's last bone ending on the
@@ -96,10 +111,10 @@ same record at the end.
 On m3a.js the example's `@m3a/*` imports are taken from `./m3a.js`. Anything else (`three`, a name of `@m3a/three`
 that `headless.ts` doesn't stand in for, another Node entry) is refused before it runs, and named. The example's m3a
 calls run on m3a.js too (`callsOnSingle`): each sh line, read as sh reads it (`argvOf`; what only a shell makes
-something of, such as a pipe, a redirection or `$`, is refused and named), goes through m3a.js's own `runCli`. m3a.js
-reads no files (a tool given a path answers `E_HOST`: pass the text instead), so its host is given the example's
-files as text and keeps what each call writes for the calls after it (`recipe.compile`'s clip, which `graph.sim`
-reads). Each call must exit 0, as it does on the packages.
+something of, such as a pipe, a redirection or `$`, is refused and named), goes through m3a.js's own `cli`. m3a.js
+reads no disk, so its host's files are given what the scratch project holds after the program ran (the example's json
+files and what its program wrote) and keep what each call writes for the calls after it
+(`recipe.compile`'s clip, which `graph.sim` reads). Each call must exit 0, as it does on the packages.
 
 ## Publishing (O2, answered 2026-10-22)
 

@@ -3,9 +3,11 @@
 // id with other arguments is refused) and if_revision, nested objects closed, a value off every form of an anyOf told
 // what is wrong within the one form of its type, output schemas enforced, failures as replies, the one-line verdict and
 // 20-line text (many images folded), and the CLI's parsing, help (the index uncut, every example, though a schema
-// carries only the first), exit codes and --request-id refusal.
+// carries only the first), exit codes and --request-id refusal; another command's spelling of a parameter (aka) told
+// the parameter, and runCli called off its signature refused with a TypeError.
 import { describe, expect, it } from "vitest";
 import { commandLine, parseCall, runCli } from "../src/cli.ts";
+import { graphSim } from "../src/tools/compose.ts";
 import { CONSOLE_KEY, defineTool, EXIT, imageTokens, installConsole, memoryStore, Registry, render, reply, ToolError } from "../src/registry/index.ts";
 
 const noop = { verdict: "ok", data: {}, next: "nothing" };
@@ -42,6 +44,9 @@ describe("defineTool", () => {
     expect(() => tool({ edit: {} })).toThrow(/give edit.revision\(args, ctx\), so if_revision is checked/);
     expect(() => tool({ params: { type: "object", properties: { "dry-run": { type: "boolean" } } } })).toThrow('rename it "dry_run", which the CLI spells --dry-run');
     expect(() => new Registry([tool(), tool()])).toThrow(/defined twice/);
+    const n = { type: "object", properties: { n: { type: "integer" } } } as const;
+    expect(() => tool({ params: n, aka: { count: "m" } })).toThrow('aka "count" names "m", which is not one of its parameters');
+    expect(() => tool({ params: n, aka: { n: "n" } })).toThrow(/aka "n" is a parameter's own name/);
   });
   it("adds verbose (and an edit's if_revision and request_id) and the examples to the schema", () => {
     const { edit } = counter();
@@ -64,6 +69,15 @@ describe("Registry.call", () => {
     const r = await reg.call("demo_sett");
     expect(r).toMatchObject({ tool: "m3a", status: "usage", error: { code: "E_TOOL", message: 'no tool "demo_sett"; did you mean "demo.set"?' } });
     expect((await reg.call("demo_set", { value: 3 })).status).toBe("ok"); // MCP's spelling of the name
+  });
+  it("names the parameter another command's spelling stands for (aka), on the API and the CLI, and takes it nowhere", async () => {
+    const sim = tool({ name: "demo.sim", params: { type: "object", properties: { graph: { type: "string" }, script: { type: "string" } } }, positionals: ["graph"], aka: { input: "script" } });
+    const r = await new Registry([sim]).call("demo.sim", { graph: "g", input: "s" });
+    expect([r.status, r.error?.message]).toEqual(["usage", 'unknown argument "input"; did you mean "script"? (demo.sim calls it script; takes graph, script, verbose)']);
+    expect(parseCall(sim, ["g", "--input", "s"])).toBe('unknown flag "--input"; did you mean "--script"? (demo.sim calls it --script) (demo.sim takes --graph --script --verbose --json --help)');
+    expect(Object.keys(sim.schema.properties!)).toEqual(["graph", "script", "verbose"]);
+    // graph.sim's, as npm run sim spells it
+    expect(parseCall(graphSim, ["spec/graphs/Locomotion.json", "--input", "spec/sims/Walk_In_Place.json"])).toMatch(/^unknown flag "--input"; did you mean "--script"\? \(graph.sim calls it --script\)/);
   });
 
   it("applies a retried request_id once and refuses the same id with other arguments", async () => {
@@ -216,6 +230,12 @@ describe("the CLI", () => {
     const durable = new Registry([counter().edit], { ...memoryStore(), durable: true });
     const helpOf = async (reg: Registry) => (await cliOf(reg)("help", "demo.set")).text;
     expect([await helpOf(counter().reg), await helpOf(durable)]).toEqual([expect.stringContaining(mark), expect.not.stringContaining(mark)]);
+  });
+  it("runCli refuses a call off its signature with a TypeError naming it (m3a.js's cli is the one-argument form)", async () => {
+    const { reg } = counter(), { io: x } = io();
+    await expect(runCli(reg, "demo.set 2" as unknown as string[], x)).rejects.toThrow(new TypeError(`runCli(registry, argv, io): argv is not one; give the tools' Registry (tools), the command's words (["search", "jab"]) and { print, write, host } (in m3a.js, cli(["search", "jab"]) runs a command line on its host)`));
+    await expect(runCli(["demo.set"] as unknown as Registry, ["2"], x)).rejects.toThrow(/^runCli\(registry, argv, io\): the registry is not one;/);
+    await expect(runCli(reg, ["demo.set", "2"], {} as typeof x)).rejects.toThrow(/^runCli\(registry, argv, io\): io is not one;/);
   });
   it("puts only a tool's first example in its schema, and help lists them all", async () => {
     const two = tool({ params: { type: "object", properties: { n: { type: "integer" } } }, examples: [{ args: { n: 1 } }, { args: { n: 2 } }] });

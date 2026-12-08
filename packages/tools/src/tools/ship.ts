@@ -36,10 +36,15 @@ async function originsOf(ctx: ToolContext, given: string): Promise<{ label: stri
 }
 
 /** game.json's clips and ships, and whether there is one (the host reads its tiers, and refuses a file that isn't a JSON
- *  object first); E_GAME (usage) when they aren't clip ids and a boolean. */
+ *  object first); E_GAME (usage) when they aren't clip ids and a boolean. A surface that reads no files (E_HOST) has
+ *  no game.json: the call's clips, set and tiers are what it checks. */
 async function gameOf(ctx: ToolContext): Promise<{ clips?: string[]; ships?: boolean; found: boolean }> {
   ctx.library(); // game.json's tiers, read and checked by the host
-  const text = await ctx.tryRead("game.json"), g = JSON.parse(text ?? "{}") as { clips?: unknown; ships?: unknown };
+  const text = await ctx.tryRead("game.json").catch((err: unknown) => {
+    if (err instanceof ToolError && err.code === "E_HOST") return null;
+    throw err;
+  });
+  const g = JSON.parse(text ?? "{}") as { clips?: unknown; ships?: unknown };
   if ((g.clips !== undefined && !listed(g.clips)) || (g.ships !== undefined && typeof g.ships !== "boolean")) throw new ToolError("E_GAME", 'game.json\'s "clips" lists one clip id or more ("SET/Name"), none blank, and its "ships" is true or false', true);
   return { ...(g as { clips?: string[]; ships?: boolean }), found: text !== null };
 }

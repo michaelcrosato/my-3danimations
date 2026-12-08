@@ -16,8 +16,9 @@
 // first element), as must the quoted values it gives (`// "local"`). Its sh blocks' lines are m3a calls, run meanwhile
 // in that directory through the m3a command in process, each to exit 0; a ts block below an sh block waits for it (the
 // program reads a line on stdin per sh block run). A hit event a recipe adds sits at its clip's measured strike. The
-// directory holds what the manual says a game has: character.glb (a generated test character), mocap.gltf (tier 1b's
-// rig and its three animations). And the manual's tool list is the registry's (tools/manual/toollist.ts), its clip ids
+// directory holds what the manual says a game has: character.glb (a generated test character, so the complete
+// example's branch for a game's own rig runs here; `npm run pack -- --check` runs it without one, on the test rig it
+// makes), mocap.gltf (tier 1b's rig and its three animations). And the manual's tool list is the registry's (tools/manual/toollist.ts), its clip ids
 // are the library's, each name it gives with its entry ("`LibraryError` (from `@m3a/library`)") is that entry's export
 // and the MCP command its prose gives (`npx m3a mcp`) the installed package's bin, as a .mcp.json block's is; the tools
 // it names are tools and its prose's calls parse as the m3a command parses them (each giving its tool's required

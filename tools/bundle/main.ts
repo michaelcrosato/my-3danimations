@@ -18,9 +18,11 @@
 // design (./single.ts), served by ./headless.ts, which binds and plays as @m3a/three does; it prints what those saw,
 // every pose's fingerprint and each Animator's hash. On the packages the example runs with @m3a/three's player recorded
 // the same way (./recorded.ts), which the headless form's record must equal; on m3a.js its m3a calls run through
-// m3a.js's own runCli, the example's files given as text (./example.ts `callsOnSingle`). Nothing is published (O2).
+// m3a.js's own cli, given the files the example has and its program wrote (./example.ts `callsOnSingle`). The example
+// runs as written, given its named files alone. Nothing is published (O2); the report ends with the install a game
+// pastes (the default packs' tarballs by absolute path, three, the skill's copy line, the opt-in packs named).
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -29,7 +31,7 @@ import { checkVerdicts } from "../qa/library.ts";
 import { qa, type LibraryClip } from "../qa/qa.ts";
 import { finish, fmtMs, parseArgs, ROOT, usage, type Report, type Step } from "../run/cli.ts";
 import { check as versionCheck } from "../version.ts";
-import { BENCH_WORDS, build, OUT, REPOSITORY, TOOLS_FILES, type Packed } from "./build.ts";
+import { BENCH_WORDS, build, installLine, OUT, REPOSITORY, SKILL_LINE, TOOLS_FILES, type Packed } from "./build.ts";
 import { callsOnSingle, completeExample, forSingle, headlessForm, PLAYED, RECORDED, recordedForm, sameRun, SECTION, STANDINS, type Example, type SingleCli } from "./example.ts";
 import { mcpTools } from "./mcp.ts";
 import { buildSingle, bundleData, readManifest } from "./single.ts";
@@ -51,11 +53,30 @@ function run(cmd: string, args: readonly string[], cwd: string, input?: string):
   return { ok: r.status === 0, out: `${r.stdout ?? ""}${r.stderr ?? ""}${r.error ? String(r.error) : ""}`, last: (r.stdout ?? "").trimEnd().split("\n").pop() ?? "" };
 }
 
-/** Writes what the example reads into a project: its named json files, and character.glb (a generated test character,
- *  what the manual says a game has). */
-function gameFiles(dir: string, ex: Example & { glb: Uint8Array }): void {
+/** Writes the example's named json files into a project, and nothing else: the example as written makes what else it
+ *  reads (its character.glb, a generated test character, when the project has none). */
+function gameFiles(dir: string, ex: Example): void {
   for (const [f, text] of Object.entries(ex.files)) writeFileSync(join(dir, f), text);
-  writeFileSync(join(dir, "character.glb"), ex.glb);
+}
+
+/** The files a run left at the top of `dir`, by name, but `skip` (the check's own: m3a.js, its stand-ins, the
+ *  programs): what the example's m3a calls may read on m3a.js, which reads no disk. */
+function filesIn(dir: string, skip: readonly string[]): Record<string, Uint8Array> {
+  return Object.fromEntries(readdirSync(dir, { withFileTypes: true }).filter((f) => f.isFile() && !skip.includes(f.name)).map((f) => [f.name, new Uint8Array(readFileSync(join(dir, f.name)))]));
+}
+
+/** The report's next step once the packs are built: in a game project, the one `npm install` of the default packs by
+ *  absolute path with three at @m3a/three's peer, and the skill's copy line, each on a line of its own, ready to paste;
+ *  then the opt-in packs that install takes, m3a.js, and (unchecked) the check. */
+function installNext(packs: Readonly<Record<string, Packed>>, checked: boolean): string {
+  const three = (JSON.parse(readFileSync(join(ROOT, "packages/three/package.json"), "utf8")) as { peerDependencies: { three: string } }).peerDependencies.three;
+  const { install, optIn } = installLine(packs, three);
+  return [
+    "in a game project (Node 24.2 or later), install the packs, then give its agent m3a's skill:",
+    install,
+    SKILL_LINE,
+    `opt in to the cc-by or cmu clips by adding ${optIn.join(" or ")} to that install (and their tier to game.json's "tiers"); one file without installing: ${join(OUT, "single/m3a.js")}; ${checked ? "nothing is published here (publish.yml publishes, D130)" : "npm run pack -- --check proves them"}`,
+  ].join("\n");
 }
 
 /** The tiers of the sets a pack's files hold (`sets/<SET>/...`), read from its staged manifests. */
@@ -72,7 +93,7 @@ if (import.meta.main) {
   } catch (err) {
     usage("pack", err, FLAGS);
   }
-  const t0 = performance.now(), steps: Step[] = [], check = Boolean(parsed.flags.check), state: { packs?: Record<string, Packed>; single?: Awaited<ReturnType<typeof buildSingle>>; example?: Example & { where: string; glb: Uint8Array }; scratch?: string; printed?: string; played?: string } = {};
+  const t0 = performance.now(), steps: Step[] = [], check = Boolean(parsed.flags.check), state: { packs?: Record<string, Packed>; single?: Awaited<ReturnType<typeof buildSingle>>; example?: Example & { where: string }; scratch?: string; printed?: string; played?: string } = {};
   const step = async (name: string, fn: () => string | Promise<string>, needs: (keyof typeof state)[] = []) => {
     const s = performance.now(), missing = needs.filter((k) => state[k] === undefined);
     try {
@@ -171,13 +192,12 @@ if (import.meta.main) {
       return `${clips.length} clips: ${pass} pass, ${clips.length - pass} carry their baseline; m3a.js's sensors read each as the packages' do`;
     }, ["single"]);
     await step("examples", async () => {
-      // --example: a manual read as packages/tools/MANUAL.md is, or a program run alone as the complete example; with
-      // it, what the manual says a game has beside the example's own files: a character (a generated test character)
+      // --example: a manual read as packages/tools/MANUAL.md is, or a program run alone as the complete example; each
+      // runs as written, given its own files alone (no character: the example makes one when the project has none)
       const file = typeof parsed.flags.example === "string" ? resolve(parsed.flags.example) : null, program = file !== null && !file.endsWith(".md");
       const md = file !== null && !program ? file : join(ROOT, "packages/tools/MANUAL.md"), shown = (f: string) => (relative(ROOT, f).startsWith("..") ? f : relative(ROOT, f));
       const ex = program ? { files: {}, program: readFileSync(file, "utf8"), sh: [], blocks: 1 } : completeExample(readFileSync(md, "utf8"), shown(md));
-      const { character, variant } = await import("../../packages/three/test-characters/index.ts");
-      state.example = { ...ex, where: program ? shown(file) : `${shown(md)}'s "${SECTION}" section`, glb: character(variant(1)).glb };
+      state.example = { ...ex, where: program ? shown(file) : `${shown(md)}'s "${SECTION}" section` };
       return `the complete example: ${state.example.where}${program ? " (--example)" : ""}`;
     });
     await step("scratch install", () => {
@@ -210,7 +230,7 @@ if (import.meta.main) {
         if (!c.ok) throw new Error(`${line} failed in ${dir}:\n${c.out}`);
       }
       const hashes = (JSON.parse(r.last) as { hashes: string[] }).hashes;
-      return `${ex.blocks} ts block${ex.blocks === 1 ? "" : "s"} as one program, with ${[...Object.keys(ex.files), "character.glb"].join(", ")} (Animator ${hashes.join(", ") || "none attached"}); ${ex.sh.length} m3a call${ex.sh.length === 1 ? "" : "s"}, each exiting 0`;
+      return `${ex.blocks} ts block${ex.blocks === 1 ? "" : "s"} as one program, given ${Object.keys(ex.files).join(", ") || "no file"} alone (Animator ${hashes.join(", ") || "none attached"}); ${ex.sh.length} m3a call${ex.sh.length === 1 ? "" : "s"}, each exiting 0`;
     }, ["scratch", "example"]);
     await step("headless example on the packages", () => {
       const ex = state.example!, dir = state.scratch!;
@@ -255,9 +275,11 @@ if (import.meta.main) {
         const r = run(process.execPath, ["headless-example.ts"], dir);
         if (!r.ok) throw new Error(`node headless-example.ts (${ex.where}, headless) on m3a.js failed:\n${r.out}`);
         if (state.printed !== undefined && r.out !== state.printed) throw new Error(`it prints otherwise than on the packages:\n${r.out}\n-- on the packages:\n${state.printed}`);
-        // its m3a calls on m3a.js itself: its runCli, the example's files given as text (m3a.js reads no files)
-        const m3a = (await import(pathToFileURL(state.single!.file).href)) as SingleCli, said = await callsOnSingle(m3a, ex.sh, { ...ex.files, "character.glb": ex.glb });
-        return `${ex.where}, headless: ${state.printed === undefined ? "ran" : "the same output as on the packages, bit for bit"}; ${said.length} m3a call${said.length === 1 ? "" : "s"} through m3a.js's runCli, each exiting 0`;
+        // its m3a calls on m3a.js itself: its cli, given the files the example has and its program wrote (m3a.js reads
+        // no disk)
+        const m3a = (await import(pathToFileURL(state.single!.file).href)) as SingleCli;
+        const said = await callsOnSingle(m3a, ex.sh, filesIn(dir, ["m3a.js", "package.json", basename(STANDINS), "headless-example.ts"]));
+        return `${ex.where}, headless: ${state.printed === undefined ? "ran" : "the same output as on the packages, bit for bit"}; ${said.length} m3a call${said.length === 1 ? "" : "s"} through m3a.js's cli, each exiting 0`;
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }
@@ -272,7 +294,7 @@ if (import.meta.main) {
     steps,
     warnings: [],
     ms,
-    next: ok ? (check ? "nothing is published here (publish.yml publishes, D130): the tarballs and m3a.js are in .cache/pack/" : "npm run pack -- --check proves them") : `fix the failing steps${state.scratch && !ok ? ` (the scratch project is kept: ${state.scratch})` : ""}`,
+    next: ok ? installNext(state.packs!, check) : `fix the failing steps${state.scratch && !ok ? ` (the scratch project is kept: ${state.scratch})` : ""}`,
   };
   finish(report, parsed);
 }

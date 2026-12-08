@@ -35,7 +35,7 @@ heights a second" scale with a body's hip height `H0`: one clip fits every body.
 ## A complete example: walk, attack, react
 
 A knight walks, slashes (damage on a `hit` event at the blade's strike) and flinches from the waist up when struck.
-The slash with its event is a recipe; 0.479 s is the slash's measured strike (`m3a show MESH2MOTION/Sword_Attack`, or
+The slash with its event is a recipe; 0.479 s is its measured strike (`m3a show MESH2MOTION/Sword_Attack`, or
 `clip.facts.strike[0]`).
 
 ```json slash.json
@@ -74,11 +74,11 @@ it; `hurt` flinches an upper-body layer while the legs go on.
 The game: compile the recipe, serve the graph its clips, step it every frame.
 
 ```ts
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { Animator, playable, recipe } from "@m3a/core";
 import { openLibrary } from "@m3a/library/node";
 import { attach, bind } from "@m3a/three";
-import { loadGlb } from "@m3a/three/test-characters";
+import { character, loadGlb, variant } from "@m3a/three/test-characters";
 
 const library = openLibrary();                                 // the CC0 default pack
 const read = (file: string) => JSON.parse(readFileSync(file, "utf8"));
@@ -89,8 +89,9 @@ const clips = (id: string) => {
   return playable(clip, rest);
 };
 const knight = read("knight.json");
+const glb = existsSync("character.glb") ? readFileSync("character.glb") : character(variant(7)).glb;  // or a test rig (tests, bodies unlike yours)
 // in Node or a page; a textured .glb in Node takes { textures: false }
-const scene = (await loadGlb(readFileSync("character.glb"), { textures: false })).scene;
+const scene = (await loadGlb(glb, { textures: false })).scene;
 const bound = bind(scene);
 const animator = new Animator(bound.core).play(knight, clips);   // throws E_GRAPH naming each issue
 const player = attach(animator, bound);
@@ -139,7 +140,7 @@ const hits = library.search("sword slash", { limit: 5 }).rows;  // ranked: { id,
 const { clip, rest } = library.clip("MESH2MOTION/Walk_Large");  // and its set and tier
 ```
 
-Pick clips by their rows, and check one with `m3a describe <id>` first: sets differ (one set's knockback gets
+Pick clips by their rows; check one with `m3a describe <id>` first: sets differ (one set's knockback gets
 back up). Ids are `SET/Name`; an `_RM` clip carries its own root travel.
 
 **Tiers.** A game sees the CC0 default pack unless it opts in twice: `"tiers"` in `game.json` (for the tools) and
@@ -151,12 +152,11 @@ with `.code` `E_TIER`, naming the opt-in (`E_NO_SET` without its pack, `E_NO_CLI
 ## Fit: bind the character
 
 ```ts
-import { TEST_SEEDS, character, variant } from "@m3a/three/test-characters";
+import { TEST_SEEDS } from "@m3a/three/test-characters";
 
 bound.report.text;                    // how it was recognized, confidence, missing bones (at most 20 lines)
 bound.report.patch;                   // the mapping: edit it and bind(scene, { mapping }) again
 bound.core.rest.H0;                   // the hip height (mm)
-bind((await loadGlb(character(variant(7)).glb)).scene);   // a test character: for tests, or bodies unlike yours
 variant(7).id;                        // "gen-7"; TEST_SEEDS, 0 to 19, give every build and naming
 ```
 
@@ -191,8 +191,7 @@ a.remove("hurt");
 - **Root motion**: `player.travel` (a three `Vector3`, metres, the way the model faces: not always +Z) is the last
   update's move: add it to the character's position and planted feet stay put. `player.moved` the same in the
   character's frame (`forward`, `right` mm, `yaw` degrees); `player.root` where it stands; `player.pose` the last pose
-  (`points`, `joints`, `hips`, `local`); `player.apply()` writes the pose without a step, `player.bound` is
-  `bound`.
+  (`points`, `joints`, `hips`, `local`); `player.apply()` writes the pose without a step.
 - **Matching speed**: `contact.contactRoot(c, rest, c.contacts)` is a playable clip's path on a body,
   `{ root(t), speed }` (`root(t)`: `{ forward, right, yaw }`, mm and degrees; `speed`: mean mm/s, 0 if no foot plants:
   pick another clip). For v m/s play a loop at `speed: (v * 1000) / own`, `own` its speed on `bound.core.rest` (0.5 to
@@ -362,7 +361,7 @@ mine.clip("MOCAP/Wave_Short").tier;                               // "local"
 ## Grow: contribute to the library
 
 `m3a library submit <clip> --by "<who made it>"` sends a clip (compiled: a recipe takes no `--by`) to the intake queue
-(`.cache/intake/`, or the hosted one); `m3a library status [<id>]` lists yours: `submitted`, then `bounced` (with the
+(the hosted one; else `.cache/intake/`, this machine's alone); `m3a library status [<id>]` lists yours: `submitted`, then `bounced` (with the
 fix) or `awaiting review`: the owner adopts each. It is `CC0-1.0`, or keeps the license and credit of the CC BY
 or CMU clip it derives from; its provenance gives its method and tool (`recipe.compile` writes them), who made it
 (`--by`: an agent with its human), a model's prompt (`--prompt`) and a learned motion model's training-data
@@ -411,7 +410,7 @@ npx m3a help graph.sim           # its flags and examples (or: npx m3a graph.sim
 
 - **Replies:** a verdict line first, at most 20 lines (`--verbose`, or `verbose: true`, for all), ending with `next:`, a
   call that runs as written. Exit codes: 0 ok; 1 findings or a failed tool; 2 a wrong call.
-- **Flags:** `--save-as` or `--save_as`, given once except an array (`--clips a,b`, or JSON); paths only under the
+- **Flags:** `--save-as` or `--save_as`, once except an array (`--clips a,b`, or JSON); paths only under the
   working directory; JSON may be passed as text.
 - **`--json`** also writes `check-output/<tool>/report.json`: `{ schema: "m3a.reply/1", tool, status, verdict, lines,
   data, images, revision, error, next }`, as MCP's `structuredContent` and `tools.call`'s result.

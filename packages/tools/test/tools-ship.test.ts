@@ -1,6 +1,6 @@
 // Ship (PLAN.md WP-7.2a): license.check on every surface, then its failing inputs: a tier not opted in to, a clip or set
 // that isn't there, local content shipped, a wrong call, and a workshop copy, clip file or clip JSON checked as each
-// library clip it names and by its own license, its credit owed.
+// library clip it names and by its own license, its credit owed; and on a surface that reads no files (m3a.js's).
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { credited, tierOf, TIERS } from "@m3a/library";
@@ -142,4 +142,19 @@ describe("ship", () => {
       const style = clipOf(AKIMBO).provenance as { credit: string }, two = own("Two", { license: "CC-BY-4.0 AND CC-BY-3.0", credit: style.credit, recipe: { sha256: "2".repeat(64), inputs: { [AKIMBO]: "0".repeat(64) } } });
       expect(found(await call({ clips: [two], tiers: ["cc0", "cc-by"] }))).toEqual(["findings", ["MINE/Two: its license CC-BY-3.0 needs a credit line (provenance.credit): add the attribution"]]);
     }));
+
+  it("checks on a surface that reads no files (m3a.js's own, a page's): no game.json, the call's clips and tiers", async () => {
+    // a host with a library and nothing else: tryRead is missing, which the registry refuses as E_HOST
+    const { cwd, rm } = exampleCwd(false), reg = new Registry(SHIP), { library } = nodeHost(cwd);
+    try {
+      const call = (args: object) => reg.call("license.check", args, { host: { library } });
+      expect(await call({ clips: ["QUATERNIUS_3D2DGE/Walk_Loop"] })).toMatchObject({ status: "ok", verdict: "license.check 1 clip (tiers cc0): PASS, 0 credits owed" });
+      expect(found(await call({ clips: [AKIMBO] }))).toEqual(["findings", [`${AKIMBO}: STYLE100 is a cc-by set and ${NOT_CC0}`]]);
+      expect((await call({})).verdict).toBe("license.check every set (tiers cc0): PASS, 0 credits owed");
+      // a clip given as a path still needs the files the surface hasn't: its finding says to pass the text
+      expect(found(await call({ clips: ["walk.json"] }))).toEqual(["findings", ["walk.json: this surface reads no files (walk.json); pass the text instead"]]);
+    } finally {
+      rm();
+    }
+  });
 });

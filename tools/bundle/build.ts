@@ -12,7 +12,7 @@
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { checkSets, creditsBlock, type LibraryLock, type Tier } from "../../packages/library/src/index.ts";
 import { directory, licenseText, PACKS as OPT_IN } from "../../packages/library/src/node.ts";
 import { ROOT } from "../run/cli.ts";
@@ -64,6 +64,18 @@ export interface Packed {
   files: string[];
   bytes: number;
   stage: string;
+}
+
+/** Where a game puts m3a's skill once the packages are installed (an agent such as Claude Code reads a project's
+ *  .claude/skills/). */
+export const SKILL_LINE = "mkdir -p .claude/skills && cp -r node_modules/@m3a/tools/skills/m3a .claude/skills/";
+
+/** How a game installs the packs, ready to paste: one `npm install` of the default packs' tarballs (PACKAGES), by
+ *  absolute path, and three at `three` (@m3a/three's peer); and the opt-in library packs' tarballs (D10), which that
+ *  install takes beside them to opt in. */
+export function installLine(packs: Readonly<Record<string, Packed>>, three: string): { install: string; optIn: string[] } {
+  const paths = (names: readonly string[]) => names.filter((k) => packs[k]).map((k) => resolve(packs[k]!.tarball));
+  return { install: `npm install ${paths(PACKAGES).join(" ")} three@${three}`, optIn: paths(Object.keys(packs).filter((k) => !(PACKAGES as readonly string[]).includes(k))) };
 }
 
 /** A relative import's `.ts` pointed at `.js` (in code and in declarations). */

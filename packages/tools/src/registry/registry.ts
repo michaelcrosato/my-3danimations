@@ -91,7 +91,9 @@ export interface Host {
  *  that changes something: it takes `if_revision` and `request_id` (names no tool declares itself), and `revision`
  *  (required) reads the target's current revision, so a stale if_revision is refused rather than ignored. `writes`
  *  marks one that is no edit but writes or removes files the user keeps (import's imports/; check-output/ is no such
- *  file): MCP lists it, as an edit, as no read-only tool. */
+ *  file): MCP lists it, as an edit, as no read-only tool. `aka` maps a name another command spells a parameter by (npm
+ *  run sim's --input is graph.sim's script) to the parameter, so a call that uses it is told the right one; no surface
+ *  takes it in the parameter's place, and the schema doesn't list it. */
 export interface ToolDef<A extends object = Record<string, unknown>, D = unknown> {
   name: string;
   description: string;
@@ -99,6 +101,7 @@ export interface ToolDef<A extends object = Record<string, unknown>, D = unknown
   output?: Schema;
   examples: Example[];
   positionals?: string[];
+  aka?: Readonly<Record<string, string>>;
   edit?: { revision(args: A, ctx: ToolContext): string | undefined | Promise<string | undefined> };
   writes?: boolean;
   run(args: A, ctx: ToolContext): ToolOutput<D> | Promise<ToolOutput<D>>;
@@ -190,6 +193,10 @@ export function defineTool<A extends object, D>(def: ToolDef<A, D>): Tool {
   }
   for (const k of Object.keys(own)) if (!PARAM.test(k)) fail(`parameter ${quote(k)} is out of the CLI's reach: a name is a letter, then letters, digits or "_" (rename it ${quote(k.replace(/\W/g, "_"))}, which the CLI spells --${k.replace(/[\W_]/g, "-")})`);
   for (const p of def.positionals ?? []) if (!Object.hasOwn(own, p)) fail(`positional "${p}" is not one of its parameters`);
+  for (const [k, p] of Object.entries(def.aka ?? {})) {
+    if (!Object.hasOwn(own, p)) fail(`aka ${quote(k)} names "${p}", which is not one of its parameters`);
+    if (Object.hasOwn(own, k) || !PARAM.test(k)) fail(`aka ${quote(k)} is a parameter's own name or out of the CLI's reach: an aka is another command's name for a parameter`);
+  }
   const schema = closed({ ...def.params, properties: { ...own, ...(def.edit ? EDIT : {}), verbose: VERBOSE }, additionalProperties: false, examples: [def.examples[0]!.args] });
   return { ...(def as unknown as ToolDef), schema };
 }
@@ -200,6 +207,12 @@ export interface Description {
   description: string;
   params: Schema;
   edit: boolean;
+}
+
+/** The parameter `name` stands for on `t` when it is no parameter but another command's name for one (`aka`), else
+ *  undefined. */
+export function akaOf(t: ToolDef, name: string): string | undefined {
+  return t.aka && Object.hasOwn(t.aka, name) && !Object.hasOwn(t.params.properties ?? {}, name) ? t.aka[name] : undefined;
 }
 
 /** A tool's description. */
@@ -293,8 +306,11 @@ export class Registry {
   async call(name: string, args: unknown = {}, opts: CallOptions = {}): Promise<Reply> {
     const tool = this.get(name);
     if (!tool) return this.unknown(name);
-    const problem = check(args, tool.schema);
     const fixArgs = `${tool.name}'s schema lists its arguments and examples (m3a help ${tool.name})`;
+    // another command's name for a parameter (npm run sim's input) told the tool's own before any other check
+    const aka = args && typeof args === "object" && !Array.isArray(args) ? Object.keys(args).find((k) => akaOf(tool, k)) : undefined;
+    if (aka) return usage(tool.name, "E_ARGS", `unknown argument ${quote(aka)}; did you mean ${quote(akaOf(tool, aka))}? (${tool.name} calls it ${akaOf(tool, aka)}; takes ${Object.keys(tool.schema.properties ?? {}).join(", ")})`, fixArgs);
+    const problem = check(args, tool.schema);
     if (problem) return usage(tool.name, "E_ARGS", problem, fixArgs);
     const a: Record<string, unknown> = { ...(args as Record<string, unknown>) };
     delete a.verbose;

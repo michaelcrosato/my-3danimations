@@ -1,7 +1,8 @@
 // Headless stand-ins (WP-7.4) for what m3a.js leaves out, so that it runs the manual's complete example as written:
 // `npm run pack -- --check` serves the example's imports of @m3a/three's `bind` and `attach`, @m3a/three/test-characters'
 // `loadGlb` and @m3a/sensors/node's `writePng` from this file, on the installed packages and on m3a.js alike (./example.ts,
-// `headlessForm`). `loadGlb` reads the character's skeleton from its glTF nodes (@m3a/io), `bind` binds it with core's
+// `headlessForm`), with the test characters' `character` and `variant` passed on from their three-free generator (which
+// m3a.js carries). `loadGlb` reads the character's skeleton from its glTF nodes (@m3a/io), `bind` binds it with core's
 // solver as three's binding does, `attach` steps and poses the Animator as three's player does and hands back the root's
 // travel, and `writePng` keeps a fingerprint of the image instead of a file. Each records what it saw, every pose
 // bit for bit, so `headlessReport()`, printed at the end, tells the two runs apart if they differ in any bit. `record`
@@ -9,6 +10,9 @@
 import { bind as bindBody, recognize, type Animator, type AnimatorPose, type Bound, type PoseOptions, type StepResult } from "@m3a/core";
 import { meshEnds, parseGlb, skeletonOfGltf, type GltfDoc, type GltfSkeleton } from "@m3a/io";
 import type { Image } from "@m3a/sensors";
+
+/** @m3a/three/test-characters' character and variant, as they are: their generator needs no three.js. */
+export { character, variant } from "@m3a/three/test-characters/generate";
 
 /** Folds bytes into a 32-bit FNV-1a fingerprint. */
 function fnv(bytes: Uint8Array, h = 0x811c9dc5): number {
