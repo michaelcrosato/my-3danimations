@@ -489,7 +489,7 @@ export const LOCAL_ONLY = "in .cache/intake/: no one else sees it";
 /** How a submission kept in the local store reaches the owner today: an issue on the repository with the clip attached.
  *  The hosted queue isn't open until the owner links it (O8); CONTRIBUTING.md is named by its URL, since an installed
  *  package has no copy. */
-export const SEND_ON = "to send it to the owner, attach the clip to an issue at https://github.com/michaelcrosato/my-3danimations/issues (the hosted queue, https://github.com/michaelcrosato/my-3danimations/blob/main/CONTRIBUTING.md, is not open yet)";
+export const SEND_ON = "to send it to the owner, attach the clip to an issue at https://github.com/michaelcrosato/my-3danimations/issues; the hosted queue isn't open yet (https://github.com/michaelcrosato/my-3danimations/blob/main/CONTRIBUTING.md says how it will take one)";
 
 /** `library submit <clip | recipe>`: the clip read (its intake record set aside) and given the intake's provenance, who
  *  or what made it from --by or the record (refused with neither: the format requires it), the local gates run, and

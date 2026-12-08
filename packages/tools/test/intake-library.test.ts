@@ -52,7 +52,7 @@ describe("library submit", () => {
     // reaches the owner today, an issue, the hosted queue named as not open yet by its URL (an install has no copy)
     expect([r.status, d.sent, d.submissions[0]!.state, r.verdict]).toEqual(["ok", false, "submitted", expect.stringMatching(/^library submit: s-[0-9a-f]{16}@[0-9a-f]{12} kept on this machine as alice, clip, in \.cache\/intake\/: no one else sees it$/)]);
     expect(r.lines.slice(1)).toEqual([`${SEND_ON}; in m3a's own checkout, npm run intake -- check runs the checker on it`]);
-    expect(SEND_ON).toBe("to send it to the owner, attach the clip to an issue at https://github.com/michaelcrosato/my-3danimations/issues (the hosted queue, https://github.com/michaelcrosato/my-3danimations/blob/main/CONTRIBUTING.md, is not open yet)");
+    expect(SEND_ON).toBe("to send it to the owner, attach the clip to an issue at https://github.com/michaelcrosato/my-3danimations/issues; the hosted queue isn't open yet (https://github.com/michaelcrosato/my-3danimations/blob/main/CONTRIBUTING.md says how it will take one)");
     const s = (await alice.get(d.submissions[0]!.id))!, clip = JSON.parse(s.text) as Clip & { provenance: { intake: Record<string, unknown> } };
     expect([s.content, clip.provenance.intake]).toEqual([contentHash(s.text), { by: "alice, keyed by hand", report: { sensors: "pass", findings: expect.any(Number), qaVersion: "m3a-sensors@1" } }]);
     expect((await call({ do: "submit", on: "stroll.json", by: "alice, keyed by hand" })).verdict).toMatch(/ already kept \(submitted\) on this machine as alice/);
