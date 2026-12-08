@@ -24,7 +24,7 @@ For a test inside the clone, replace the Setup steps with "clone the repository,
 ```text
 Try m3a, a humanoid character-animation package built for AI coding agents:
 https://github.com/michaelcrosato/my-3danimations (MIT). It is not on npm yet, so install it from a packed clone,
-and never run `npx m3a` before step 3: npx would fetch an unrelated package named m3a from npm.
+and never run `npx m3a` before step 3: npx would fetch whatever npm holds under the name m3a (nobody's yet).
 
 Setup (Node 24.2 or later: check `node --version`):
 1. git clone --depth 1 https://github.com/michaelcrosato/my-3danimations ../m3a
@@ -49,7 +49,7 @@ Don't edit node_modules or ../m3a. Don't send clips with `m3a library submit`: i
 
 Good tasks are small and real: "make the knight walk, run and swing a sword in our scene", "pick an idle and a death
 for the enemy and wire them to its health", "check our character binds and say what's wrong with its rig". An agent
-with no shell can't take part yet (below).
+with no shell has only m3a.js for now (below).
 
 ## How a report comes back
 
@@ -80,10 +80,12 @@ Ask testers to keep their game's code and secrets out of it: the report is about
   and its sign-in was never set up, so `m3a library submit` only writes to the tester's own `.cache/intake/`. Nothing
   reaches the owner. Ask for the report instead.
 - **Installing by name.** `npm install @m3a/tools` fails (404) until npm publishing, and `npx m3a` outside an install
-  fetches an unrelated package.
-- **An agent with no shell.** `npm run pack` also writes `.cache/pack/single/m3a.js`, one file with the 47 CC0 clips
-  and no three.js, but some tools can't work there (`license.check` reads no game.json, `recipe.compile` can't write
-  its clip), so it isn't ready to hand out.
+  would run whatever npm holds under the name `m3a` (nobody has claimed it yet, so today it fails).
+- **An agent with no shell.** `npm run pack` also writes `.cache/pack/single/m3a.js`, one ES module with the tools
+  and the 47 CC0 clips. Its tools work on files kept in memory (`host.files`; `await cli(argv, { files })` runs a
+  command line, and recipe.compile's clip and game.json's tiers are read back from there), but it has no three.js and
+  no `@m3a/three` (no `bind(scene)`, no `loadGlb`), and only `tools/bundle/README.md` explains it, a page written for
+  this repository. Hand it out after a release (below), to an agent that can read that page.
 - **The opt-in sets.** The CC BY and CMU sets need their packs and a `"tiers"` line in game.json: without it, search
   leaves them out and a recipe that names one of their clips refuses. Say so when the task needs a styled walk or a
   CMU take.

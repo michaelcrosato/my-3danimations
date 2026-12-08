@@ -14,8 +14,8 @@ To install (Node 24.2 or later; 22.18 and later run with a warning): nothing is 
 repository, `npm ci`, then `npx m3a help`. In your own project: clone it beside yours, run `npm ci` and `npm run pack`
 in the clone, then one `npm install` of the six tarballs it writes to .cache/pack/ (core, sensors, io, library, three,
 tools) with `three@0.182.0`, and copy node_modules/@m3a/tools/skills/m3a to .claude/skills/. The commands are in
-[the README](README.md), under "Use it". Never run `npx m3a` before installing: npx would fetch an unrelated package
-of that name from npm. Testing m3a for its owner: [docs/TESTING.md](docs/TESTING.md).
+[the README](README.md), under "Use it". Never run `npx m3a` before installing: npx would fetch whatever npm holds
+under that name (nobody has claimed it yet). Testing m3a for its owner: [docs/TESTING.md](docs/TESTING.md).
 
 ## Docs
 
