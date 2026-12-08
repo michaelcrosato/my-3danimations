@@ -1,0 +1,57 @@
+{
+ "format": "2.0",
+ "id": "SIMS/Showcase_Run",
+ "desc": "The showcase buttons pressed in turn: walk, run, jump on the run, a jab over the run, slow to a walk, wave, stop, a hit, die",
+ "graph": "GRAPHS/Showcase_Locomotion",
+ "dur": 15,
+ "input": [
+  {
+   "t": 0.8,
+   "set": {
+    "speed": 0.9
+   },
+   "over": 0.4
+  },
+  {
+   "t": 2.6,
+   "set": {
+    "speed": 1.9
+   },
+   "over": 0.6
+  },
+  {
+   "t": 4.2,
+   "trigger": "jump"
+  },
+  {
+   "t": 6.2,
+   "trigger": "punch"
+  },
+  {
+   "t": 7.2,
+   "set": {
+    "speed": 0.9
+   },
+   "over": 0.5
+  },
+  {
+   "t": 7.8,
+   "trigger": "wave"
+  },
+  {
+   "t": 9.4,
+   "set": {
+    "speed": 0
+   },
+   "over": 0.4
+  },
+  {
+   "t": 10.2,
+   "trigger": "hit"
+  },
+  {
+   "t": 11.6,
+   "trigger": "die"
+  }
+ ]
+}

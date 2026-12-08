@@ -1,0 +1,207 @@
+{
+ "format": "2.0",
+ "id": "GRAPHS/Showcase_Locomotion",
+ "name": "Showcase Locomotion",
+ "desc": "Stands, walks and runs by speed (a blend kept in step), jumps, staggers when hit and falls when killed (the page restarts the graph to respawn); a jab or a two-armed wave from the waist up over any of it",
+ "tags": [
+  "locomotion"
+ ],
+ "parameters": {
+  "speed": {
+   "type": "number",
+   "value": 0
+  },
+  "jump": {
+   "type": "trigger",
+   "buffer": 0.2
+  },
+  "hit": {
+   "type": "trigger",
+   "buffer": 0.2
+  },
+  "die": {
+   "type": "trigger"
+  },
+  "punch": {
+   "type": "trigger",
+   "buffer": 0.3
+  },
+  "wave": {
+   "type": "trigger",
+   "buffer": 0.3
+  }
+ },
+ "start": "idle",
+ "states": {
+  "idle": {
+   "clip": "MESH2MOTION/Idle_A"
+  },
+  "move": {
+   "blend": {
+    "param": "speed",
+    "points": [
+     {
+      "at": 0.9,
+      "clip": "STYLE100/Neutral_Walk"
+     },
+     {
+      "at": 1.9,
+      "clip": "STYLE100_RUN/Neutral_Run"
+     }
+    ],
+    "sync": true
+   }
+  },
+  "jump": {
+   "clip": "MESH2MOTION/Jump_2"
+  },
+  "hit": {
+   "clip": "MESH2MOTION/Idle_Shield_Break"
+  },
+  "dead": {
+   "clip": "MESH2MOTION/Death_A"
+  }
+ },
+ "transitions": [
+  {
+   "from": [
+    "idle",
+    "move",
+    "jump",
+    "hit"
+   ],
+   "to": "dead",
+   "when": [
+    {
+     "param": "die"
+    }
+   ],
+   "fade": 0.15
+  },
+  {
+   "from": [
+    "idle",
+    "move"
+   ],
+   "to": "jump",
+   "when": [
+    {
+     "param": "jump"
+    }
+   ],
+   "fade": 0.1
+  },
+  {
+   "from": [
+    "idle",
+    "move"
+   ],
+   "to": "hit",
+   "when": [
+    {
+     "param": "hit"
+    }
+   ],
+   "fade": 0.05
+  },
+  {
+   "from": "idle",
+   "to": "move",
+   "when": [
+    {
+     "param": "speed",
+     "op": ">",
+     "value": 0.2
+    }
+   ],
+   "fade": 0.25
+  },
+  {
+   "from": "move",
+   "to": "idle",
+   "when": [
+    {
+     "param": "speed",
+     "op": "<=",
+     "value": 0.2
+    }
+   ],
+   "fade": 0.3
+  },
+  {
+   "from": [
+    "jump",
+    "hit"
+   ],
+   "to": "move",
+   "when": [
+    {
+     "param": "speed",
+     "op": ">",
+     "value": 0.2
+    }
+   ],
+   "exit": 0.9,
+   "fade": 0.2
+  },
+  {
+   "from": [
+    "jump",
+    "hit"
+   ],
+   "to": "idle",
+   "exit": 1,
+   "fade": 0.25
+  }
+ ],
+ "layers": [
+  {
+   "name": "upper",
+   "mask": "upper",
+   "weight": 1,
+   "start": "none",
+   "states": {
+    "none": {
+     "pass": true
+    },
+    "jab": {
+     "clip": "MESH2MOTION/Fighting_Right_Jab"
+    },
+    "wave": {
+     "clip": "MESH2MOTION/Help_Two_Arms"
+    }
+   },
+   "transitions": [
+    {
+     "from": "none",
+     "to": "jab",
+     "when": [
+      {
+       "param": "punch"
+      }
+     ],
+     "fade": 0.1
+    },
+    {
+     "from": "none",
+     "to": "wave",
+     "when": [
+      {
+       "param": "wave"
+      }
+     ],
+     "fade": 0.2
+    },
+    {
+     "from": [
+      "jab",
+      "wave"
+     ],
+     "to": "none",
+     "exit": 1,
+     "fade": 0.25
+    }
+   ]
+  }
+ ]
+}

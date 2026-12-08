@@ -1,0 +1,17 @@
+{
+ "tiers": ["cc0", "cc-by"],
+ "clips": [
+  "MESH2MOTION/Dance_Charleston",
+  "MESH2MOTION/Idle_A",
+  "STYLE100/Neutral_Walk",
+  "STYLE100_RUN/Neutral_Run",
+  "MESH2MOTION/Walk_Stealth",
+  "MESH2MOTION/Jump_2",
+  "MESH2MOTION/Punch_Cross",
+  "MESH2MOTION/Fighting_Right_Jab",
+  "MESH2MOTION/Help_Two_Arms",
+  "MESH2MOTION/Idle_Shield_Break",
+  "MESH2MOTION/Death_A",
+  "STYLE100/Heavyset_Walk"
+ ]
+}

@@ -62,6 +62,7 @@ export async function checkFixtures(only: string, sets = join(ROOT, "library/set
 }
 
 if (import.meta.main) {
+  if (process.argv[2] === "feedback") process.exit(await (await import("./feedback.ts")).main(process.argv.slice(3)));
   const specs = [
     { name: "fixture", takesValue: true, help: "check, gates: the fixtures (all, or one by name) in a scratch store or library copy" },
     { name: "dry-run", help: "adopt: write into a scratch checkout and print the pull request it would open" },

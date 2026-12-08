@@ -42,6 +42,7 @@ why. This file is how.
 | `npm run pins -- fetch` | | shallow-fetch the pinned source repositories into `.cache/src/` | |
 | `npm run bench -- B<n> --trials 5` | | the fresh-agent benchmark | |
 | `npm run gallery [-- build \| preview]` | | the gallery (WP-8.1): every set and clip played, measured and linked, the review queue's and contributor pages (WP-8.2) | |
+| `npm run showcase [-- build \| preview \| package [--out <dir>] [--checker <path>]]` | | the showcase for people (WP-F.24): the best clips, the graph driven by buttons, a recipe pushed until the sensors object, search, a visitor's verdict as a GitHub issue (`npm run intake -- feedback <issue>` takes it in); `package` makes 52in1's catalogue package and its covers | |
 | `npm run site [-- --out <dir>]` | | the preview site into `dist/site/` (WP-8.3; hosted nowhere since D149): the gallery, the labs index, every lab, each page stamped with its commit | |
 | `npm run test:full -- <file or filter>...` | | tests that need the whole library or the pinned sources (`M3A_FULL=1`, D74), as a gate step names them | |
 | `npm run migrate [-- --check]` | | the seed sets in format 2 from the pinned sources (WP-1.5); `--check` rebuilds them byte for byte | |
