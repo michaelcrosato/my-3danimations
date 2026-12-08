@@ -4,7 +4,8 @@
 // every request the page makes stays under its folder; the folder holds the catalogue's limits (at most 100 files, none
 // over 25 MiB, 95 MiB in all, no .glb). The stamp is there. Each of game.json's twelve clips draws a character, its
 // pose at a held moment hashes as Node's, and its metrics and describe verdicts (the panel's and its card's) are Node's;
-// license.check passes with 100STYLE's credit, as in Node. The graph walks, runs, jumps and jabs from the page's own
+// license.check passes with 100STYLE's credit, as in Node, its source and its license linked in a new tab and what m3a
+// changed said; the bundle keeps three.js's MIT notice. The graph walks, runs, jumps and jabs from the page's own
 // buttons and slider, the floor following the character in whole metres, and its checks reply as Node's; the recipe passes at 1 and fails at 4, as in Node; a search row
 // plays on a tap; the feedback holds no decision, its link stays under 6,000 characters and opens a new tab, and the
 // marks come back after a reload under the page's m3a: key. The page follows ?lang= (a test language) and resizes,
@@ -142,6 +143,13 @@ test.describe("phone", () => {
     expect(lc.verdict).toMatch(/PASS/);
     expect(await page.locator("#credits").getAttribute("data-verdict")).toBe(lc.verdict);
     await expect(page.locator("#credits")).toContainText("100STYLE by Ian Mason, Sebastian Starke and Taku Komura, CC BY 4.0.");
+    // each CC BY credit (walks, runs) links its source and its license in a new tab and says what m3a changed (§3(a)(1))
+    const links = await page.locator("#credits a").evaluateAll((as) => as.map((a) => [a.getAttribute("href"), a.getAttribute("target"), a.getAttribute("rel")]));
+    const by = [["https://zenodo.org/records/8127870", "_blank", "noopener"], ["https://creativecommons.org/licenses/by/4.0/", "_blank", "noopener"]];
+    expect(links).toEqual([...by, ...by]);
+    await expect(page.locator("#credits li").first()).toContainText("Changed by m3a: cut into clips, each loop to one cycle, and retargeted to the humanoid profile.");
+    // three.js's MIT notice ships with its code (the minifier keeps legal comments)
+    expect(files.filter((f) => f.path.endsWith(".js") && readFileSync(join(SITE, f.path), "utf8").includes("Copyright 2010-2025 Three.js Authors")).length).toBeGreaterThan(0);
 
     // the graph from the page's own slider and buttons: walks, runs, jumps, jabs; its checks as Node's
     await page.locator("#drive").scrollIntoViewIfNeeded();

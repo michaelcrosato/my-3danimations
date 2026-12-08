@@ -119,6 +119,7 @@ details summary { cursor: pointer; min-height: 32px; }
 .copyrow code { padding: 8px 10px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
 blockquote { margin: 0 0 8px; padding: 10px 12px; background: var(--card); border-left: 4px solid var(--accent); border-radius: 0 8px 8px 0; font-size: 0.92rem; }
 #credits { padding-left: 18px; }
+#credits .by { display: block; font-size: 0.9rem; overflow-wrap: anywhere; }
 #stamp { font-size: 0.8rem; color: var(--soft); }
 
 @media (min-width: 960px) {

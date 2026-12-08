@@ -6,7 +6,8 @@
 // builds, it checks in Node what the page will show: the whole library against its lock (openLibrary, verify), each of
 // game.json's clips PASS or WARN by the metrics tool, the demo graph PASS by graph.validate and not FAIL by graph.sim
 // on gen-1; any other answer fails the build. It gives the page each shown clip's motion hash (`virtual:m3a-showcase`,
-// as `m3a review export` refs a clip) and the build stamp's commit.
+// as `m3a review export` refs a clip) and the build stamp's commit. The minified page keeps its libraries' license
+// comments (three.js's MIT notice).
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { defineConfig, type Plugin } from "vite";
@@ -98,5 +99,8 @@ export default defineConfig({
   define: { __COMMIT__: JSON.stringify(buildCommit(ROOT)) },
   plugins: [showcase()],
   build: { outDir: "dist", emptyOutDir: true, target: "es2023", chunkSizeWarningLimit: 8192, reportCompressedSize: false },
+  // the minifier (esbuild in this Vite) keeps each bundled library's legal comments, gathered at the end of each chunk:
+  // three.js's MIT notice ships with its code
+  esbuild: { legalComments: "eof" },
   logLevel: "warn",
 });

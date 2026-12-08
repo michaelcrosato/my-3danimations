@@ -41,7 +41,9 @@ scrolls on the right. Every number on it is a reply of the page's own m3a tools.
    the tool as a whole.
 9. **Use it with your agent:** the repository and llms.txt, and a prompt that installs from a clone (docs/TESTING.md)
    until the packages are on npm.
-10. **Credits** from `license.check` on `game.json`'s clips (100STYLE's CC BY 4.0 credit among them), MIT, the stamp.
+10. **Credits** from `license.check` on `game.json`'s clips (100STYLE's CC BY 4.0 credit among them, its source and
+    its license linked, what m3a changed said, and that the recipe exaggerates one), three.js's MIT notice with a link
+    to its license (the build keeps its `@license` comment in the bundle), m3a's MIT, the stamp.
 
 ## How it is built
 
