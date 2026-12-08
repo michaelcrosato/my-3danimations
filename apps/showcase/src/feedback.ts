@@ -4,7 +4,10 @@
 // <details> holding the m3a.review/1 file `npm run intake -- feedback` reads. That file holds no decision, ever: a
 // decision ingested writes the owner's review into the library (map-feedback-handoff), so each clip that looks off is a
 // task proposal naming its ref (`SET/Name@hash12`, the motion hash `m3a review export` refs it by), and one that looks
-// right stays in the words alone. It goes as a link to a new GitHub issue (title and body only, under 6,000
+// right stays in the words alone. A proposal reads `` `SET/Name@hash12` (a showcase visitor: looks off) ``, then ": "
+// and the note when there is one: the one form the intake takes (tools/intake/feedback.ts), which makes the note inert
+// in Markdown itself as it writes it, so the note goes as typed, cleaned as the intake requires (one line, no control
+// or format character, no backtick). It goes as a link to a new GitHub issue (title and body only, under 6,000
 // characters: a longer one says to paste the copied text) or copied.
 import { NEW_ISSUE } from "./config.ts";
 
@@ -32,10 +35,10 @@ export const VISITOR = "a showcase visitor";
 /** What a link too long to carry the text says in the new issue instead. */
 export const TOO_LONG = "The feedback was too long for a link. Go back to the m3a showcase, press Copy, and paste the text here.";
 
-/** A note as the text carries it: one line, no control characters or backticks (they would end the code block), at
- *  most NOTE_MAX characters. */
+/** A note as the text carries it: one line, no control or format characters (the intake refuses a note holding an ESC
+ *  sequence, a bidi override or a zero-width mark) and no backticks (a ref's quotes), at most NOTE_MAX characters. */
 export function cleanNote(note: string): string {
-  return [...note.replace(/[\p{Cc}\s]+/gu, " ").replace(/`/g, "'").trim()].slice(0, NOTE_MAX).join("").trim();
+  return [...note.replace(/\p{Cf}/gu, "").replace(/[\p{Cc}\s]+/gu, " ").replace(/`/g, "'").trim()].slice(0, NOTE_MAX).join("").trim();
 }
 
 /** A clip's ref as the review queue writes it: its id and the first 12 hex digits of its motion hash. */

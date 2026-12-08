@@ -35,10 +35,15 @@ scrolls on the right. Every number on it is a reply of the page's own m3a tools.
 8. **Your verdict:** Looks right or Looks off and a note (280 characters) on each card, kept in this browser under
    `m3a:showcase/verdicts` (a mark made on a clip whose motion has changed since is dropped). It goes as a new GitHub
    issue (a link, no labels, under 6,000 characters; past that the visitor copies the text) or copied: the lists in
-   words, then an m3a.review/1 file with **no decisions** and a task proposal per clip that looks off, naming its
-   `SET/Name@hash12` ref. The owner takes it in with `npm run intake -- feedback <issue number>`, which refuses any
-   file that isn't exactly that and writes the proposals into `docs/REVIEW-PROPOSALS.md` alone. 52in1's thumbs rate
-   the tool as a whole.
+   words, then an m3a.review/1 file with **no decisions** and a task proposal per clip that looks off: its
+   `SET/Name@hash12` ref in backticks, "(a showcase visitor: looks off)", then the note (one line, no control or
+   format character, no backtick). The owner takes it in with `npm run intake -- feedback <issue number>`. Anyone can
+   open or edit the issue, so the intake refuses a file with any decision or more than 50 proposals, and a proposal
+   that isn't a task in exactly that form, runs past 600 characters, holds a control or format character, or names no
+   library clip. It ignores the file's `by` and `date`, so each task is a showcase visitor's dated the day it is taken
+   in, and escapes each note so that, wherever its lines wrap, it renders as plain text in its own list item (no
+   heading, list, HTML, link or emphasis). It writes these tasks to `docs/REVIEW-PROPOSALS.md` and nothing else. 52in1's
+   thumbs rate the tool as a whole.
 9. **Use it with your agent:** the repository and llms.txt, and a prompt that installs from a clone (docs/TESTING.md)
    until the packages are on npm.
 10. **Credits** from `license.check` on `game.json`'s clips (100STYLE's CC BY 4.0 credit among them, its source and
