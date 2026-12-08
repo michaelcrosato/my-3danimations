@@ -56,8 +56,8 @@ describe("every tool's first example in an empty directory", () => {
     try {
       const nope = await tools.call("graph.validate", { graph: "spec/graphs/Locomotion.json" }, { host: nodeHost(cwd) });
       const later = await tools.call("import", tools.get("import")!.examples[0]!.args, { host: nodeHost(cwd) });
-      expect([nope.status, nope.error?.code, nope.next]).toEqual(["usage", "E_PATH", "give a file the working directory holds; a recipe, graph, script or clip may be its JSON text instead, and a character tiny or a generated one (gen-7)"]);
-      expect([later.status, later.next]).toEqual(["usage", "export writes check-output/export/: run it first (m3a help export gives a call that does)"]);
+      expect([nope.status, nope.error?.code, nope.next]).toEqual(["usage", "E_PATH", "give a file the working directory holds, or what it holds: a recipe, graph, script or clip as its JSON text"]);
+      expect([later.status, later.next]).toEqual(["usage", "export writes the files under check-output/export/: run it first on what makes this one (m3a help export)"]);
     } finally {
       rm();
     }
@@ -74,7 +74,7 @@ describe("every tool's first example in an empty directory", () => {
     const { cwd, rm } = exampleCwd(false);
     try {
       const r = await tools.call("graph.validate", { graph: "GRAPHS/Knight" }, { host: nodeHost(cwd) });
-      expect([r.status, (r.data as { issues: { code: string; fix: string }[] }).issues]).toEqual(["findings", [expect.objectContaining({ code: "G-E009", fix: "`recipe.compile KNIGHT/Slash_Hit` writes its file; pass that in clips" })]]);
+      expect([r.status, (r.data as { issues: { code: string; fix: string }[] }).issues]).toEqual(["findings", [expect.objectContaining({ code: "G-E009", fix: "pass its clip file in clips (`recipe.compile KNIGHT/Slash_Hit` makes the manual's)" })]]);
     } finally {
       rm();
     }

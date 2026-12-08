@@ -225,13 +225,14 @@ export function faded(layers: readonly G.GraphLayer[], entered: readonly { layer
 }
 
 /** A G-E009 (a clip neither the library at the game's tiers, the workshop nor the clips given have) with the fix that
- *  finds it: the copy to make (a WORKSHOP id), the call that compiles the manual's recipe of that id (samples.ts), its
- *  file in clips (a set the library hasn't, a compiled recipe's), the game.json line for its tier (a clip the set has
+ *  finds it: the copy to make (a WORKSHOP id), its file in clips naming the call that compiles the manual's recipe of
+ *  that id too (samples.ts), its file in clips (a set the library hasn't, a compiled recipe's), the game.json line for its tier (a clip the set has
  *  that the game doesn't see), or the closest id. */
 function missing(lib: LibraryAccess, i: Issue): Issue {
   const id = /^clip (\S+) is not/.exec(i.message)?.[1] ?? "", [set = "", name = ""] = id.split("/");
   if (set === WORKSHOP) return { ...i, fix: `no such copy: \`fix <a library clip> --save_as ${id}\` makes it` };
-  if (sample("recipe", id) !== undefined) return { ...i, fix: `\`recipe.compile ${id}\` writes its file; pass that in clips` };
+  // the manual's recipe id: the user's own file of that id may differ from the manual's, so both are named
+  if (sample("recipe", id) !== undefined) return { ...i, fix: `pass its clip file in clips (\`recipe.compile ${id}\` makes the manual's)` };
   if (!lib.source.sets().includes(set)) return { ...i, fix: "pass its clip file in clips (recipe.compile writes a recipe's)" };
   const tier = lib.library.about(set).tier;
   if (lib.source.files(set).includes(`${name}.json`) && !fits(tier, lib.tiers)) return { ...i, fix: `add "${tier}" to "tiers" in game.json (${set} is a ${tier} set; this game sees ${lib.tiers.join(", ")})` };

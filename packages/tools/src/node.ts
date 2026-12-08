@@ -40,8 +40,8 @@ export { localLane } from "./node/local-lane.ts";
  *  else what to give in its place. Never the tool's help, whose example may be the call that named the file. */
 function absent(path: string): string {
   const by = /^check-output\/([^/]+)\//.exec(path)?.[1];
-  if (by !== undefined && TOOLS.some((t) => t.name === by)) return `${by} writes check-output/${by}/: run it first (m3a help ${by} gives a call that does)`;
-  return "give a file the working directory holds; a recipe, graph, script or clip may be its JSON text instead, and a character tiny or a generated one (gen-7)";
+  if (by !== undefined && TOOLS.some((t) => t.name === by)) return `${by} writes the files under check-output/${by}/: run it first on what makes this one (m3a help ${by})`;
+  return "give a file the working directory holds, or what it holds: a recipe, graph, script or clip as its JSON text";
 }
 
 /** The Node host, relative to `cwd`: files read as text (a missing one null to tryRead) or bytes, files written
