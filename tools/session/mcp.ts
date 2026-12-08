@@ -45,7 +45,7 @@ export function installHash(root: string): string {
 }
 
 /** Whether node_modules was installed from this lockfile and these package.json files: the stamp's hash is theirs.
- *  The Node it names is left aside, since the server may run under another Node than the hook's. */
+ *  The Node it names is left aside, as the hook leaves it (D154): Claude Code may start the server on another Node. */
 export function installed(root: string): boolean {
   const file = join(root, STAMP);
   if (!existsSync(file)) return false;

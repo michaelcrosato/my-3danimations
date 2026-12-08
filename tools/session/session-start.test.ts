@@ -61,7 +61,7 @@ describe("the SessionStart hook's install", () => {
     expect(r.npm.some((c) => c.includes("fixtures -- fetch"))).toBe(true);
   });
 
-  it("installs again when the lockfile or a package.json changed, the stamp names another Node, or node_modules is gone", () => {
+  it("installs again when the lockfile or a package.json changed or node_modules is gone, not for another Node's stamp", () => {
     hook();
     writeFileSync(join(dir, "package-lock.json"), JSON.stringify({ lockfileVersion: 3, packages: { "": {} } }));
     expect(installs(hook().npm)).toBe(1);
@@ -70,8 +70,10 @@ describe("the SessionStart hook's install", () => {
     expect(installs(hook().npm)).toBe(1);
     expect(installs(hook().npm)).toBe(0);
     const stamp = join(dir, "node_modules/.m3a-installed");
+    // the launcher reads the hash alone (Claude Code may start it under another Node), and nothing here builds per Node
     writeFileSync(stamp, readFileSync(stamp, "utf8").replace(/ v\S+/, " v22.22.0"));
-    expect(installs(hook().npm)).toBe(1);
+    const other = hook();
+    expect([installs(other.npm), other.out.includes("(v22.22.0 stamped it): npm ci skipped")]).toEqual([0, true]);
     rmSync(join(dir, "node_modules"), { recursive: true });
     expect(installs(hook().npm)).toBe(1);
   });
