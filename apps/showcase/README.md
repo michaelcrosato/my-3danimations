@@ -8,7 +8,9 @@ scrolls on the right. Every number on it is a reply of the page's own m3a tools.
   `npm run showcase -- preview` serves that build. `npm run showcase -- package [--out <dir>] [--checker <path>]`
   makes 52in1's catalogue package (`dist/showcase-package/` by default): the page in `games/m3a-v<version>/` and three
   covers in `covers/m3a/` (1920x1440 JPEG, quality 90: the stage playing, the graph driven, a search), the folder held to
-  the catalogue's limits; with `--checker` it runs 52in1's `lib/hub/catalogue-check.mjs` on it, offline.
+  the catalogue's limits; with `--checker` it runs 52in1's `lib/hub/catalogue-check.mjs` on it, offline. `--out` may
+  hold other games: once the build has succeeded it replaces its own `games/m3a-v<any version>/` and `covers/m3a/` and
+  touches nothing else (a failed build changes nothing).
 - `npm run e2e -- showcase` builds it into `.cache/showcase-site`, serves it under `/games/m3a-test/` alone and drives
   it at a phone's viewport and on desks; its screenshots go to `check-output/showcase/`. T1 runs its unit tests (the
   feedback text, the library cut, the head's catalogue block).

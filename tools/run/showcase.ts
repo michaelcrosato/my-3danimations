@@ -6,9 +6,12 @@
 // driven (1.jpg) and a search with its rows measured (2.jpg). The folder is held to the catalogue's limits (at most
 // 100 files, none over 25 MiB, 95 MiB in all, no .glb); with --checker it runs 52in1's checker on <out> offline
 // (`node <checker> <out> --offline`) and fails on any line it marks ✗. The default out is dist/showcase-package/.
+// <out> may hold other games: the step builds into a scratch folder first, and only once that build has succeeded
+// removes what an earlier package wrote (games/m3a-v<any version>/ and covers/m3a/), never anything else.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { extname, join, normalize, relative, resolve } from "node:path";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, extname, join, normalize, relative, resolve } from "node:path";
 import { chromium, type Page } from "@playwright/test";
 import { finish, fmtMs, parseArgs, ROOT, usage, type Step } from "./cli.ts";
 
@@ -34,6 +37,21 @@ export function overLimits(files: readonly { path: string; bytes: number }[]): s
     ...(total > LIMITS.totalBytes ? [`${total} bytes in all, over 95 MiB`] : []),
     ...files.filter((f) => f.path.endsWith(".glb")).map((f) => `${f.path} is a model file: the page builds its characters in code`),
   ];
+}
+
+/** Whether a folder in <out>/games/ is a build this step writes: `m3a-v` and a version (any version, so an older build
+ *  is replaced), never another game's folder, whatever its name starts with. */
+export const ownBuild = (name: string): boolean => new RegExp(`^${SLUG}-v\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$`).test(name);
+
+/** Removes from `out` what a package step wrote there (games/m3a-v<any version>/ and covers/m3a/) and nothing else;
+ *  the paths removed, from `out`. */
+export function clearOwn(out: string): string[] {
+  const games = join(out, "games"), gone = [
+    ...(existsSync(games) ? readdirSync(games).filter(ownBuild).sort().map((d) => join("games", d)) : []),
+    ...(existsSync(join(out, "covers", SLUG)) ? [join("covers", SLUG)] : []),
+  ];
+  for (const p of gone) rmSync(join(out, p), { recursive: true, force: true });
+  return gone;
 }
 
 /** Opens the page in `dir` as the catalogue serves it (under /games/<folder>/) on WebGL 2, ready. */
@@ -82,17 +100,24 @@ async function takeCovers(dir: string, folder: string, covers: string): Promise<
   }
 }
 
-/** The package: the page built into <out>/games/m3a-v<version>/, its covers, its limits held, 52in1's checker run. */
-async function pack(out: string, checker: string | null): Promise<{ steps: Step[]; lines: string[] }> {
+/** The package: the page built into <out>/games/m3a-v<version>/, its covers, its limits held, 52in1's checker run. The
+ *  build goes to a scratch folder first: a failed one leaves <out> as it was. `vite` is the Vite to build with. */
+export async function pack(out: string, checker: string | null, vite = VITE): Promise<{ steps: Step[]; lines: string[] }> {
   const steps: Step[] = [], lines: string[] = [], version = (JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { version: string }).version;
   const folder = `${SLUG}-v${version}`, game = join(out, "games", folder), covers = join(out, "covers", SLUG);
   let t0 = performance.now();
-  rmSync(join(out, "games"), { recursive: true, force: true });
-  rmSync(covers, { recursive: true, force: true });
-  rmSync(join(out, "checker.txt"), { force: true });
+  const scratch = mkdtempSync(join(tmpdir(), "m3a-showcase-"));
+  try {
+    const built = spawnSync(vite, ["build", "--config", CONFIG, "--outDir", scratch, "--emptyOutDir"], { cwd: ROOT, encoding: "utf8" });
+    if (built.status !== 0) return { steps: [{ name: "build", ok: false, ms: performance.now() - t0, summary: "vite build failed", detail: `${built.error?.message ?? ""}${built.stdout ?? ""}${built.stderr ?? ""}`.trim().split("\n").slice(-12) }], lines };
+    // the build is in hand: what an earlier package wrote goes (an older version's folder too), and nothing else
+    clearOwn(out);
+    mkdirSync(dirname(game), { recursive: true });
+    cpSync(scratch, game, { recursive: true });
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
   mkdirSync(covers, { recursive: true });
-  const built = spawnSync(VITE, ["build", "--config", CONFIG, "--outDir", game, "--emptyOutDir"], { cwd: ROOT, encoding: "utf8" });
-  if (built.status !== 0) return { steps: [{ name: "build", ok: false, ms: performance.now() - t0, summary: "vite build failed", detail: `${built.stdout}${built.stderr}`.trim().split("\n").slice(-12) }], lines };
   const files = filesUnder(game), bytes = files.reduce((n, f) => n + f.bytes, 0), over = overLimits(files);
   steps.push({ name: "build", ok: over.length === 0, ms: performance.now() - t0, summary: `${relative(ROOT, game) || game}: ${files.length} files, ${bytes} bytes (largest ${Math.max(...files.map((f) => f.bytes))})${over.length ? `; ${over.join("; ")}` : ""}` });
   t0 = performance.now();
