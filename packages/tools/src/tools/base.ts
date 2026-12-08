@@ -29,7 +29,8 @@ export const validate = defineTool<{ path?: string; text?: string; mode: "read" 
   },
   output: output({ ok: "boolean", errors: "array", warnings: "array" }),
   positionals: ["path"],
-  examples: [{ args: { path: "library/sets/QUATERNIUS_3D2DGE/A_TPose.json" } }],
+  // a clip's text first, failing on purpose (each error with its fix): it runs in any project; then a file
+  examples: [{ args: { text: '{"format":"2.0","id":"DEMO/Bad","dur":0}' }, expect: "findings" }, { args: { path: "library/sets/QUATERNIUS_3D2DGE/A_TPose.json" } }],
   async run(a, ctx) {
     if ((a.path === undefined) === (a.text === undefined)) throw new ToolError("E_ARGS", "give a path or a text, one of the two", true);
     // an absolute path, or one with a control character, is named "the file": no reply echoes one

@@ -1,5 +1,6 @@
 // The surface runner for the m3a tools (PLAN.md WP-7.2): each example of a group, in a fresh working directory seeded
-// with the files examples name, through four surfaces of one registry (an edit's four calls sharing a request_id), all
+// with the files examples name (and the file another tool's first example writes, by running it first: cli.ts
+// writtenBy), through four surfaces of one registry (an edit's four calls sharing a request_id), all
 // equal: the API, the CLI in-process (its
 // report.json and exit code), MCP (structuredContent valid against replySchema, isError; tools/list without
 // outputSchema) and the console handle; and the
@@ -8,7 +9,7 @@
 // WP-7.1's sweep makes eight: its own suite proves the verbose rendering.
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { expect, it } from "vitest";
-import { commandLine, help, parseCall, runCli } from "../../src/cli.ts";
+import { commandLine, help, parseCall, runCli, writtenBy } from "../../src/cli.ts";
 import { mcpName, mcpServer, mcpTool } from "../../src/mcp.ts";
 import { nodeHost } from "../../src/node.ts";
 import { check, consoleHandle, describeTool, EXIT, memoryStore, Registry, render, replySchema, type Reply, type Tool } from "../../src/registry/index.ts";
@@ -98,6 +99,9 @@ export function runExamples(group: readonly Tool[]): void {
           // applies, the others reply the same
           const args = t.edit && ex.args.request_id === undefined ? { ...ex.args, request_id: `example-${t.name}-${i}` } : ex.args;
           const reg = new Registry(group, { ...memoryStore(), durable: true }), host = nodeHost(cwd), verbose = args.verbose === true;
+          // the example that writes a file this one reads first (cli.ts writtenBy: import's .vrma is export's)
+          const by = writtenBy(tools, t, args);
+          if (by) expect((await tools.call(by.name, by.examples[0]!.args, { host })).status, by.name).toBe(by.examples[0]!.expect ?? "ok");
           const api = await reg.call(t.name, args, { host });
           expect(api.status, api.verdict).toBe(ex.expect ?? "ok");
           expect(hintedCalls(api.next, { tool: t.name, args }).filter((h) => h.problem), api.next).toEqual([]); // each runs as written

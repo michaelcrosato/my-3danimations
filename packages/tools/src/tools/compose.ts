@@ -4,9 +4,11 @@
 // a script of game input run on a graph on a character (the tiny conformance rig by default; a mapping patch as
 // retarget.inspect gives it, D93's one character parameter with it): its trace under
 // check-output/graph.sim/, the states it went through, hit windows, travel, the sensors' read of the run, a filmstrip
-// and the first difference from an expected trace. Recipes, graphs, scripts, traces and clips are each a file or JSON,
-// named in replies as clips are (clips.ts naming); a clip the graph names that no one has gets a fix naming the closest
-// id, the game.json line that opts in to its tier, the file to pass or the copy to make. A recipe or a script too long
+// and the first difference from an expected trace. Recipes, graphs, scripts, traces and clips are each a file or JSON
+// (a recipe, graph or script also the id of the manual's own, samples.ts, which the first examples name so they run in
+// any project), named in replies as clips are (clips.ts naming); a clip the graph names that no one has gets a fix
+// naming the closest id, the game.json line that opts in to its tier, the file to pass, the call that compiles the
+// manual's recipe of that id, or the copy to make. A recipe or a script too long
 // to build, a run costing too much (by what its graph holds: the clips its layers play at once, a blend's points, what
 // its transitions test, its parameters; and, by a run without poses first, what its fades play out and a held clip
 // played at several times at once), and a clip holding its feet too long (judge.ts MAX_HOLD, MAX_REREAD) are refused
@@ -22,6 +24,7 @@ import { bodyOf, CHARACTER, characterName, MAPPING, type MappingPatch } from "./
 import { boundHolds, MAX_REREAD, type Reread } from "./judge.ts";
 import { bounded, clipResolver, fits, given, loadClip, naming, prose, refusal, suggestId, type ClipRef } from "./clips.ts";
 import { call, capped, count, cut, fileOrJson, mm, more, output, round, sec } from "./common.ts";
+import { sample } from "./samples.ts";
 import { WORKSHOP } from "./workshop.ts";
 
 /** A recipe, graph or script parameter. */
@@ -30,6 +33,8 @@ const DOC: Schema = { type: "string", description: "file or JSON" };
 const CLIPS: Schema = { type: "array", items: { type: "string" }, description: "clip files the library lacks" };
 /** The most clips one call takes. */
 const MAX_CLIPS = 64;
+/** The clip file recipe.compile's first example (the manual's slash) writes, which the graph tools' examples pass. */
+const SLASH_CLIP = "check-output/recipe.compile/Slash_Hit.clip.json";
 /** The most steps graph.sim runs: the longest script (600 s) at the default 60 steps a second. */
 const MAX_STEPS = 36_000;
 /**
@@ -115,12 +120,14 @@ function cuts(lists: Record<string, { more?: number }>): { more?: Record<string,
 /** The WORKSHOP ids among a document's strings (the user's copies a graph's states name, wherever its shape has them). */
 const workshopIds = (v: unknown): string[] => (typeof v === "string" ? (v.startsWith(`${WORKSHOP}/`) ? [v] : []) : v && typeof v === "object" ? Object.values(v).flatMap(workshopIds) : []);
 
-/** A document given as a file or JSON (common.ts fileOrJson), with its id (null when it has none) and how replies name
- *  it (clips.ts naming): `as` as a hint's positional, `flag` as its flag, `title` in a verdict (without an id, `as` in
+/** A document given as a file or JSON (common.ts fileOrJson), or as the id of the manual's document of its kind
+ *  (samples.ts: named by its id, as a library clip is), with its id (null when it has none) and how replies name it
+ *  (clips.ts naming): `as` as a hint's positional, `flag` as its flag, `title` in a verdict (without an id, `as` in
  *  prose: "the graph's JSON", "the script's file", or the path as given). */
 async function docOf(ctx: ToolContext, value: string, what: string) {
-  const d = await fileOrJson(ctx, value, `the ${what}`), id = isObj(d.data) && typeof d.data.id === "string" ? d.data.id : null;
-  const n = naming({ id: id ?? "", where: d.path === null ? "text" : "file", path: d.path, name: null }, `the ${what}'s`);
+  const own = sample(what, value), d = own === undefined ? await fileOrJson(ctx, value, `the ${what}`) : { data: JSON.parse(own) as unknown, text: own, path: null };
+  const id = isObj(d.data) && typeof d.data.id === "string" ? d.data.id : null;
+  const n = naming({ id: id ?? "", where: own !== undefined ? "library" : d.path === null ? "text" : "file", path: d.path, name: null }, `the ${what}'s`);
   return { ...d, id, as: n.as, flag: given(n.as, value), title: id === null ? prose(n.as) : n.title };
 }
 
@@ -218,11 +225,13 @@ export function faded(layers: readonly G.GraphLayer[], entered: readonly { layer
 }
 
 /** A G-E009 (a clip neither the library at the game's tiers, the workshop nor the clips given have) with the fix that
- *  finds it: the copy to make (a WORKSHOP id), its file in clips (a set the library hasn't, a compiled recipe's), the
- *  game.json line for its tier (a clip the set has that the game doesn't see), or the closest id. */
+ *  finds it: the copy to make (a WORKSHOP id), the call that compiles the manual's recipe of that id (samples.ts), its
+ *  file in clips (a set the library hasn't, a compiled recipe's), the game.json line for its tier (a clip the set has
+ *  that the game doesn't see), or the closest id. */
 function missing(lib: LibraryAccess, i: Issue): Issue {
   const id = /^clip (\S+) is not/.exec(i.message)?.[1] ?? "", [set = "", name = ""] = id.split("/");
   if (set === WORKSHOP) return { ...i, fix: `no such copy: \`fix <a library clip> --save_as ${id}\` makes it` };
+  if (sample("recipe", id) !== undefined) return { ...i, fix: `\`recipe.compile ${id}\` writes its file; pass that in clips` };
   if (!lib.source.sets().includes(set)) return { ...i, fix: "pass its clip file in clips (recipe.compile writes a recipe's)" };
   const tier = lib.library.about(set).tier;
   if (lib.source.files(set).includes(`${name}.json`) && !fits(tier, lib.tiers)) return { ...i, fix: `add "${tier}" to "tiers" in game.json (${set} is a ${tier} set; this game sees ${lib.tiers.join(", ")})` };
@@ -262,7 +271,8 @@ export const recipeCompile = defineTool<{ recipe: string }, unknown>({
   params: { type: "object", properties: { recipe: DOC }, required: ["recipe"] },
   output: output({ id: "string?", path: "string?", line: "string?", dur: "number?", loop: "boolean?", fps: "number?", keys: "integer?", fit: "array?", license: "string?", credit: "string?", sources: "array", sha256: "string?", events: "integer?", contacts: "integer?", metrics: "object?", issues: "array" }),
   positionals: ["recipe"],
-  examples: [{ args: { recipe: "spec/recipes/Jab_Left.json" } }],
+  // the manual's recipe first, by its id: it runs in any project (samples.ts); then a file's
+  examples: [{ args: { recipe: "KNIGHT/Slash_Hit" } }, { args: { recipe: "spec/recipes/Jab_Left.json" } }],
   async run(a, ctx) {
     const d = await docOf(ctx, a.recipe, "recipe"), r = d.data as recipe.Recipe, lib = ctx.library();
     let issues = recipe.validateRecipe(r), made: recipe.Compiled | null = null;
@@ -318,7 +328,9 @@ export const graphValidate = defineTool<{ graph: string; clips?: string[] }, unk
   params: { type: "object", properties: { graph: DOC, clips: CLIPS }, required: ["graph"] },
   output: output({ id: "string?", ok: "boolean", issues: "array", layers: "array", parameters: "object", clips: "integer", licenses: "object" }),
   positionals: ["graph"],
-  examples: [{ args: { graph: "spec/graphs/Locomotion.json" } }],
+  // the manual's graph first, by its id (samples.ts): it runs in any project, failing until its slash is given, which
+  // the fix names; then with that clip, recipe.compile's first example's (cli.ts writtenBy runs that first); then a file
+  examples: [{ args: { graph: "GRAPHS/Knight" }, expect: "findings" }, { args: { graph: "GRAPHS/Knight", clips: [SLASH_CLIP] } }, { args: { graph: "spec/graphs/Locomotion.json" } }],
   async run(a, ctx) {
     const g = await graphOf(ctx, a.graph, a.clips), ok = !g.issues.length, x = issued(g.issues);
     // its shape, once it checks (a malformed graph's issues say what is wrong): each layer and the parameters' types (at
@@ -354,7 +366,9 @@ export const graphSim = defineTool<{ graph: string; script: string; character: s
   positionals: ["graph"],
   // npm run sim names the script --input
   aka: { input: "script" },
-  examples: [{ args: { graph: "spec/graphs/Locomotion.json", script: "spec/sims/Walk_In_Place.json" }, expect: "findings" }],
+  // the manual's graph and script by their ids, with the slash recipe.compile's first example writes (cli.ts writtenBy
+  // runs that first), as the manual runs them; then files
+  examples: [{ args: { graph: "GRAPHS/Knight", script: "SIMS/Knight", clips: [SLASH_CLIP] } }, { args: { graph: "spec/graphs/Locomotion.json", script: "spec/sims/Walk_In_Place.json" }, expect: "findings" }],
   async run(a, ctx) {
     // every refusal first (a document, a clip, the character, a run too long), then the issues, then the run
     const g = await graphOf(ctx, a.graph, a.clips), s = await docOf(ctx, a.script, "script"), want = a.expect === undefined ? null : await docOf(ctx, a.expect, "expected trace");

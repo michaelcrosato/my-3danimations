@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // @m3a/tools/node: the tools' Node entry (PLAN.md §5.1), with src/node/ the only modules here that import Node
 // built-ins, and the `m3a` bin. It supplies the Node host: files read (as text, or a character's bytes, a file past
-// io's size limit for either refused before it is read) under the working directory and written only under its write roots
+// io's size limit for either refused before it is read, one that isn't there with what to give instead) under the
+// working directory and written only under its write roots
 // (workshop/, .m3a/, imports/, check-output/: never library/), atomically, a link out of either refused
 // (./node/files.ts); the library at game.json's tiers; images written as PNG under check-output/<tool>/ by the same
 // rules, as are report.json and the request records. It runs the CLI on process.argv, and serves MCP over stdio with
@@ -35,8 +36,17 @@ export { INTAKE_DIR, intakeFiles } from "./node/intake.ts";
  *  leading out (WP-9.2). */
 export { localLane } from "./node/local-lane.ts";
 
+/** What a refusal of a file that isn't there says next: the tool that writes it, for one under check-output/<tool>/;
+ *  else what to give in its place. Never the tool's help, whose example may be the call that named the file. */
+function absent(path: string): string {
+  const by = /^check-output\/([^/]+)\//.exec(path)?.[1];
+  if (by !== undefined && TOOLS.some((t) => t.name === by)) return `${by} writes check-output/${by}/: run it first (m3a help ${by} gives a call that does)`;
+  return "give a file the working directory holds; a recipe, graph, script or clip may be its JSON text instead, and a character tiny or a generated one (gen-7)";
+}
+
 /** The Node host, relative to `cwd`: files read as text (a missing one null to tryRead) or bytes, files written
- *  atomically and removed under the write roots, the library at game.json's tiers, and images written as PNG. */
+ *  atomically and removed under the write roots, the library at game.json's tiers, and images written as PNG; a file
+ *  that isn't there is refused with what to give instead (absent). */
 export function nodeHost(cwd: string = process.cwd()): Host {
   const base = resolve(cwd), toRead = "give a file under the working directory";
   const put = (path: string, data: string | Uint8Array) => {
@@ -55,8 +65,9 @@ export function nodeHost(cwd: string = process.cwd()): Host {
       return how(p);
     } catch (err) {
       if (err instanceof ToolError) throw err;
-      if (missing && (errno(err) === "ENOENT" || errno(err) === "ENOTDIR")) return null;
-      throw new ToolError("E_PATH", `can't read ${shown(path)} (${errno(err)}); paths are relative to the working directory`, true);
+      const gone = errno(err) === "ENOENT" || errno(err) === "ENOTDIR";
+      if (missing && gone) return null;
+      throw new ToolError("E_PATH", `can't read ${shown(path)} (${errno(err)}); paths are relative to the working directory`, true, gone ? { next: absent(path) } : {});
     }
   };
   // a file's text, refused unread (E_LIMIT, as io would refuse it read) past the most io takes as text: read whole, a

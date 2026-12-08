@@ -4,9 +4,10 @@
 // positionals fill the parameters it names in order. An unknown flag, tool or help argument is a usage error naming the
 // closest one (a flag another command spells a parameter by, the tool's `aka`, the parameter); so is --request-id
 // while the registry's store is in memory (the m3a bin's is a file), and help says so. The text is the reply, verdict
-// first; `m3a help`, the index, lists every tool uncut. --json also writes check-output/<tool>/report.json (the Reply,
-// schema m3a.reply/1; a report it can't write is a warning line). Exit 0 ok, 1 findings or a failed tool, 2 usage
-// error. The Node entry (./node.ts) supplies the IO.
+// first; `m3a help`, the index, lists every tool uncut; `m3a help <tool>`'s next runs its first example, after the
+// example that writes a file it reads (writtenBy), so it runs as written in an empty directory. --json also writes
+// check-output/<tool>/report.json (the Reply, schema m3a.reply/1; a report it can't write is a warning line). Exit 0
+// ok, 1 findings or a failed tool, 2 usage error. The Node entry (./node.ts) supplies the IO.
 import { VERSION } from "@m3a/core";
 import { akaOf, describeTool, reply, usage, type Host, type Registry, type Tool } from "./registry/registry.ts";
 import { EXIT, render, type Reply } from "./registry/reply.ts";
@@ -83,9 +84,21 @@ export function parseCall(tool: Tool, argv: readonly string[]): Record<string, u
   return args;
 }
 
+/** The tool whose first example writes a file the call `args` reads, by its name in that file's path: one under
+ *  check-output/<another tool>/, where that tool writes (import's example reads the .vrma export's writes; the graph
+ *  tools' a clip recipe.compile's writes); undefined when none does. `m3a help` runs it first, so the example runs as
+ *  written in an empty directory, and the tests hold each such pair to it. */
+export function writtenBy(registry: Registry, tool: Tool, args: Record<string, unknown>): Tool | undefined {
+  for (const v of Object.values(args).flat()) {
+    const dir = typeof v === "string" ? /^check-output\/([^/]+)\//.exec(v)?.[1] : undefined, by = dir === undefined || dir === tool.name ? undefined : registry.get(dir);
+    if (by) return by;
+  }
+  return undefined;
+}
+
 /** `m3a help` (every tool, one line each) or `m3a help <tool>` (its usage, parameters and examples) as a reply; `data`
- *  is `{ tools: Description[] }` or the tool's Description. --request-id is marked MCP and API only while the
- *  registry's store is in memory. */
+ *  is `{ tools: Description[] }` or the tool's Description; its next runs the first example, after the one that writes
+ *  a file it reads (writtenBy). --request-id is marked MCP and API only while the registry's store is in memory. */
 export function help(registry: Registry, name?: string): Reply {
   if (name === undefined) {
     const list = registry.list(), w = Math.max(...list.map((t) => t.name.length));
@@ -102,7 +115,8 @@ export function help(registry: Registry, name?: string): Reply {
     lines.push(`  ${flag(k)}${s.type === "boolean" ? "" : ` <${s.type ?? "json"}>`}  ${s.description ?? ""}${notes.map((n) => (n ? ` (${n})` : "")).join("")}`.trimEnd());
   }
   lines.push("examples:", ...t.examples.map((e) => `  m3a ${shell(commandLine(t, e.args))}`));
-  return reply("help", "ok", { verdict: `m3a ${t.name}: ${t.description}`, data: describeTool(t), lines, next: `run an example: m3a ${shell(commandLine(t, t.examples[0]!.args))}` });
+  const first = t.examples[0]!.args, by = writtenBy(registry, t, first), before = by ? `m3a ${shell(commandLine(by, by.examples[0]!.args))} && ` : "";
+  return reply("help", "ok", { verdict: `m3a ${t.name}: ${t.description}`, data: describeTool(t), lines, next: `run an example: ${before}m3a ${shell(commandLine(t, first))}` });
 }
 
 /** `m3a help [tool] [--verbose]` from its arguments: anything else is refused, naming the closest. */

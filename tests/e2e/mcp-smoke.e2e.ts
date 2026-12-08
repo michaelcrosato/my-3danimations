@@ -1,6 +1,7 @@
 // e2e `mcp-smoke` (WP-7.1): the official MCP Inspector (@modelcontextprotocol/inspector, pinned; its CLI mode) drives
 // `m3a mcp` over stdio as a client does: tools/list with --strict (no schema portability problem), tools/call on every
-// example of every tool, each in a fresh seeded working directory so the ones that write leave nothing here (PLAN.md
+// example of every tool, each in a fresh seeded working directory (the file another tool's first example writes, its
+// writer run there first) so the ones that write leave nothing here (PLAN.md
 // WP-7.2a §6.5; structuredContent equal to the API's reply; exit 5, isError, for one that expects an error), an
 // unknown tool and a wrong argument refused. The inspector opens with the legacy initialize (2025-11-25); the
 // stateless era is unit-tested in packages/tools/test/.
@@ -9,6 +10,7 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { build, type Rollup } from "vite";
+import { writtenBy } from "../../packages/tools/src/cli.ts";
 import { tools } from "../../packages/tools/src/index.ts";
 import { nodeHost } from "../../packages/tools/src/node.ts";
 import { exampleCwd } from "../../packages/tools/test/helpers/cwd.ts";
@@ -29,9 +31,9 @@ test("the MCP Inspector lists every tool with portable schemas", () => {
 });
 
 test("the MCP Inspector calls every example and gets the API's reply", async () => {
-  // 25 inspector runs, each a Node process and a server: 23 s alone, 28 to 31 s beside one other suite, 46 to 49 s
-  // beside three (D126); the 30 s default held only because the test blocks on spawns and awaits no I/O, so its timer
-  // never fired
+  // 35 inspector runs (25 when these times were taken), each a Node process and a server: 23 s alone, 28 to 31 s beside
+  // one other suite, 46 to 49 s beside three (D126); the 30 s default held only because the test blocks on spawns and
+  // awaits no I/O, so its timer never fired
   test.setTimeout(180_000);
   for (const t of tools.list()) {
     for (const ex of t.examples) {
@@ -39,6 +41,9 @@ test("the MCP Inspector calls every example and gets the API's reply", async () 
       // fix) would otherwise find the other's file there
       const viaMcp = exampleCwd(), viaApi = exampleCwd();
       try {
+        // the example that writes a file this one reads, run first in each (writtenBy: import's .vrma is export's)
+        const by = writtenBy(tools, t, ex.args);
+        for (const cwd of by ? [viaMcp.cwd, viaApi.cwd] : []) await tools.call(by!.name, by!.examples[0]!.args, { host: nodeHost(cwd) });
         const r = inspector(viaMcp.cwd, "--method", "tools/call", "--tool-name", t.name.replace(/\./g, "_"), "--tool-args-json", JSON.stringify(ex.args));
         expect(r.code, r.out + r.err).toBe(ex.expect === "error" ? 5 : 0); // the inspector exits 5 on isError
         expect((JSON.parse(r.out) as { structuredContent: unknown }).structuredContent).toEqual(await tools.call(t.name, ex.args, { host: nodeHost(viaApi.cwd) }));

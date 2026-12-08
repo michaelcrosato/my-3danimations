@@ -204,7 +204,8 @@ describe("the skills", () => {
     // each runs the CLI's source, as .mcp.json's launcher does
     expect([...new Set(named(text).commands.map((c) => c.via))]).toEqual([`node ${SERVER}`]);
     expect(named(text).paths).toContain("packages/tools/MANUAL.md");
-    // each as `m3a help <tool>` shows its first example, so the registry's tests run what it names
+    // each as `m3a help <tool>` shows one of its examples (a repository file's, here), so the registry's tests run what
+    // it names
     for (const c of five) {
       const tool = TOOLS.find((t) => t.name === c.tool)!, args = parseCall(tool, c.args);
       expect(tool.examples.some((e) => isDeepStrictEqual(e.args, args)), `m3a ${c.tool} ${c.args.join(" ")}`).toBe(true);
