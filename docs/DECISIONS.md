@@ -6217,3 +6217,45 @@ michaelcrosato/my-3danimations#1 to #3 and asked for its execution on 2026-10-11
 - **Why:** these are the first things a tester's agent reaches for; each failed or misled without saying why.
 - **Answered:** no: made without a response, to review (the owner asked for problems fixed before testing starts).
 - **Landed in:** `tools/bundle`, `packages/tools`, `packages/sensors` (message text), 0.65.0
+
+## D154 · 2026-12-08 · What an adversarial review of F.23 to F.26 found, fixed before testers start
+
+- **Principle:** 6 (licenses kept), 2 (agent-operable), D151 to D153
+- **Call:**
+  - **The review (WP-F.27):** five reviewers read the branch (the showcase and 52in1's rules, the feedback path and the
+    launcher, the tools and m3a.js, the docs against the code, a fresh install following README and TESTING alone),
+    and a skeptic tried to refute each finding: 23 confirmed (9 important), 2 refuted. Four lanes fixed them; a second
+    skeptic per lane ran each finding's own reproduction again against the fix.
+  - **The 52in1 package:** `--out` deleted its whole `games/` (another game's too, before knowing the build worked). It
+    builds into a scratch folder and then replaces only `games/m3a-v<semver>/` and `covers/m3a/`.
+  - **Credits:** a CC BY credit now gives what CC BY 4.0 §3(a)(1) asks: the source's URL, the license's URL and how m3a
+    changed the clips (one note for every library set: cut into clips, each loop to one cycle, retargeted). Credits in
+    a row that share them give them once ("Source (the 5 above): ..."), so five 100STYLE sets fit the reply's 20 lines;
+    `Credit.sources` and `.changed` are optional, so a credit of the old shape prints. The showcase links them, and its
+    build keeps three.js's MIT notice and credits it. CMU credits are unchanged (its terms ask the acknowledgment).
+  - **A visitor's file is untrusted** (a public issue anyone can edit): each proposal must be the showcase's form,
+    `` `SET/Name@hash12` (a showcase visitor: looks off) `` with an optional note; the file is rebuilt (its `by`, no date
+    of its own, no decision) and the note escaped wherever the review's wrap can start a line with any of its words, so
+    it can't pass for the owner's entry, a threshold, a heading, a status mark or HTML (checked under pandoc); a control
+    or format character is refused, and printed as `\u{..}`. A proposal is held by an entry that is it, not by its words
+    anywhere in the file.
+  - **The stamp:** the launcher read the stamp's hash alone and the hook reinstalled for another Node's stamp, so the
+    server could start as `npm ci` deleted node_modules. Claude Code starts the launcher under its own Node (22.23.5
+    here; the hook picks 24.21.0), so the launcher can't hold the hook's rule without a 3 s wait on every start: the
+    hook takes the launcher's. Nothing in the lockfile builds for a Node's ABI (esbuild picks its binary by platform).
+  - **Tools:** 8 of 22 tools' first examples named this repository's files, so `m3a help`'s `next:` exited 2 in an
+    installed project and its ENOENT reply pointed back at help. Each first example now runs in an empty directory; the
+    manual's three documents are known by their ids (`KNIGHT/Slash_Hit`, `GRAPHS/Knight`, `SIMS/Knight`, held equal to
+    the manual's blocks), since inline JSON would cost about 110 tokens past the tool list's budget and the spec's graph
+    is close to B7's answer (D77); `help` runs the example that writes a file another reads first. m3a.js keys
+    `host.files` by `fileKey` however set and refuses the directory itself; pack's install line is quoted; an `aka` may
+    not be a reserved name; the local submit reply leads with an issue (the hosted queue isn't open) and says `sent:
+    false`, reversing D153's "`data.sent` keeps its meaning"; the missing-pack warning and the manual give the tarball.
+- **Why:** these are what testers, visitors and the owner hit first, and two could do harm (a wiped hub folder, a
+  forged proposal); each is now pinned by a test.
+- **Supersedes in part:** D121 and D152 (another Node's stamp no longer reinstalls), D153 (`data.sent`).
+- **Open:** the manual (7,998 of 8,000 tokens) doesn't say the tools know its three documents by id; the change note is
+  one constant for every CC BY set (true of all 874 100STYLE clips, all loops); `three.e2e.ts`'s WebGPU test fails in
+  this container's browser at main too (HANDOFF).
+- **Answered:** no: made without a response, to review (the owner asked for problems fixed before testing starts).
+- **Landed in:** 0.65.0 (unreleased, so no version of its own)

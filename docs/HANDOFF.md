@@ -1,4 +1,4 @@
-# Handoff: every phase built; the follow-ups after G10 built (F.1 to F.26); ready for testers (2026-12-08)
+# Handoff: every phase built; the follow-ups after G10 built (F.1 to F.27); ready for testers (2026-12-08)
 
 Phase 7 merged before its gate (michaelcrosato/my-3danimations#13, D103); G7 passed on run 2 on
 michaelcrosato/my-3danimations#14 (D107); Phase 8 merged on michaelcrosato/my-3danimations#15 (G8's commands, D111);
@@ -16,7 +16,7 @@ below (D137), merged as michaelcrosato/my-3danimations#31 (801f067). On 2026-10-
 #33 and the records (#34, #35). The same day a session on the owner's own box (not a cloud container, D147) checked it
 and wrote the goal below; the owner started it: WP-F.22 (npm 12's pack) on michaelcrosato/my-3danimations#36 and
 F.15's third round (CI's T1 as two jobs, D148) on michaelcrosato/my-3danimations#37. On 2026-12-08 a cloud session
-readied it for testers (WP-F.23 to F.26, D150 to D153, 0.65.0) on the branch `claude/wonderful-sagan-zsfxgc`. This
+readied it for testers (WP-F.23 to F.27, D150 to D154, 0.65.0) on the branch `claude/wonderful-sagan-zsfxgc`. This
 file is what the next session needs.
 
 ## The standing goal (the owner's)
@@ -27,7 +27,7 @@ picks from the follow-ups below. Ultracode mode (PLAN.md §11, D83): implementer
 session integrates shared files, DECISIONS and merges, and runs every gate in the main checkout; at most 3 lanes,
 none during trial batches.
 
-## The ask of 2026-12-08 (D150 to D153)
+## The ask of 2026-12-08 (D150 to D154)
 
 The owner's, in a cloud session: a page for people to list m3a as a tool on 52in1.com (what it is, how it works, a few
 of the best clips, things to try, the feedback loop); how to hand the repository to testers; problems fixed before
@@ -42,7 +42,10 @@ testing starts.
    (O2) the tarballs and m3a.js can be fetched by URL; after npm, `npm install @m3a/tools @m3a/three three@0.182.0`.
 3. **Fixes (F.23, F.25, F.26, D150, D152, D153):** the MCP server waits for a fresh container's install; m3a.js runs
    its tools on its own host; the manual's example needs no character.glb; pack ends with the install line;
-   thresholds in the value's unit; a local library submission says it stays local.
+   thresholds in the value's unit; a local library submission says it stays local. Then an adversarial review of all
+   of it (F.27, D154): 23 findings confirmed and fixed, among them `--out` wiping a hub's games, the CC BY credit's
+   missing source, license and change note, a visitor's issue able to forge the owner's proposals, and 8 tools' help
+   examples that failed outside this repository.
 4. **The owner's, outside the repository:** the repository's homepage (it points at the dropped Vercel site, D149),
    its description and topics; `m3a-intake` (Supabase) may have paused (its host didn't resolve on 2026-12-08); the
    npm name `m3a`; the tag `v0.65.0` and the release (O2).
@@ -233,7 +236,7 @@ none of their triggers has fired). Add `ultracode` to the goal to run its WPs in
 
 ## Next, in order
 
-0. The ask of 2026-12-08 (above, D150 to D153): built; testers' reports come back as issues (`docs/TESTING.md`).
+0. The ask of 2026-12-08 (above, D150 to D154): built; testers' reports come back as issues (`docs/TESTING.md`).
    The goal of 2026-10-27 (D147, D148): done on #36 and #37, the owner's asks posted on #37 once.
 1. Whatever the owner sends back: their verdict on Pick_Up_Basket (above), the batch's review file (`npx m3a review
    ingest <file>`, its notes into docs/FEEDBACK-LOG.md and a threshold or task proposal into docs/REVIEW-PROPOSALS.md),
@@ -247,6 +250,9 @@ none of their triggers has fired). Add `ultracode` to the goal to run its WPs in
 
 ## Follow-ups recorded, owned by no WP yet
 
+- D154's open points: the manual (7,998 of 8,000 tokens) doesn't say the tools know its three documents by id
+  (`KNIGHT/Slash_Hit`, `GRAPHS/Knight`, `SIMS/Knight`); the CC BY change note is one constant for every set; the MCP
+  schema's graph.sim example reads the clip recipe.compile's example writes (help runs that first, MCP can't).
 - T2 in a cloud container on 2026-12-08 (Chrome for Testing 158.0.8127.88, the pre-installed browser): one test
   fails, `tests/e2e/three.e2e.ts:169` (WebGPURenderer on the WebGPU backend): on SwiftShader's fallback adapter the
   device is destroyed at the first readback ("A valid external Instance reference no longer exists"). It fails the same

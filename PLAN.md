@@ -3029,6 +3029,32 @@ picked by the owner on 2026-10-21. No gate follows them: each is held by its Ver
   3. T0, T1, the doctrine and `pack --check` pass.
 - **Verify:** `npm run check`, `npm test`, `npm run pack -- --check`, `npx playwright test tests/e2e/single.e2e.ts`
 
+#### WP-F.27 What an adversarial review of F.23 to F.26 found
+- **Owns:** the files F.23 to F.26 own that its findings named: `tools/run/showcase.ts`, `apps/showcase/**`,
+  `tools/intake/feedback.ts`, `packages/tools/src/intake/feedback.ts`, `.claude/hooks/session-start.sh`,
+  `tools/bundle/runtime.ts` and `build.ts`, `packages/tools/src/registry/registry.ts`, `src/tools/library-submit.ts`,
+  `compose.ts`, `retarget.ts`, `exchange.ts`, `base.ts`, `samples.ts` (new), `src/cli.ts`, `src/node.ts`,
+  `packages/library/src/license/index.ts` and `src/node.ts`, `packages/tools/MANUAL.md` (a line), `docs/TESTING.md`,
+  `llms.txt`, their tests
+- **Needs:** WP-F.23 to F.26
+- **Size:** M (about 800 new lines, tests included)
+- **Carry:** none
+- **Trigger:** 2026-12-08 (D154): five reviewers (the showcase and 52in1, the feedback path and the launcher, the tools
+  and m3a.js, the docs, a fresh install from the README alone), each finding checked by a skeptic: 23 confirmed, 2
+  refuted.
+- **Build:** the package's `--out` scoped to its own folders; the CC BY credit's source, license and change note, and
+  three.js's notice; a visitor's proposal in one grammar, rebuilt and made inert, control characters refused and shown
+  escaped; proposals matched by entry; the hook's stamp read as the launcher reads it; m3a.js's keys, the install
+  line's quoting, aka's reserved names, the submit reply's route and `sent`, the opt-in packs' tarball route; every
+  tool's first example running in an empty directory; TESTING's m3a.js and npx lines.
+- **Done when:**
+  1. Each finding's own reproduction, run again by a second skeptic against the fix, behaves (a hostile visitor file
+     renders as one plain list item under pandoc; a hub's other games survive `--out`; five 100STYLE sets' credits fit
+     the reply).
+  2. Every tool's help example runs in an empty directory; T0, T1 and T2 pass, the package passes 52in1's checker.
+- **Verify:** `npm run check`, `npm test`, `npm run e2e`, `npm run pack -- --check`, `npm run showcase -- package
+  --checker <52in1>/lib/hub/catalogue-check.mjs`
+
 ### On demand
 
 Each starts only when its trigger fires; record the measurement that fired it. A trigger that never fires means the WP
@@ -3244,6 +3270,7 @@ commits named here are on their PR branches (`refs/pull/<n>/head`).
 | F.24 The showcase: m3a for people, and its 52in1 package | done | 0.65.0 | f3b9806 | 2026-12-08 | `games/m3a-v0.65.0`: 8 files, 3.6 MB, covers 1920x1440; 52in1's checker 71 checks, 0 ✗, its ingest dry run one project; the e2e on a phone and three desktop widths, every reply equal to Node's tools; a visitor's issue body to proposals only, a decision or a non-task refused; the gallery's e2e passes (D151) |
 | F.25 The install path an outsider can follow, and the launcher's marker | done | 0.65.0 | 3756d84, 259a739 | 2026-12-08 | the launcher after a version bump 3.48 s (121.19 s), with no hook 10.2 s (120 s), the fresh-clone race 6.67 s; README's route on Node 24.21.0 about 32 s, `npx m3a help` and MCP `initialize` in a scratch game; tools/session 17 tests (D152) |
 | F.26 The problems a fresh agent hit in the tools and m3a.js | done | 0.65.0 | 7c2fec1, f69a55a, 1a6a416 | 2026-12-08 | m3a.js 1,316 KB (2,132 with two `@m3a/tools`): license.check, recipe.compile then its clip read back, sheet's PNG (1000x248, 40 KB) and `cli` on it alone; the manual's example verbatim in an empty project after pack's install line; thresholds in m/s ("fail at 3.69 m/s") (D153) |
+| F.27 What an adversarial review of F.23 to F.26 found | done | 0.65.0 | 53d996b to d8ae4ff | 2026-12-08 | 23 of 25 findings confirmed and fixed, each repro run again by a skeptic: `--out` keeps a hub's other games (a failed build changes nothing); the CC BY credit's source, license and change note, five 100STYLE sets in 9 lines; hostile visitor files render as one plain item under pandoc, ESC sequences shown as `\u{1b}`; 8 tools' help examples ENOENT → all 22 run in an empty directory; T1 1,420 tests 65.8 s (D154) |
 
 ---
 

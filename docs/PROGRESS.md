@@ -4,7 +4,7 @@ The current state on one screen (at most 40 lines; `npm run doctrine` checks it 
 `PLAN.md` §14; decisions are in `docs/DECISIONS.md`.
 
 **Phase:** all eleven built (10 done: G10's commands passed; its confirmation blocked-owner). **Next gate:** none (M4).
-**Version:** 0.65.0. **Mode:** ultracode (D83). **Last change:** ready for testers: the showcase, the install (D150–3).
+**Version:** 0.65.0. **Mode:** ultracode (D83). **Last change:** ready for testers: the showcase, the install (D150–4).
 
 ## Done
 
@@ -21,7 +21,7 @@ The current state on one screen (at most 40 lines; `npm run doctrine` checks it 
 - The audit (D118, D119); F.1 to F.14 (#20 to #29, D121–D136): contacts, the rate sweep, frozen clips 102 → 17, a
   turn shown once; #32: the advisories, O8's steps 1 and 2 (D138), describe's turns and bends, a body under its floor,
   the engine sheet (D140–D142); #33: rounding, B1's floor, a batch (D143–D146); #36, #37: npm 12, T1 halved (D147–8);
-  F.23 to F.26 (D150–D153): the MCP launcher, `apps/showcase` for 52in1, `docs/TESTING.md`, m3a.js on its own host.
+  F.23 to F.27 (D150–D154): the MCP launcher, `apps/showcase` for 52in1, `docs/TESTING.md`, m3a.js, a review's 23.
 
 ## Next
 
