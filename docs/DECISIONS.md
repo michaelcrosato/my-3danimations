@@ -6269,3 +6269,17 @@ michaelcrosato/my-3danimations#1 to #3 and asked for its execution on 2026-10-11
   check's follow-ups (HANDOFF).
 - **Answered:** no: made without a response, to review (the owner asked for problems fixed before testing starts).
 - **Landed in:** 0.65.0 (unreleased, so no version of its own)
+
+## D155 · 2026-12-08 · CI's browser jobs on ubuntu-24.04: ubuntu-latest became 26.04, where Playwright installs none
+
+- **Principle:** 9 (pinned, reproducible tooling), D148
+- **Call:** GitHub's `ubuntu-latest` became Ubuntu 26.04 (image ubuntu26/20261129.15). On it, `npx playwright install
+  --with-deps chromium` with the pinned Playwright 1.56.1 stops before any test runs ("Playwright does not support
+  chromium on ubuntu26.04-x64"): #39's T2 and three-next failed so. The three jobs that install the browser (T2,
+  three-next, the dispatched gate) run on `ubuntu-24.04`, and a test holds them there; the jobs that install none stay
+  on `ubuntu-latest`, where T0, T1 and the rate sweep pass.
+- **Why:** pinning the image changes no test and no dependency; moving Playwright to a release that supports 26.04 is a
+  dependency change of its own (the browser it pins moves with it), for when 24.04 leaves GitHub's runners.
+- **Open:** move to 26.04 with a Playwright that supports it, before GitHub retires ubuntu-24.04.
+- **Answered:** no: made without a response, to review (the owner asked to merge, and T2 can't start without it).
+- **Landed in:** 0.65.0 (unreleased, so no version of its own)

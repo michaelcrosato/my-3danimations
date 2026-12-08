@@ -80,6 +80,8 @@ an adversarial review of those found (23 findings confirmed, each fixed).
   install starts, and never past 120 s. The hook too reads the stamp's hash alone (a stamp from another Node no longer
   installs again), as the launcher, which Claude Code may start under another Node, does; both read a stamp of the
   hash alone, ending in a newline, the same way.
+- CI's browser jobs (T2, three-next, the dispatched gate) run on ubuntu-24.04: `ubuntu-latest` became 26.04, where
+  Playwright 1.56.1 installs no browser (D155).
 - `npm run pack` ends with the install a game pastes: one `npm install` of the six default tarballs and
   three@0.182.0 (each path quoted where a shell would split it), the skill's copy line, the opt-in tarballs.
   `pack --check` runs the complete example without a character.glb, and m3a.js's calls through its `cli`. m3a.js's

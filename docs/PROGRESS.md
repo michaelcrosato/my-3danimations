@@ -21,7 +21,7 @@ The current state on one screen (at most 40 lines; `npm run doctrine` checks it 
 - The audit (D118, D119); F.1 to F.14 (#20 to #29, D121–D136): contacts, the rate sweep, frozen clips 102 → 17, a
   turn shown once; #32: the advisories, O8's steps 1 and 2 (D138), describe's turns and bends, a body under its floor,
   the engine sheet (D140–D142); #33: rounding, B1's floor, a batch (D143–D146); #36, #37: npm 12, T1 halved (D147–8);
-  F.23 to F.27 (D150–D154): the MCP launcher, `apps/showcase` for 52in1, `docs/TESTING.md`, m3a.js, a review's 23.
+  F.23 to F.27 (D150–D155): the MCP launcher, `apps/showcase` for 52in1, `docs/TESTING.md`, m3a.js, a review's 23.
 
 ## Next
 

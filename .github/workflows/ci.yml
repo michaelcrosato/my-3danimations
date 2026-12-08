@@ -4,7 +4,8 @@
 # dispatched with the gate `intake-contract`, the intake store's contract suite against O8's linked project (G9's hosted
 # proof): the secret M3A_INTAKE_SUPABASE reaches that one step alone. Each dispatched gate has a concurrency group of
 # its own, so dispatching one never cancels another's run.
-# Actions are pinned by commit SHA (principle 9); the comment names the release.
+# Actions are pinned by commit SHA (principle 9); the comment names the release. The jobs that install Playwright's
+# browser run on ubuntu-24.04 (D155): ubuntu-latest became 26.04, where Playwright 1.56.1 installs no browser.
 name: ci
 
 on:
@@ -77,7 +78,7 @@ jobs:
   t2:
     name: T2 e2e
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -143,7 +144,7 @@ jobs:
     # its WebGL 2 result is checked and its WebGPU result reported, so the day a browser or a release fixes it shows here
     name: three r186 (the other candidate)
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -161,7 +162,7 @@ jobs:
   gate:
     name: Gate (manual dispatch)
     if: github.event_name == 'workflow_dispatch' && inputs.gate != 'intake-contract'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

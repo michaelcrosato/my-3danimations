@@ -8,7 +8,8 @@
 // project, its secret on that step; its gate job fetches the held-out rigs as T1 and T2 do, each dispatched gate has a
 // concurrency group of its own, and the dispatch input names the gates that run there (none that runs benchmark agents);
 // its rates job sweeps the rates in full beside T2 on every pull request, neither waiting on the other, no step of it
-// skipped or let fail (D126); its T1 runs as two jobs side by side, each half of T1's files, T0 in the first (D148).
+// skipped or let fail (D126); its T1 runs as two jobs side by side, each half of T1's files, T0 in the first (D148);
+// the jobs that install Playwright's browser run on ubuntu-24.04 (D155).
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -84,6 +85,10 @@ describe("ci.yml's jobs", () => {
   };
   it("gives each dispatched gate a concurrency group of its own: a dispatch never cancels another gate's run", () => {
     expect(text).toMatch(/\nconcurrency:\n(?: {2}#.*\n)* {2}group: ci-\$\{\{ github\.event_name \}\}-\$\{\{ github\.ref \}\}-\$\{\{ inputs\.gate \}\}\n {2}cancel-in-progress: true\n/);
+  });
+  it("runs each job that installs Playwright's browser on ubuntu-24.04: Playwright 1.56.1 installs none on 26.04 (D155)", () => {
+    const names = [...text.matchAll(/\n {2}([\w-]+):\n/g)].map((m) => m[1]!), browser = names.filter((n) => job(n).includes("npx playwright install"));
+    expect(browser.map((n) => [n, /\n {4}runs-on: (.+)\n/.exec(job(n))?.[1]])).toEqual([["t2", "ubuntu-24.04"], ["three-next", "ubuntu-24.04"], ["gate", "ubuntu-24.04"]]);
   });
   it("runs T1 on every push as two jobs side by side, each half of its files, T0 in the first alone, neither cancelling the other (WP-F.15)", () => {
     const t1 = job("t0-t1"), runs = steps(t1).filter((s) => /run: npm (?:run check|test)\b/.test(s)).map((s) => s.replace(/\n *#.*/g, "").trim());
