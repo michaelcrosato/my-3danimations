@@ -109,6 +109,8 @@ describe("each metric finds its defect, at its times, and nothing on the clean m
     expect(f.length).toBeGreaterThan(0);
     expect(f[0]!.where).toMatch(/^(forearmR|handR) in /);
     expect(f[0]!.t0).toBeCloseTo(0.5, 2);
+    // its level in the value's unit: a percentage of the width, as the value (the threshold is a share of it)
+    expect(f[0]!.message).toMatch(new RegExp(`sits \\d+% of its width inside \\(${f[0]!.level} at ${f[0]!.level === "fail" ? 160 : 100}%\\): `));
     const legs = checks.intersection(motion(frames((X, i) => i >= 30 && ["knee", "ankle", "ball", "toe"].forEach((n) => [0, 1, 2].forEach((c) => (X[P(n + "L") + c] = X[P(n + "R") + c]!))))));
     expect(legs.findings.map((x) => x.where)).toEqual([expect.stringMatching(/^(shinL in shinR|footL in footR|shinL in footR|footL in shinR)$/)]);
   });
@@ -129,8 +131,10 @@ describe("each metric finds its defect, at its times, and nothing on the clean m
     expect(checks.jitter(checks.motionOf(testClip("Walk_Loop").clip, R)).value).toBeLessThan(checks.THRESHOLDS.jitter.warn);
   });
   it("pop: a key out of place, a snap; not a smooth fast jab, nor a step only twice its neighbours", () => {
-    const pop = checks.pops(motion(frames((X, i) => i === 30 && move(X, ["fistR"], [200, 0, 0]))));
+    const popped = motion(frames((X, i) => i === 30 && move(X, ["fistR"], [200, 0, 0]))), pop = checks.pops(popped);
     expect(pop.findings.map((f) => [f.where, f.level, +f.t0.toFixed(3), +f.t1.toFixed(3)])).toEqual([["fistR", "fail", 0.483, 0.517]]);
+    // the level in m/s, the value's unit (the threshold is in mm/s): not "(fail at 3600)" beside "12.0 m/s"
+    expect(pop.findings[0]!.message).toMatch(new RegExp(`jumps at \\d+\\.\\d m/s above the steps beside it \\(fail at ${(checks.levels(popped, "pop").fail / 1000).toFixed(1).replace(".", "\\.")} m/s\\): `));
     // 5 m/s, steadily, the whole second
     expect(checks.pops(motion(frames((X, i) => move(X, ["fistR", "wristR"], [i * 83, 0, 0])))).findings).toEqual([]);
     // steps of 50 mm a sample (3 m/s), one of them three times that: a snap; twice that: not a pop
@@ -169,6 +173,8 @@ describe("each metric finds its defect, at its times, and nothing on the clean m
     expect(s.pose.value).toBeLessThan(1);
     expect(s.velocity.value).toBeGreaterThan(5000);
     expect(s.velocity.findings.map((f) => [f.where, f.level])).toEqual([["fistL", "fail"]]);
+    // the level in m/s, the value's unit (the threshold is in mm/s): not "(fail at 3693)" beside "5.84 m/s"
+    expect(s.velocity.findings[0]!.message).toMatch(new RegExp(`changes speed by \\d+\\.\\d\\d m/s across the seam \\(fail at ${(checks.levels(m, "seamVelocity").fail / 1000).toFixed(2).replace(".", "\\.")} m/s\\): `));
   });
   it("symmetry: a pair that isn't the other's mirror", () => {
     const { clip: punch } = testClip("Punch_Jab"), mirrored = format.mirror(punch as never) as never;
