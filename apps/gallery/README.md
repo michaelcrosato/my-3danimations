@@ -28,6 +28,10 @@ touch); two columns on a desk. The build stamp (version and commit) is on every 
   recipe, else the graph, else the set's first clip. The page keeps its link in step with what it shows: a pause, a
   frame step or a scrub holds the moment to the microsecond the link writes, so the link reopens the same pose, bit for
   bit. When a second link opens while the first still loads, the second wins.
+- **The stage** keeps the floor and its grid under the character as it travels, moved in whole metres (the grid's
+  spacing) so its lines never slide. The host keeps a binary file a tool writes (an exported GLB) as its bytes, and
+  gives license.check library/LICENSES/'s texts, so its replies are Node's. The showcase (`apps/showcase`, WP-F.24)
+  reuses the stage, the clip player, the host and the registry over a library of its own.
 - **Keys:** Space plays and pauses, the arrows step a frame (a clip's 1/fps from the nearest whole frame, a script's
   step).
 - **Console:** `__m3a.state()` (the route, the link, what plays with its time and root, the camera's view and angles,

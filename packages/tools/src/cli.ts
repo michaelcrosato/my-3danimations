@@ -2,12 +2,14 @@
 // (or -h), parsed against the tool's schema. Flags are its parameter names (`--if-revision` or `--if_revision`,
 // `--flag=value` or `--flag value`; a value starting with "--" takes the `=` form), given once unless an array; its
 // positionals fill the parameters it names in order. An unknown flag, tool or help argument is a usage error naming the
-// closest one; so is --request-id while the registry's store is in memory (the m3a bin's is a file), and help says so.
-// The text is the reply, verdict first; `m3a help`, the index, lists every tool uncut. --json also writes
-// check-output/<tool>/report.json (the Reply, schema m3a.reply/1; a report it can't write is a warning line). Exit 0 ok,
-// 1 findings or a failed tool, 2 usage error. The Node entry (./node.ts) supplies the IO.
+// closest one (a flag another command spells a parameter by, the tool's `aka`, the parameter); so is --request-id
+// while the registry's store is in memory (the m3a bin's is a file), and help says so. The text is the reply, verdict
+// first; `m3a help`, the index, lists every tool uncut; `m3a help <tool>`'s next runs its first example, after the
+// example that writes a file it reads (writtenBy), so it runs as written in an empty directory. --json also writes
+// check-output/<tool>/report.json (the Reply, schema m3a.reply/1; a report it can't write is a warning line). Exit 0
+// ok, 1 findings or a failed tool, 2 usage error. The Node entry (./node.ts) supplies the IO.
 import { VERSION } from "@m3a/core";
-import { describeTool, reply, usage, type Host, type Registry, type Tool } from "./registry/registry.ts";
+import { akaOf, describeTool, reply, usage, type Host, type Registry, type Tool } from "./registry/registry.ts";
 import { EXIT, render, type Reply } from "./registry/reply.ts";
 import { didYouMean, quote, type Schema } from "./registry/schema.ts";
 
@@ -67,7 +69,9 @@ export function parseCall(tool: Tool, argv: readonly string[]): Record<string, u
       name = raw.slice(2).replace(/-/g, "_");
       const s = Object.hasOwn(props, name) ? props[name] : undefined;
       if (raw === "--json" || raw === "--help") return `${raw} takes no value; write ${raw} alone`;
-      if (!s) return `unknown flag ${quote(raw)}${didYouMean(raw, flags)} ${takes}`;
+      // another command's spelling of a parameter (npm run sim's --input is graph.sim's --script) names the parameter
+      const aka = akaOf(tool, name);
+      if (!s) return `unknown flag ${quote(raw)}${aka ? `; did you mean "${flag(aka)}"? (${tool.name} calls it ${flag(aka)})` : didYouMean(raw, flags)} ${takes}`;
       let value = eq < 0 ? undefined : a.slice(eq + 1);
       if (value === undefined && s.type !== "boolean" && !argv[i + 1]?.startsWith("--")) value = argv[++i];
       if (value === undefined && s.type !== "boolean") return `${raw} needs a value${s.description ? `: ${s.description}` : ""} (one starting with "--" is written ${raw}=<value>)`;
@@ -80,9 +84,24 @@ export function parseCall(tool: Tool, argv: readonly string[]): Record<string, u
   return args;
 }
 
+/** The tool whose first example writes a file the call `args` reads, by its name in that file's path: one under
+ *  check-output/<another tool>/, where that tool writes (import's example reads the .vrma export's writes; the graph
+ *  tools' a clip recipe.compile's writes); undefined when none does. `m3a help` runs it first, so the example runs as
+ *  written in an empty directory, and the tests hold each such pair to it. */
+export function writtenBy(registry: Registry, tool: Tool, args: Record<string, unknown>): Tool | undefined {
+  for (const v of Object.values(args).flat()) {
+    const dir = typeof v === "string" ? /^check-output\/([^/]+)\//.exec(v)?.[1] : undefined, by = dir === undefined || dir === tool.name ? undefined : registry.get(dir);
+    if (by) return by;
+  }
+  return undefined;
+}
+
+/** A tool's first example as an m3a command line, quoted where a shell needs it. */
+export const exampleLine = (tool: Tool): string => `m3a ${shell(commandLine(tool, tool.examples[0]!.args))}`;
+
 /** `m3a help` (every tool, one line each) or `m3a help <tool>` (its usage, parameters and examples) as a reply; `data`
- *  is `{ tools: Description[] }` or the tool's Description. --request-id is marked MCP and API only while the
- *  registry's store is in memory. */
+ *  is `{ tools: Description[] }` or the tool's Description; its next runs the first example, after the one that writes
+ *  a file it reads (writtenBy). --request-id is marked MCP and API only while the registry's store is in memory. */
 export function help(registry: Registry, name?: string): Reply {
   if (name === undefined) {
     const list = registry.list(), w = Math.max(...list.map((t) => t.name.length));
@@ -98,8 +117,12 @@ export function help(registry: Registry, name?: string): Reply {
     if (k === "request_id" && !registry.requests.durable) notes.push("MCP and the API only: this CLI keeps no retries between commands");
     lines.push(`  ${flag(k)}${s.type === "boolean" ? "" : ` <${s.type ?? "json"}>`}  ${s.description ?? ""}${notes.map((n) => (n ? ` (${n})` : "")).join("")}`.trimEnd());
   }
-  lines.push("examples:", ...t.examples.map((e) => `  m3a ${shell(commandLine(t, e.args))}`));
-  return reply("help", "ok", { verdict: `m3a ${t.name}: ${t.description}`, data: describeTool(t), lines, next: `run an example: m3a ${shell(commandLine(t, t.examples[0]!.args))}` });
+  // an example naming this repository's spec/ or library/ files runs only in a clone of it: said, so an installed
+  // project's agent doesn't take its ENOENT for a fault
+  const inRepo = (e: { args: Record<string, unknown> }) => Object.values(e.args).flat().some((v) => typeof v === "string" && /^(spec|library)\//.test(v));
+  lines.push("examples:", ...t.examples.map((e) => `  m3a ${shell(commandLine(t, e.args))}${inRepo(e) ? "  (in m3a's own repository)" : ""}`));
+  const by = writtenBy(registry, t, t.examples[0]!.args), before = by ? `${exampleLine(by)} && ` : "";
+  return reply("help", "ok", { verdict: `m3a ${t.name}: ${t.description}`, data: describeTool(t), lines, next: `run an example: ${before}${exampleLine(t)}` });
 }
 
 /** `m3a help [tool] [--verbose]` from its arguments: anything else is refused, naming the closest. */
@@ -116,8 +139,12 @@ function helpCall(registry: Registry, argv: readonly string[]): Reply {
   return names.length > 1 ? usage("help", "E_ARGS", `${quote(names[1])} is one argument too many: help takes one tool name`, next) : help(registry, names[0]);
 }
 
-/** Runs one m3a command line; prints the reply, writes report.json with --json, and returns the exit code. */
+/** Runs one m3a command line on `registry` (the m3a tools: `tools`), its words `argv` (["search", "jab"]), with `io`
+ *  printing the reply and writing report.json (--json); resolves to the exit code. Throws a TypeError naming that
+ *  signature when called otherwise (m3a.js's `cli(argv)` runs one on its own host). */
 export async function runCli(registry: Registry, argv: readonly string[], io: CliIo): Promise<number> {
+  const odd = typeof (registry as Partial<Registry> | null)?.call !== "function" ? "the registry" : !Array.isArray(argv) ? "argv" : typeof io?.print !== "function" || typeof io.write !== "function" ? "io" : null;
+  if (odd) throw new TypeError(`runCli(registry, argv, io): ${odd} is not one; give the tools' Registry (tools), the command's words (["search", "jab"]) and { print, write, host } (in m3a.js, cli(["search", "jab"]) runs a command line on its host)`);
   const json = argv.includes("--json"), rest = argv.filter((a) => a !== "--json").map((a) => (a === "-h" ? "--help" : a));
   const [first, ...more] = rest;
   let r: Reply, verbose = rest.includes("--verbose");

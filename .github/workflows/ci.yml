@@ -4,7 +4,9 @@
 # dispatched with the gate `intake-contract`, the intake store's contract suite against O8's linked project (G9's hosted
 # proof): the secret M3A_INTAKE_SUPABASE reaches that one step alone. Each dispatched gate has a concurrency group of
 # its own, so dispatching one never cancels another's run.
-# Actions are pinned by commit SHA (principle 9); the comment names the release.
+# Actions are pinned by commit SHA (principle 9); the comment names the release. The jobs that install Playwright's
+# browser run on ubuntu-24.04 (D155): ubuntu-latest became 26.04, where Playwright 1.56.1 installs no browser. T1, T2
+# and a gate each fetch the pins and the fixtures themselves: a cache GitHub evicted fails none of them (D155).
 name: ci
 
 on:
@@ -77,7 +79,7 @@ jobs:
   t2:
     name: T2 e2e
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -95,6 +97,8 @@ jobs:
       - run: npm ci
       # The cloud container has Chromium preinstalled; CI runners fetch the build the pinned Playwright expects.
       - run: npx playwright install --with-deps chromium
+      # my-3d2dge's sources at their pins, which the library sweeps in full migrate from (D155)
+      - run: npm run pins -- fetch
       # the real CC0 rigs, so captures draw them too (WP-4.5)
       - run: npm run fixtures -- fetch
       # each gate's held-out rigs (PLAN.md §9.3), so first-flight's set plays on them too
@@ -143,7 +147,7 @@ jobs:
     # its WebGL 2 result is checked and its WebGPU result reported, so the day a browser or a release fixes it shows here
     name: three r186 (the other candidate)
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -161,7 +165,7 @@ jobs:
   gate:
     name: Gate (manual dispatch)
     if: github.event_name == 'workflow_dispatch' && inputs.gate != 'intake-contract'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

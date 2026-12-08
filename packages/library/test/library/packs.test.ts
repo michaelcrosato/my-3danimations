@@ -50,7 +50,7 @@ describe("the opt-in packs", () => {
     expect(licenseText(dir, [])("CC-BY-4.0")).toBeNull();
     const said: string[] = [];
     openLibrary({ dir, packs: installedPacks(from), tiers: ["cc0", "cc-by", "cmu"], warn: (m) => said.push(m) });
-    expect(said).toEqual(["library: no cmu set is installed: the cmu sets ship apart from the CC0 default pack (D10); npm install @m3a/library-cmu"]);
+    expect(said).toEqual(["library: no cmu set is installed: the cmu sets ship apart from the CC0 default pack (D10); add the m3a-library-cmu tarball npm run pack writes to the install (m3a's README, \"Use it\"), or npm install @m3a/library-cmu once published"]);
     // the repository's library holds every tier: nothing to install
     said.length = 0;
     openLibrary({ dir: join(LIB, "sets"), packs: {}, tiers: ["cc0", "cc-by", "cmu"], warn: (m) => said.push(m) });

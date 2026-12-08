@@ -6106,3 +6106,185 @@ michaelcrosato/my-3danimations#1 to #3 and asked for its execution on 2026-10-11
 - **Answered:** yes, the owner, 2026-11-02.
 - **Landed in:** the site's builder, its e2e and the records only (no version: no package changed, so O2's tag stays
   `v0.64.1`)
+
+## D150 · 2026-12-08 · .mcp.json starts the m3a server through a launcher that waits for a cloud session's install
+
+- **Principle:** 2 (agent-operable: the tools an agent here reaches for are there when the session starts), D121, WP-F.1
+- **Call:**
+  - **What was wrong:** this session's m3a MCP server failed to connect at its start (CONNECTION_CLOSED), on a fresh
+    container: the SessionStart hook ran `npm ci` ("added 261 packages in 11s") while Claude Code started the server
+    beside it, so the server's imports were not there yet. D121 stopped the hook deleting node_modules on a resume,
+    `/clear` or `/compact`, and left a fresh container's first start to `/mcp`. Testers starting fresh cloud sessions
+    in this repository would each meet it, with nothing saying why.
+  - **Built (WP-F.23):** `.mcp.json` runs `node tools/session/mcp.ts`. In a cloud session (`CLAUDE_CODE_REMOTE=true`)
+    the launcher waits until `node_modules/.m3a-installed` holds the hash of this lockfile and these package.json files
+    (the hash the hook stamps after a clean install, computed the same way; the Node the stamp names is left aside,
+    since the server may run under another Node than the hook's), at most 120 s, then runs `node
+    packages/tools/src/node.ts mcp` on the same stdin and stdout and exits as it does. It never reads stdin, so the
+    client's first messages wait in the pipe; its one note (how long it waited) goes to stderr. Outside a cloud session
+    it starts at once. The skill's commands and the CLI's source are unchanged: `node packages/tools/src/node.ts` is
+    still the `m3a` command here.
+  - **Measured:** a fresh clone with no node_modules, the launcher started first and `npm ci` then the stamp after it:
+    "the session's install finished after 9.8 s", then `initialize` and `tools/list` (22 tools) answered from the
+    queued messages. Tests: `tools/session/mcp.test.ts` (5: the hook's stamp read on a scratch project, another
+    Node's stamp taken and another lockfile's refused, at once outside a cloud session, the wait until the stamp holds
+    the hash, at once when it does and the limit when it never does, with a test's sleeps); `.mcp.json`'s test runs the
+    server through the launcher.
+- **Why:** a session whose tools are missing at start, with `/mcp` as the only cure and nothing saying so, costs every
+  tester time before they begin. A wait bounded by a timeout costs nothing when the install is done.
+- **Supersedes in part:** D121 (a fresh container's first start no longer needs `/mcp`).
+- **Answered:** no: made without a response, to review (the owner asked for problems fixed before testing starts).
+- **Landed in:** the launcher, `.mcp.json`, their tests and the records (no version: no `@m3a` package changed)
+
+## D151 · 2026-12-08 · The showcase: a page for people, its 52in1 package, and a visitor's feedback as proposals only
+
+- **Principle:** 3 (a human's eye on motion: what the sensors can't see), 6 (licenses kept), D138, WP-8.1
+- **Call:**
+  - **Asked:** the owner (2026-12-08) wants something for people, to list m3a as a tool on 52in1.com: what m3a is,
+    how it works, a few of the best clips, a few things to try, and the feedback loop. Until now every surface was for
+    agents (the gallery and the review page are the owner's tools).
+  - **Built (WP-F.24):** `apps/showcase`, phone first. The page runs the same registry as the CLI on the gallery's
+    host, so every reply on it is a real tool's reply, and the e2e checks each against Node's. Its library is a cut,
+    checked in Node at build time: the three CC0 sets whole, STYLE100 and STYLE100_RUN cut to the clips the page uses
+    (CC BY, credited from license.check), never CMU_CURATED; each shown clip PASS or WARN, or the build fails.
+    `npm run showcase -- package` writes 52in1's catalogue package (`games/m3a-v<version>/` and three 1920x1440
+    covers) and runs 52in1's checker on it, failing on any ✗. The head: hub:tags "3d, educational, sandbox, touch",
+    hub:model "Claude Opus 5.5", hub:effort "xhigh", hub:harness "Claude Code", hub:session 0.
+  - **Feedback:** a visitor marks a clip "Looks right" or "Looks off", with a note of one line (280 characters at
+    most). Marks are kept under `m3a:showcase/verdicts`, each tied to its clip's motion hash. Your verdict opens a
+    GitHub issue prefilled with no labels= (a visitor can't set labels) and under 6,000 characters (a longer one says
+    to paste the copied text); its body ends in an `m3a.review/1` file with `decisions: []` and task proposals.
+    `npm run intake -- feedback <file | issue>` applies it through the review tool's own ingest, refusing any decision,
+    a proposal that isn't a task, more than 50, one over 600 characters and one not starting with a library clip's
+    `SET/Name@hash12`; no clip file can be written. Only the owner decides (`m3a review` approve or flag).
+- **Why:** a page that calls the real tools can't drift from them, and the cut keeps the page small (3.6 MB) and its
+  licenses exact. A visitor's verdict is a lead for the owner, not a verdict on the library: the review tool's ingest
+  is the one path that already refuses what it shouldn't apply.
+- **Open:** hub:effort is the session's level as set (xhigh); 52in1's thumbs rate the whole tool, not a clip; the
+  demo clips carry no hit events, so graph.sim reports 0 hit windows and the page logs the jab's measured strike.
+- **Answered:** in part, 2026-12-08: "commit push and merge. then if it is ready lets put it up on 52in1 [...] in the
+  https://52in1.com/lab section": the listing goes in 52in1's Lab (its `hub:type` Tool); the page's design is unreviewed.
+- **Landed in:** `apps/showcase`, `tools/run/showcase.ts`, `tools/intake/feedback.ts`, their tests, 0.65.0
+
+## D152 · 2026-12-08 · The launcher waits on the hook's install marker; the install path an outsider can follow
+
+- **Principle:** 2 (agent-operable), D150, D121
+- **Call:**
+  - **What was wrong:** F.23's launcher waited for the stamp alone. Any package.json change after an install (every
+    version bump) held the server 120 s (measured: `initialize` at 121.19 s); a session whose hook doesn't run (several
+    repositories) waited 120 s and then failed; on a Node 23.6 to 24.1 (no `import.meta.main`) it exited 0 silently.
+    And no doc gave an outsider a working install: nothing is on npm (404), and MIGRATING's git dependency installs the
+    root as one package, with no `@m3a/*` and no bin.
+  - **Built (WP-F.25):** the hook writes `.cache/m3a-installing` (its PID) before `npm ci` and removes it after the
+    stamp, or on a failure (a trap). In a cloud session the launcher waits while that PID lives (a dead one is
+    ignored); starts at once on a stamp holding the hash, or once a marker it saw is gone; after 3 s on a stale stamp
+    over an install (`@m3a/tools`, `@m3a/core` and npm's hidden lockfile all there: the links appear at 0.55 s of a
+    6.5 s `npm ci`, the hidden lockfile at 6.4 s); after 10 s when nothing is installed and no marker comes; never past
+    120 s; one stderr line says why it waited. README opens with "Use it" (in a clone; in your own project before npm:
+    a packed clone and one `npm install` of the six tarballs and three@0.182.0, the skill, and
+    `claude mcp add m3a -- npx --no-install m3a mcp`, since an MCP launch has no TTY and npx would install the
+    unclaimed name `m3a` without asking); `docs/TESTING.md` says what to hand a testing agent and how reports come back.
+  - **Measured:** the fresh-clone race 6.67 s to `tools/list` (22 tools); the stale stamp 3.48 s; no hook 10.2 s;
+    README's route on Node 24.21.0 about 32 s from clone to an MCP `initialize` in a scratch game.
+- **Why:** a wait that ends when the install ends costs nothing, and a tester's first minutes go to m3a rather than to
+  an install that can't work.
+- **Supersedes in part:** D150 (its wait rule: the stamp alone).
+- **Open:** Claude Code's own MCP start timeout is unknown; if it is shorter than an install, a fresh container can
+  still need `/mcp`. A version bump followed by `/compact` reinstalls under a running server (the stamp changes).
+- **Answered:** no: made without a response, to review (the owner asked for problems fixed before testing starts).
+- **Landed in:** the launcher, the hook, README, llms.txt, `docs/TESTING.md`, `docs/MIGRATING.md`, 0.65.0
+
+## D153 · 2026-12-08 · m3a.js runs on its own host; the manual's example needs no character.glb; thresholds in the value's unit
+
+- **Principle:** 2 (agent-operable), 1 (readable replies), WP-7.4
+- **Call:**
+  - **What was wrong:** a fresh agent given the repository's URL and the manual (2026-12-08) found m3a.js's tools
+    failing on its host (no files: `E_HOST` for recipe.compile, license.check, sheet), the manual's complete example
+    reading a character.glb a new project doesn't have, `npm run pack`'s next step not an install, pop and seam findings
+    printing a threshold in another unit than their value ("fail at 3693" beside a value in m/s), and a local library
+    submission reading as sent.
+  - **Built (WP-F.26):** m3a.js's host keeps files in memory (`host.files`, by relative path, `E_PATH` for an empty,
+    absolute or escaping one, as the Node host); its library reads the call's tiers, else game.json's from there, else
+    cc0; images encode as PNG with its own deflate (no Node built-in, so m3a.js runs in a browser). `cli(argv, { files
+    })` runs a command line on it. license.check runs where no file can be read. `ToolDef.aka` names another command's
+    word for a parameter (graph.sim's `--input`), refused if it is a parameter's own name, accepted by no surface in its
+    place, and kept out of the schema. The example binds `character(variant(7))` when there is no character.glb. pop
+    and seamVelocity give thresholds in m/s, intersection in % of the width; only message text changed, and no spec
+    vector, baseline or snapshot pins it. A submission to the local store says it stays on this machine and how to send
+    it; `data.sent` keeps its meaning (stored).
+  - **Measured:** m3a.js 1,316 KB (its build had bundled two `@m3a/tools`, 2,132 KB, in a worktree whose `.cache`
+    linked another checkout: it now imports each package by file path); a 1000x248 sheet 40 KB as PNG; the manual's
+    example verbatim in an empty project after pack's install line.
+- **Why:** these are the first things a tester's agent reaches for; each failed or misled without saying why.
+- **Answered:** no: made without a response, to review (the owner asked for problems fixed before testing starts).
+- **Landed in:** `tools/bundle`, `packages/tools`, `packages/sensors` (message text), 0.65.0
+
+## D154 · 2026-12-08 · What an adversarial review of F.23 to F.26 found, fixed before testers start
+
+- **Principle:** 6 (licenses kept), 2 (agent-operable), D151 to D153
+- **Call:**
+  - **The review (WP-F.27):** five reviewers read the branch (the showcase and 52in1's rules, the feedback path and the
+    launcher, the tools and m3a.js, the docs against the code, a fresh install following README and TESTING alone),
+    and a skeptic tried to refute each finding: 23 confirmed (9 important), 2 refuted. Four lanes fixed them; a second
+    skeptic per lane ran each finding's own reproduction again against the fix.
+  - **The 52in1 package:** `--out` deleted its whole `games/` (another game's too, before knowing the build worked). It
+    builds into a scratch folder and then replaces only `games/m3a-v<semver>/` and `covers/m3a/`.
+  - **Credits:** a CC BY credit now gives what CC BY 4.0 §3(a)(1) asks: the source's URL, the license's URL and how m3a
+    changed the clips (one note for every library set: cut into clips, each loop to one cycle, retargeted). Credits in
+    a row that share them give them once ("Source (the 5 above): ..."), so five 100STYLE sets fit the reply's 20 lines;
+    `Credit.sources` and `.changed` are optional, so a credit of the old shape prints. The showcase links them, and its
+    build keeps three.js's MIT notice and credits it. CMU credits are unchanged (its terms ask the acknowledgment).
+  - **A visitor's file is untrusted** (a public issue anyone can edit): each proposal must be the showcase's form,
+    `` `SET/Name@hash12` (a showcase visitor: looks off) `` with an optional note; the file is rebuilt (its `by`, no date
+    of its own, no decision) and the note escaped wherever the review's wrap can start a line with any of its words, so
+    it can't pass for the owner's entry, a threshold, a heading, a status mark or HTML (checked under pandoc); a control
+    or format character is refused, and printed as `\u{..}`. A proposal is held by an entry that is it, not by its words
+    anywhere in the file.
+  - **The stamp:** the launcher read the stamp's hash alone and the hook reinstalled for another Node's stamp, so the
+    server could start as `npm ci` deleted node_modules. Claude Code starts the launcher under its own Node (22.23.5
+    here; the hook picks 24.21.0), so the launcher can't hold the hook's rule without a 3 s wait on every start: the
+    hook takes the launcher's. Nothing in the lockfile builds for a Node's ABI (esbuild picks its binary by platform).
+  - **Tools:** 8 of 22 tools' first examples named this repository's files, so `m3a help`'s `next:` exited 2 in an
+    installed project and its ENOENT reply pointed back at help. Each first example now runs in an empty directory; the
+    manual's three documents are known by their ids (`KNIGHT/Slash_Hit`, `GRAPHS/Knight`, `SIMS/Knight`, held equal to
+    the manual's blocks), since inline JSON would cost about 110 tokens past the tool list's budget and the spec's graph
+    is close to B7's answer (D77); `help` runs the example that writes a file another reads first. m3a.js keys
+    `host.files` by `fileKey` however set and refuses the directory itself; pack's install line is quoted; an `aka` may
+    not be a reserved name; the local submit reply leads with an issue (the hosted queue isn't open) and says `sent:
+    false`, reversing D153's "`data.sent` keeps its meaning"; the missing-pack warning and the manual give the tarball.
+  - **The final check:** a fresh tester (the tarballs in an empty project, a three.js knight built from the manual
+    alone) and a skeptic went over the result: 21 problems. Fixed: G-E009 names the project's own compiled
+    `check-output/recipe.compile/<Name>.clip.json` first, and recipe.compile on the manual's id says it compiled the
+    manual's (following the old fix overwrote the tester's own slash with the manual's); the manual names the three
+    ids; a missing character's `next:` names `tiny` and `gen-<seed>` again; the file another tool's first example
+    reads gets the call that writes it (MCP's graph_sim and import examples, which can't chain); `./check-output/`
+    is read as `check-output/`; `help` marks a further example that needs this repository's files; credits sharing
+    their notes group wherever they sit in the game's order; the launcher reads a hash-only stamp with a newline as
+    the hook does; AGENTS.md and the hook's test say another Node's stamp skips the install; graph.validate cites no
+    `spec/SIM.md`. The rest are follow-ups (HANDOFF): none is a wrong result, and each needs a call of its own.
+- **Why:** these are what testers, visitors and the owner hit first, and two could do harm (a wiped hub folder, a
+  forged proposal); each is now pinned by a test.
+- **Supersedes in part:** D121 and D152 (another Node's stamp no longer reinstalls), D153 (`data.sent`).
+- **Open:** the manual is at 7,998 of 8,000 tokens; the change note is one constant for every CC BY set (true of all
+  874 100STYLE clips, all loops); `three.e2e.ts`'s WebGPU test fails in this container's browser at main too; the final
+  check's follow-ups (HANDOFF).
+- **Answered:** no: made without a response, to review (the owner asked for problems fixed before testing starts).
+- **Landed in:** 0.65.0 (unreleased, so no version of its own)
+
+## D155 · 2026-12-08 · CI on a cold runner: the browser jobs on ubuntu-24.04, T2 fetching the pins itself
+
+- **Principle:** 9 (pinned, reproducible tooling), D148
+- **Call:** GitHub's `ubuntu-latest` became Ubuntu 26.04 (image ubuntu26/20261129.15). On it, `npx playwright install
+  --with-deps chromium` with the pinned Playwright 1.56.1 stops before any test runs ("Playwright does not support
+  chromium on ubuntu26.04-x64"): #39's T2 and three-next failed so. The three jobs that install the browser (T2,
+  three-next, the dispatched gate) run on `ubuntu-24.04`, and a test holds them there; the jobs that install none stay
+  on `ubuntu-latest`, where T0, T1 and the rate sweep pass. Then T2's 41 browser tests passed (WebGPU's too, so its
+  failure here is this container's), and its library sweeps in full failed: `tools/intake/adopt.test.ts` migrates from
+  my-3d2dge's sources (`.cache/src/my-3d2dge`), which T2 never fetched; it had them from a cache restored from main,
+  and GitHub evicts a cache unused for 7 days (main's last push was #38, 2026-11-02). T2 now runs `npm run pins --
+  fetch` as T1 and a gate do, and a test holds all three to it.
+- **Why:** pinning the image changes no test and no dependency; moving Playwright to a release that supports 26.04 is a
+  dependency change of its own (the browser it pins moves with it), for when 24.04 leaves GitHub's runners.
+- **Open:** move to 26.04 with a Playwright that supports it, before GitHub retires ubuntu-24.04.
+- **Answered:** no: made without a response, to review (the owner asked to merge, and T2 can't start without it).
+- **Landed in:** 0.65.0 (unreleased, so no version of its own)

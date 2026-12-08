@@ -9,15 +9,16 @@
 // and what those saw printed at the end; it runs on the packages and on m3a.js, each printing the same, and plays as
 // the recorded form did (`sameRun`). On m3a.js its @m3a imports come from ./m3a.js; one m3a.js can't serve (three, a
 // name of @m3a/three that ./headless.ts doesn't stand in for, a Node entry beyond what m3a.js stands in for) is
-// refused before it runs, naming it. Its m3a calls run on m3a.js too, through m3a.js's own runCli (`callsOnSingle`).
-import type { registry, runCli } from "@m3a/tools";
+// refused before it runs, naming it. Its m3a calls run on m3a.js too, through m3a.js's own cli (`callsOnSingle`).
+import type { CliResult } from "./runtime.ts";
 import { ENTRIES, STANDS_IN } from "./single.ts";
 
 /** The heading that opens the manual's complete example (a `## ` heading starting with these words). */
 export const SECTION = "## A complete example";
-/** What ./headless.ts stands in for, by module: the names of three.js's binding and Node's PNG writer an example may
- *  import when it runs headless (m3a.js leaves those modules out by design: ./single.ts). */
-export const HEADLESS: Readonly<Record<string, readonly string[]>> = { "@m3a/three": ["bind", "attach"], "@m3a/three/test-characters": ["loadGlb"], "@m3a/sensors/node": ["writePng"] };
+/** What ./headless.ts stands in for, by module: the names of three.js's binding, the test characters' module and Node's
+ *  PNG writer an example may import when it runs headless (m3a.js leaves those modules out by design: ./single.ts; it
+ *  carries the test characters' three-free generator, which ./headless.ts passes on). */
+export const HEADLESS: Readonly<Record<string, readonly string[]>> = { "@m3a/three": ["bind", "attach"], "@m3a/three/test-characters": ["loadGlb", "character", "variant"], "@m3a/sensors/node": ["writePng"] };
 /** Where the headless form imports ./headless.ts from, beside it. */
 export const STANDINS = "./headless.ts";
 /** Where the recorded form imports ./recorded.ts from, beside it. */
@@ -211,48 +212,22 @@ export function argvOf(line: string): string[] {
   return words.slice(at + 1);
 }
 
-/** What running the example's m3a calls on m3a.js takes from it: its runCli, the registry it serves (`tools`) and its
- *  host (the library it carries; no files). */
+/** What running the example's m3a calls on m3a.js takes from it: its `cli`, the m3a command line on its host, whose
+ *  files are kept in memory (./runtime.ts). */
 export interface SingleCli {
-  runCli: typeof runCli;
-  tools: Parameters<typeof runCli>[0];
-  host: registry.Host;
+  cli(argv: readonly string[], opts?: { files?: Record<string, string | Uint8Array> }): Promise<CliResult>;
 }
 
 /** The example's m3a calls (its sh lines) run on m3a.js in order, as the bin runs them on the packages: each line's
- *  words (argvOf) through m3a.js's runCli, its host serving `files` (the example's, by name: m3a.js reads no files,
- *  and a tool given a path answers E_HOST without one) and keeping what each call writes for the calls after it.
- *  Throws on the first call that exits otherwise than 0, with what it printed; returns each call's verdict. */
+ *  words (argvOf) through m3a.js's own `cli`, `files` (the example's and what its program wrote, by name: m3a.js reads
+ *  no disk) put in its host's files first, and what each call writes kept there for the calls after it. Throws on the
+ *  first call that exits otherwise than 0, with what it printed; returns each call's verdict. */
 export async function callsOnSingle(m3a: SingleCli, sh: readonly string[], files: Readonly<Record<string, string | Uint8Array>>): Promise<string[]> {
-  const key = (p: string) => {
-    const out: string[] = [];
-    if (p.startsWith("/")) throw new Error(`${p}: the example's calls name files by relative paths`);
-    for (const s of p.split("/").filter((x) => x && x !== ".")) {
-      if (s !== "..") out.push(s);
-      else if (out.pop() === undefined) throw new Error(`${p} is outside the example's files`);
-    }
-    return out.join("/");
-  };
-  const held = new Map(Object.entries(files).map(([p, f]) => [key(p), f]));
-  const got = (p: string) => {
-    const f = held.get(key(p));
-    if (f === undefined) throw new Error(`no file ${p}: the example has none, and no call before this one wrote it`);
-    return f;
-  };
-  const host: registry.Host = {
-    ...m3a.host,
-    read: async (p) => ((f) => (typeof f === "string" ? f : new TextDecoder().decode(f)))(got(p)),
-    tryRead: async (p) => (held.has(key(p)) ? host.read!(p) : null),
-    bytes: async (p) => ((f) => (typeof f === "string" ? new TextEncoder().encode(f) : f))(got(p)),
-    write: (p, d) => (held.set(key(p), d), key(p)),
-    remove: (p) => void held.delete(key(p)),
-  };
   const said: string[] = [];
-  for (const line of sh) {
-    let out = "";
-    const exit = await m3a.runCli(m3a.tools, argvOf(line), { print: (t) => void (out += t), write: (p, t) => void held.set(key(p), t), host });
-    if (exit !== 0) throw new Error(`${line} exits ${exit} on m3a.js:\n${out}`);
-    said.push(out.split("\n")[0]!);
+  for (const [i, line] of sh.entries()) {
+    const { exit, text } = await m3a.cli(argvOf(line), i === 0 ? { files: { ...files } } : {});
+    if (exit !== 0) throw new Error(`${line} exits ${exit} on m3a.js:\n${text}`);
+    said.push(text.split("\n")[0]!);
   }
   return said;
 }

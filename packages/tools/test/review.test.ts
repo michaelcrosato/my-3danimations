@@ -6,7 +6,8 @@
 // changes no byte; a decision on a clip or submission that changed since it was queued is refused as stale with nothing
 // written; and each wrong call is refused naming the fix. The log is the repository's own, copied: the sources a review
 // adds are numbered on from its last, and a theme's row is matched by its Sources cell, so the log can grow as its
-// rules say.
+// rules say. The proposals list knows a proposal by an entry that is it (wrapped, or marked as taken up), never by its
+// words inside another entry, so a visitor's entry can't hold back the owner's.
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { join } from "node:path";
@@ -14,7 +15,7 @@ import { serialize, type Clip } from "@m3a/core";
 import { TIERS } from "@m3a/library";
 import { openLibrary } from "@m3a/library/node";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { motionHash, REVIEW_ID, type Queue, type ReviewFile } from "../src/intake/index.ts";
+import { motionHash, PROPOSALS_HEAD, REVIEW_ID, withProposals, type Queue, type ReviewFile } from "../src/intake/index.ts";
 import { nodeReviewHost } from "../src/node/intake.ts";
 import { Registry, type Reply } from "../src/registry/index.ts";
 import { REVIEW } from "../src/tools/index.ts";
@@ -26,6 +27,29 @@ import { checkout, libraryClip, ROOT, SET, TODAY, type Checkout } from "./review
 const schema = (name: string) => new Ajv2020({ strict: false }).compile(JSON.parse(readFileSync(join(ROOT, "services/intake/schemas", name), "utf8")) as object);
 
 describe("review on every surface", () => runExamples(REVIEW));
+
+describe("the proposals list", () => {
+  const flag = { kind: "task", text: "fix `MESH2MOTION/Dance_Charleston@5e47c4ac9cec` (flagged)" } as const;
+
+  it("writes the owner's proposal though a visitor's entry holds its words (suppress.json)", () => {
+    const visitor = withProposals(null, [{ kind: "task", text: `\`MESH2MOTION/Jump_2@8aa350486863\` task · ${flag.text}` }], "2026-12-08");
+    expect(visitor.text.split("\n").slice(-3)).toEqual(["- 2026-12-08 · task · `MESH2MOTION/Jump_2@8aa350486863` task · fix `MESH2MOTION/Dance_Charleston@5e47c4ac9cec`", "  (flagged)", ""]);
+    const owner = withProposals(visitor.text, [flag], "2026-12-08");
+    expect([owner.added, owner.text.endsWith(`\n- 2026-12-08 · task · ${flag.text}\n`)]).toEqual([1, true]);
+    expect(withProposals(owner.text, [flag], "2026-12-09")).toEqual({ text: owner.text, added: 0 });
+  });
+
+  it("holds a wrapped entry and one marked as taken up, and writes a proposal given twice once", () => {
+    // the repository's first entry, as the owner marked it taken up
+    const doc = `${PROPOSALS_HEAD}\n- 2026-10-22 · task · fix \`CMU_CURATED/Jump_Twist@3ab846fac374\` (flagged): The character never gets to the actually\n  jump, just leading up to it, which was fine **Taken up in v0.59.0** (D135): cut again to the flip itself.\n`;
+    const taken = "fix `CMU_CURATED/Jump_Twist@3ab846fac374` (flagged): The character never gets to the actually jump, just leading up to it, which was fine";
+    expect(withProposals(doc, [{ kind: "task", text: taken }], "2026-12-08").added).toBe(0);
+    expect(withProposals(doc, [{ kind: "task", text: taken.slice(0, -5) }], "2026-12-08").added).toBe(1); // its words alone are not it
+    const long = { kind: "threshold", text: `\`S/C@0123456789ab\`: ${"a long reason ".repeat(20).trim()}` } as const, once = withProposals(PROPOSALS_HEAD, [long, long], "2026-12-08");
+    expect([once.added, once.text.split("\n").length > 8]).toEqual([1, true]);
+    expect(withProposals(once.text, [long], "2026-12-09").added).toBe(0);
+  });
+});
 
 describe("a review in a scratch checkout", () => {
   /** `n`: the source number the review's notes get, one past the copied log's last `### F<n>`. */

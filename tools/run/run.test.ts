@@ -1,9 +1,11 @@
 // Tests for the repo runners: the output contract's parsing and budgets, the header lint, versioning, the
 // test:changed selection (a rule for each kind of file a suite covers), a gate's report (the commit it ran at, D91),
 // AGENTS.md's command table naming every script, T1's command line (a part of its files, WP-F.15), the e2e runner's
-// filters and its steps (the rate sweep on its sample), and the preview site's guard on the directory it empties.
+// filters and its steps (the rate sweep on its sample), the preview site's guard on the directory it empties, and the
+// showcase's package step, which removes only its own folders from an --out that holds other games, and only once its
+// build has succeeded.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -15,6 +17,7 @@ import { t1Run } from "./test.ts";
 import { budget, closest, distance, parseArgs, ROOT, UsageError } from "./cli.ts";
 import { GATES, G7_MODELS, gateReport, RECORDED } from "./gate.ts";
 import { hasHeader, undocumentedExports } from "./headers.ts";
+import { clearOwn, ownBuild, pack } from "./showcase.ts";
 
 describe("the output contract", () => {
   it("names the closest valid flag for an unknown one", () => {
@@ -205,4 +208,45 @@ describe("the preview site's builder", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 120_000);
+});
+
+describe("the showcase's package step", () => {
+  /** A stand-in hub: another game and its covers, a folder whose name starts like ours, and an older build of ours. */
+  function hub(): string {
+    const dir = mkdtempSync(join(tmpdir(), "m3a-showcase-out-"));
+    for (const [path, text] of [["games/other-game/index.html", "<p>another game</p>\n"], ["games/m3a-viewer/index.html", "<p>not ours</p>\n"], ["games/m3a-v0.64.0/index.html", "<p>an older build</p>\n"], ["covers/other-game/0.jpg", "jpeg"], ["covers/m3a/0.jpg", "an older cover"]] as const) {
+      mkdirSync(join(dir, path, ".."), { recursive: true });
+      writeFileSync(join(dir, path), text);
+    }
+    return dir;
+  }
+  /** Every file under `dir`, from it. */
+  const tree = (dir: string): string[] => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name).slice(dir.length + 1)).sort();
+
+  it("knows its own build folders by name: m3a-v and a version, no other game's", () => {
+    expect(["m3a-v0.65.0", "m3a-v1.2.3-rc.1", "m3a-v10.0.0+build.7"].filter(ownBuild)).toHaveLength(3);
+    expect(["m3a-viewer", "m3a-v", "m3a-v1.2", "m3a", "other-game", "x-m3a-v0.65.0"].filter(ownBuild)).toEqual([]);
+  });
+
+  it("removes its own folders from a folder that holds other games, and keeps theirs and their covers", () => {
+    const dir = hub();
+    try {
+      expect(clearOwn(dir)).toEqual(["games/m3a-v0.64.0", "covers/m3a"]);
+      expect(tree(dir)).toEqual(["covers/other-game/0.jpg", "games/m3a-viewer/index.html", "games/other-game/index.html"]);
+      expect(clearOwn(join(dir, "nothing-here"))).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("deletes nothing when its build fails: the other games, its older build and covers stay", async () => {
+    const dir = hub(), before = tree(dir);
+    try {
+      const r = await pack(dir, null, join(dir, "no-vite-here"));
+      expect(r.steps.map((s) => [s.name, s.ok, s.summary])).toEqual([["build", false, "vite build failed"]]);
+      expect(tree(dir)).toEqual(before);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

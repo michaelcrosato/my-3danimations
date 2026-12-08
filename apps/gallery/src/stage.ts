@@ -50,6 +50,9 @@ export class Stage {
   readonly camera = new PerspectiveCamera(35, 1, 0.05, 400);
   readonly carrier = new Group();
   readonly controls: OrbitControls;
+  /** The floor and its grid: moved under the character in whole metres as it travels. */
+  readonly floor: Mesh;
+  readonly grid: GridHelper;
   bound: ThreeBound | null = null;
   char: string | null = null;
   view: View = "three-quarter";
@@ -62,10 +65,12 @@ export class Stage {
   private constructor(renderer: WebGPURenderer) {
     this.renderer = renderer;
     this.scene.background = new Color(BACKGROUND);
-    const sun = new DirectionalLight(0xffffff, 2.2), floor = new Mesh(new PlaneGeometry(400, 400), new MeshStandardMaterial({ color: 0xe4e0d6 }));
+    const sun = new DirectionalLight(0xffffff, 2.2);
+    this.floor = new Mesh(new PlaneGeometry(400, 400), new MeshStandardMaterial({ color: 0xe4e0d6 }));
+    this.grid = new GridHelper(400, 400, 0xb8b2a6, 0xd0cbc0);
     sun.position.set(3, 6, 4);
-    floor.rotation.x = -Math.PI / 2;
-    this.scene.add(new HemisphereLight(0xffffff, 0x8a8478, 1.3), sun, floor, new GridHelper(400, 400, 0xb8b2a6, 0xd0cbc0), this.carrier);
+    this.floor.rotation.x = -Math.PI / 2;
+    this.scene.add(new HemisphereLight(0xffffff, 0x8a8478, 1.3), sun, this.floor, this.grid, this.carrier);
     this.controls = new OrbitControls(this.camera, renderer.domElement);
     this.controls.enabled = false;
   }
@@ -156,8 +161,17 @@ export class Stage {
     return { view: this.view, azimuth: (r1(Math.atan2(d.dot(r), d.dot(f)) / DEG) + 360) % 360, elevation: r1(Math.asin(Math.min(1, Math.max(-1, d.dot(u)))) / DEG) };
   }
 
-  /** Draws a frame, the camera following the character. */
+  /** Moves the floor and the grid under the character, to the whole metre (the grid's spacing), so its lines don't slide;
+   *  the grid a millimetre over the floor, so the floor doesn't hide its lines. */
+  #floorUnder(): void {
+    const x = Math.round(this.carrier.position.x), z = Math.round(this.carrier.position.z);
+    this.floor.position.set(x, 0, z);
+    this.grid.position.set(x, 0.001, z);
+  }
+
+  /** Draws a frame, the camera following the character and the floor under it. */
   render(): void {
+    this.#floorUnder();
     const at = this.#target();
     if (this.view === "orbit") {
       this.camera.position.add(at.clone().sub(this.controls.target));

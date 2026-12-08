@@ -279,7 +279,7 @@ describe("the library and the clip loader", () => {
       mkdirSync(dir);
       symlinkSync(join(ROOT, "library/sets/QUATERNIUS_3D2DGE"), join(dir, "QUATERNIUS_3D2DGE"));
       writeFileSync(join(cwd, "game.json"), '{ "game": "Demo", "tiers": ["cc0", "cc-by"] }');
-      const said = "library: no cc-by set is installed: the cc-by sets ship apart from the CC0 default pack (D10); npm install @m3a/library-cc-by";
+      const said = "library: no cc-by set is installed: the cc-by sets ship apart from the CC0 default pack (D10); add the m3a-library-cc-by tarball npm run pack writes to the install (m3a's README, \"Use it\"), or npm install @m3a/library-cc-by once published";
       expect([libraryAccess(cwd, undefined, dir).warnings, libraryAccess(cwd, undefined, dir).warnings]).toEqual([[said], [said]]); // opened once, said each time
       const reg = new Registry([peek]), host = { ...nodeHost(cwd), library: (t?: readonly Tier[]) => libraryAccess(cwd, t, dir) };
       for (let i = 0; i < 2; i++) expect((await reg.call("demo.clip", { clip: "QUATERNIUS_3D2DGE/Walk_Loop" }, { host })).lines).toEqual([`warning: ${said}`, "loaded"]);
@@ -294,7 +294,7 @@ describe("the library and the clip loader", () => {
       mkdirSync(dir);
       symlinkSync(join(ROOT, "library/sets/QUATERNIUS_3D2DGE"), join(dir, "QUATERNIUS_3D2DGE"));
       writeFileSync(join(cwd, "game.json"), '{ "game": "Demo", "tiers": ["cc0", "cc-by"] }');
-      const said = "library: no cc-by set is installed: the cc-by sets ship apart from the CC0 default pack (D10); npm install @m3a/library-cc-by";
+      const said = "library: no cc-by set is installed: the cc-by sets ship apart from the CC0 default pack (D10); add the m3a-library-cc-by tarball npm run pack writes to the install (m3a's README, \"Use it\"), or npm install @m3a/library-cc-by once published";
       const call = (packs: Partial<Record<Tier, string>>) => ((a) => [a.warnings, a.library.sets().map((s) => s.set), a.source.sets().sort()])(libraryAccess(cwd, undefined, dir, packs));
       expect(call({})).toEqual([[said], ["QUATERNIUS_3D2DGE"], ["QUATERNIUS_3D2DGE"]]);
       mkdirSync(pack, { recursive: true }); // `npm install @m3a/library-cc-by` while the server runs

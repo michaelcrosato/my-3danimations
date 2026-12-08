@@ -1,0 +1,293 @@
+<!doctype html>
+<!-- The m3a showcase (WP-F.24): m3a for people. 52in1's catalogue tags come first in <head>, before any script or style. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>m3a — Character animation for AI agents</title>
+<meta name="description" content="Character animation for AI coding agents: clips as text an agent reads, sensors that measure motion, a licensed library. Watch the best clips, drive one, push it, and say what looks off.">
+<meta name="theme-color" content="#2f5fd0">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232f5fd0'/%3E%3Ccircle cx='32' cy='14' r='6' fill='%23fff'/%3E%3Cpath d='M32 22v18M32 40l-9 15M32 40l9 15M20 28l12 2 12-6' stroke='%23fff' stroke-width='5' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
+<meta name="hub:catalogue" content="1">
+<meta name="hub:type" content="Tool">
+<meta name="hub:genre" content="Tech Demo">
+<meta name="hub:tags" content="3d, educational, sandbox, touch">
+<meta name="hub:controls" content="tap or click a clip to play it; drag to turn the view; tap the buttons to drive the character; Space to play or pause">
+<meta name="hub:model" content="Claude Opus 5.5">
+<meta name="hub:effort" content="xhigh">
+<meta name="hub:harness" content="Claude Code">
+<meta name="hub:session" content="0">
+<script type="application/json" id="game-lines">{
+"version": 1,
+"language": "en",
+"names": ["m3a", "GitHub", "52in1", "Lab", "100STYLE", "Mesh2Motion", "Quaternius", "MIT", "npm", "llms.txt", "three.js"],
+"brief": "A page that explains m3a, a toolkit for AI coding agents that animates 3D characters, to people who don't write code. Plain, friendly, short. Commands, clip ids (like MESH2MOTION/Idle_A) and tool replies are not translated.",
+"lines": {
+"head.tagline": "Character animation for AI coding agents",
+"head.github": "Source on GitHub",
+"intro.lead": "m3a lets AI coding agents (the assistants that write code for you) give 3D characters their movement: walking, jumping, punching, dancing.",
+"intro.body": "An agent can't watch an animation. So every clip in m3a is text it can read, and a set of sensors measures each one for feet that slide, poses that jump, limbs that pass through the body. The agent judges by those words and numbers. You judge by eye.",
+"intro.try": "Play a clip, drive the character with buttons, push a clip until the sensors object, and tell us what looks off.",
+"stage.label": "The stage: drag to turn the view",
+"stage.char": "Character",
+"char.heroic": "Heroic build",
+"char.bulky": "Bulky build",
+"char.child": "Child",
+"char.tall": "Tall build",
+"stage.play": "Play",
+"stage.pause": "Pause",
+"stage.speed": "Speed",
+"stage.legend": "Its left side is blue and its nose red, so you can see where it faces. Drag to turn the view.",
+"stage.loading": "Loading the stage…",
+"now.title": "What the agent reads",
+"now.lead": "An agent picks and checks a clip by text and numbers alone. This is what it reads about the one playing.",
+"now.catalog": "Its line in the catalog",
+"now.describe": "Its timeline, as m3a describe measures it",
+"now.metrics": "The sensors' verdict, from m3a metrics",
+"now.shows": "What it should show, in plain words",
+"now.graph": "Playing: the graph you drive below. It changes state when you press its buttons.",
+"now.recipe": "Playing: a clip the recipe below made.",
+"now.validate": "The graph, as m3a graph.validate checks it",
+"now.compiled": "The recipe, as m3a recipe.compile compiles and measures it",
+"now.reading": "Reading…",
+"best.title": "The best of the library",
+"best.lead": "Twelve clips an agent can pick and trust. Tap one to play it on the stage, then say whether it looks right.",
+"best.loops": "Loops, {seconds} s",
+"best.once": "Plays once, {seconds} s",
+"best.right": "Looks right",
+"best.off": "Looks off",
+"best.note": "What looks off, or right? (optional)",
+"best.measuring": "Measuring…",
+"drive.title": "Drive it",
+"drive.lead": "This is how a game uses m3a: a graph of states (stand, walk, run, jump, get hit, fall) that the player's input moves between. These buttons are the input.",
+"drive.speed": "Pace",
+"drive.stand": "Stand",
+"drive.walk": "Walk",
+"drive.run": "Run",
+"drive.jump": "Jump",
+"drive.punch": "Punch",
+"drive.wave": "Wave",
+"drive.hit": "Get hit",
+"drive.die": "Fall",
+"drive.reset": "Start again",
+"drive.state": "State now",
+"drive.clips": "Clips playing",
+"drive.log": "What happened",
+"drive.layer_base": "Body",
+"drive.layer_upper": "Arms",
+"drive.enter": "{layer}: enters {state}",
+"drive.plays": "{layer}: now mostly {clip}",
+"drive.strike": "{layer}: the strike of {clip} lands",
+"drive.event": "{layer}: event {name}",
+"drive.checked": "Checked by the agent's tools before it shipped:",
+"drive.sim": "Run the agent's 15-second test",
+"drive.sim_again": "Run the test again on this character",
+"drive.running": "Running…",
+"drive.validate_label": "The graph, as m3a graph.validate checks it",
+"drive.sim_label": "A scripted run pressing these buttons on {character}, as m3a graph.sim runs and measures it",
+"recipe.title": "Push it until the sensors object",
+"recipe.lead": "Agents also make new clips from recipes. This one takes a captured walk and makes the upper body swing bigger. Slide it up and watch the verdict.",
+"recipe.amount": "How much bigger",
+"recipe.compiling": "Compiling…",
+"recipe.reply": "Swing ×{amount}, as m3a recipe.compile makes and measures it",
+"recipe.play": "Play it on the stage",
+"recipe.why": "When the sensors fail it, an agent knows to stop, without watching a frame.",
+"search.title": "Find a clip the way an agent does",
+"search.lead": "An agent describes the moment in words and reads the rows it gets back. Tap a row to play it.",
+"search.placeholder": "a moment in words",
+"search.go": "Search",
+"search.try": "Try",
+"search.clip": "Clip",
+"search.plays": "Plays",
+"search.length": "Length",
+"search.speed": "Speed",
+"search.sensors": "Sensors",
+"search.loop": "loop",
+"search.once": "once",
+"how.title": "How it works",
+"how.lead": "An agent making a game goes through five steps, each one an m3a command:",
+"how.find": "Find",
+"how.find_text": "Search the library in words and read each clip's line.",
+"how.fit": "Fit",
+"how.fit_text": "Check the game's character: which bones it has and how clips bind to it.",
+"how.wire": "Wire",
+"how.wire_text": "Write a graph: the states, and what moves between them.",
+"how.check": "Check",
+"how.check_text": "Measure the motion and a scripted run with the sensors: each problem named with its time and a fix.",
+"how.ship": "Ship",
+"how.ship_text": "Check the licenses and get the credits the game must show.",
+"how.jet": "Think of a fighter jet built without a cockpit: take the pilot out, and the design is free of everything a pilot needs. In m3a the agents fly, and people direct and judge from a ground station.",
+"how.you": "Agents read numbers. Humans judge feel at the ground station: that's you.",
+"verdict.title": "Your verdict",
+"verdict.lead": "The sensors can't tell whether a clip looks natural, or whether it is what its words say. People can. Mark the clips above, then send what you found.",
+"verdict.count": {"one": "You marked {count} clip: {off} look off, {right} look right.", "other": "You marked {count} clips: {off} look off, {right} look right."},
+"verdict.none": "Nothing marked yet: press Looks right or Looks off on a clip above.",
+"verdict.where": "It goes to the owner's review queue as a GitHub issue (you need a free GitHub account). Each clip that looks off becomes a task to look into; nothing in the library changes until the owner has looked.",
+"verdict.open": "Open a GitHub issue",
+"verdict.copy": "Copy the text",
+"verdict.copied": "Copied.",
+"verdict.uncopied": "Couldn't copy: select the text below and copy it.",
+"verdict.long": "Your notes are too long for a link: press Copy the text, open the issue, and paste it in.",
+"verdict.thumbs": "To rate the whole tool, use the thumbs on its card in 52in1's Lab.",
+"verdict.clear": "Clear my marks",
+"verdict.preview": "The text that will be sent",
+"use.title": "Use it with your agent",
+"use.lead": "Give your coding agent these two links:",
+"use.repo": "The repository",
+"use.llms": "The agent's guide, llms.txt",
+"use.prompt_title": "A prompt to paste",
+"use.prompt": "Try m3a, a character-animation toolkit built for AI coding agents: https://github.com/michaelcrosato/my-3danimations (MIT). It is not on npm yet, so install it from a clone of that repository as its docs/TESTING.md says, then read its llms.txt and the manual it points to before you write code. Then: (describe your game and the motion you want). When you are done, write down each m3a command you used and anything that confused you.",
+"use.note": "m3a is not on npm yet: an agent installs it from a clone of the repository, as docs/TESTING.md there says.",
+"use.copy": "Copy",
+"use.copied": "Copied",
+"foot.credits": "Credits",
+"foot.credits_lead": "From m3a license.check on the clips this page shows, as a game shows them:",
+"foot.credit_source": "Source:",
+"foot.credit_license": "License:",
+"foot.credit_changed": "Changed by m3a:",
+"foot.credits_recipe": "The recipe section above changes one of these clips further: it makes the upper body of 100STYLE's neutral walk swing up to 4 times bigger.",
+"foot.three": "Drawn with three.js: Copyright 2010-2025 Three.js Authors, under the MIT license.",
+"foot.three_license": "three.js's license",
+"foot.mit": "m3a is open source, under the MIT license.",
+"foot.clips": "Other motion: Mesh2Motion and Quaternius' Universal Animation Library, CC0.",
+"foot.readme": "Read me",
+"foot.license": "License",
+"error.title": "Something went wrong"
+}
+}</script>
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <p class="brand"><b>m3a</b> <span data-line="head.tagline"></span></p>
+    <a class="gh" href="https://github.com/michaelcrosato/my-3danimations" target="_blank" rel="noopener" data-line="head.github"></a>
+  </header>
+  <aside id="stage-col">
+    <div id="stage" data-line-label="stage.label" role="img">
+      <div id="hud"><b id="playing" data-line="stage.loading"></b><span id="hud-verdict" class="badge" hidden></span></div>
+      <p id="notice" role="status"></p>
+    </div>
+    <div id="bar">
+      <label class="pick"><span class="sr" data-line="stage.char"></span><select id="char"></select></label>
+      <button id="play" type="button" class="primary" data-line="stage.pause"></button>
+      <label class="rate"><span data-line="stage.speed"></span> <input id="rate" type="range" min="0.25" max="2" step="0.25" value="1"><output id="rate-out">1×</output></label>
+    </div>
+    <p id="legend" data-line="stage.legend"></p>
+  </aside>
+  <main id="content">
+    <section id="intro">
+      <p class="lead" data-line="intro.lead"></p>
+      <p data-line="intro.body"></p>
+      <p data-line="intro.try"></p>
+    </section>
+    <section id="now">
+      <h2 data-line="now.title"></h2>
+      <p class="soft" data-line="now.lead"></p>
+      <div id="now-body"></div>
+    </section>
+    <section id="best">
+      <h2 data-line="best.title"></h2>
+      <p class="soft" data-line="best.lead"></p>
+      <div id="cards" class="cards"></div>
+    </section>
+    <section id="drive">
+      <h2 data-line="drive.title"></h2>
+      <p class="soft" data-line="drive.lead"></p>
+      <label class="slider"><span data-line="drive.speed"></span>
+        <input id="d-speed" type="range" min="0" max="1.9" step="0.1" value="0" list="d-marks">
+        <datalist id="d-marks"><option value="0"></option><option value="0.9"></option><option value="1.9"></option></datalist>
+      </label>
+      <p class="marks"><span data-line="drive.stand"></span><span data-line="drive.walk"></span><span data-line="drive.run"></span></p>
+      <div class="buttons" id="d-buttons">
+        <button type="button" data-trigger="jump" data-line="drive.jump"></button>
+        <button type="button" data-trigger="punch" data-line="drive.punch"></button>
+        <button type="button" data-trigger="wave" data-line="drive.wave"></button>
+        <button type="button" data-trigger="hit" data-line="drive.hit"></button>
+        <button type="button" data-trigger="die" data-line="drive.die"></button>
+        <button type="button" id="d-reset" data-line="drive.reset"></button>
+      </div>
+      <dl class="readout">
+        <dt data-line="drive.state"></dt><dd id="d-state">–</dd>
+        <dt data-line="drive.clips"></dt><dd id="d-clips">–</dd>
+      </dl>
+      <h3 data-line="drive.log"></h3>
+      <ol id="d-log" class="log"></ol>
+      <p class="soft" data-line="drive.checked"></p>
+      <div id="d-checks"></div>
+      <div id="d-sim-reply"></div>
+      <button type="button" id="d-sim" data-line="drive.sim"></button>
+    </section>
+    <section id="recipe">
+      <h2 data-line="recipe.title"></h2>
+      <p class="soft" data-line="recipe.lead"></p>
+      <label class="slider"><span data-line="recipe.amount"></span>
+        <input id="r-amount" type="range" min="1" max="4" step="0.5" value="1">
+        <output id="r-out">1×</output>
+      </label>
+      <div id="r-reply"></div>
+      <button type="button" id="r-play" data-line="recipe.play"></button>
+      <p class="soft" data-line="recipe.why"></p>
+    </section>
+    <section id="search">
+      <h2 data-line="search.title"></h2>
+      <p class="soft" data-line="search.lead"></p>
+      <form id="s-form" role="search">
+        <input id="s-q" name="q" type="search" enterkeyhint="search" autocomplete="off" data-line-placeholder="search.placeholder" data-line-label="search.placeholder">
+        <button type="submit" class="primary" data-line="search.go"></button>
+      </form>
+      <p class="examples"><span data-line="search.try"></span> <span id="s-examples"></span></p>
+      <div id="s-reply"></div>
+    </section>
+    <section id="how">
+      <h2 data-line="how.title"></h2>
+      <p class="soft" data-line="how.lead"></p>
+      <ol class="steps">
+        <li><b data-line="how.find"></b> <span data-line="how.find_text"></span><code>npx m3a search "sneaking walk"</code></li>
+        <li><b data-line="how.fit"></b> <span data-line="how.fit_text"></span><code>npx m3a retarget.inspect characters/hero.glb</code></li>
+        <li><b data-line="how.wire"></b> <span data-line="how.wire_text"></span><code>npx m3a graph.validate graphs/Hero.json</code></li>
+        <li><b data-line="how.check"></b> <span data-line="how.check_text"></span><code>npx m3a metrics MESH2MOTION/Walk_Stealth</code></li>
+        <li><b data-line="how.ship"></b> <span data-line="how.ship_text"></span><code>npx m3a license.check</code></li>
+      </ol>
+      <p data-line="how.jet"></p>
+      <p class="callout" data-line="how.you"></p>
+    </section>
+    <section id="verdict">
+      <h2 data-line="verdict.title"></h2>
+      <p class="soft" data-line="verdict.lead"></p>
+      <p id="v-count"></p>
+      <div class="buttons">
+        <a id="v-open" class="button primary" target="_blank" rel="noopener" href="https://github.com/michaelcrosato/my-3danimations/issues/new" data-line="verdict.open"></a>
+        <button type="button" id="v-copy" data-line="verdict.copy"></button>
+        <button type="button" id="v-clear" data-line="verdict.clear"></button>
+      </div>
+      <p id="v-status" class="soft" role="status"></p>
+      <p class="soft" data-line="verdict.where"></p>
+      <p class="soft" data-line="verdict.thumbs"></p>
+      <details id="v-details"><summary data-line="verdict.preview"></summary><pre id="v-text"></pre></details>
+    </section>
+    <section id="use">
+      <h2 data-line="use.title"></h2>
+      <p class="soft" data-line="use.lead"></p>
+      <div class="copyrow"><span data-line="use.repo"></span><code id="u-repo"></code><button type="button" data-copy="u-repo" data-line="use.copy"></button></div>
+      <div class="copyrow"><span data-line="use.llms"></span><code id="u-llms"></code><button type="button" data-copy="u-llms" data-line="use.copy"></button></div>
+      <h3 data-line="use.prompt_title"></h3>
+      <blockquote id="u-prompt" data-line="use.prompt"></blockquote>
+      <button type="button" data-copy="u-prompt" data-line="use.copy"></button>
+      <p class="soft" data-line="use.note"></p>
+    </section>
+    <footer id="foot">
+      <h2 data-line="foot.credits"></h2>
+      <p class="soft" data-line="foot.credits_lead"></p>
+      <ul id="credits"></ul>
+      <p class="soft" data-line="foot.credits_recipe"></p>
+      <p data-line="foot.clips"></p>
+      <p><span data-line="foot.three"></span> <a href="https://github.com/mrdoob/three.js/blob/r182/LICENSE" target="_blank" rel="noopener" data-line="foot.three_license"></a></p>
+      <p data-line="foot.mit"></p>
+      <p class="links"><a href="https://github.com/michaelcrosato/my-3danimations" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/michaelcrosato/my-3danimations/blob/main/README.md" target="_blank" rel="noopener" data-line="foot.readme"></a> · <a href="https://github.com/michaelcrosato/my-3danimations/blob/main/LICENSE" target="_blank" rel="noopener" data-line="foot.license"></a></p>
+      <p id="stamp"></p>
+    </footer>
+  </main>
+</div>
+<script type="module" src="./src/main.ts"></script>
+</body>
+</html>

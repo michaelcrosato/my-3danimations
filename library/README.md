@@ -65,8 +65,10 @@ A game checks what it uses with a game manifest:
 
 `npm run license -- check game.json` fails a clip from a tier the game didn't opt into (CC0 alone by default), a clip
 the library doesn't have, and `local` content in a game that ships (`"ships": false` for one that stays on its
-machine), and prints the credits block the game shows: one line per credited set its clips come from. Listing no
-clips credits every set of its tiers. In code: `checkSets` and `checkGame` from `@m3a/library`, `licenseText` from
+machine), and prints the credits block the game shows: one line per credited set its clips come from, and under a
+CC BY set's line what CC BY 4.0 §3(a)(1) asks besides: its source's URL, the license's URL and how m3a changed the
+clips (cut, each loop to one cycle, and retargeted to the humanoid profile). Listing no clips credits every set of its
+tiers. In code: `checkSets`, `checkGame` and `creditsBlock` from `@m3a/library`, `licenseText` from
 `@m3a/library/node`.
 
 ## Large corpora (WP-5.6)

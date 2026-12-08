@@ -1,4 +1,4 @@
-# Handoff: every phase built; the follow-ups after G10 built (F.1 to F.22); the goal of 2026-10-27 done
+# Handoff: every phase built; the follow-ups after G10 built (F.1 to F.27); ready for testers (2026-12-08)
 
 Phase 7 merged before its gate (michaelcrosato/my-3danimations#13, D103); G7 passed on run 2 on
 michaelcrosato/my-3danimations#14 (D107); Phase 8 merged on michaelcrosato/my-3danimations#15 (G8's commands, D111);
@@ -15,8 +15,9 @@ below (D137), merged as michaelcrosato/my-3danimations#31 (801f067). On 2026-10-
 (D138) and WP-F.15 to F.18 (D139 to D142) on michaelcrosato/my-3danimations#32, then F.19 to F.21 (D143 to D146) on
 #33 and the records (#34, #35). The same day a session on the owner's own box (not a cloud container, D147) checked it
 and wrote the goal below; the owner started it: WP-F.22 (npm 12's pack) on michaelcrosato/my-3danimations#36 and
-F.15's third round (CI's T1 as two jobs, D148) on michaelcrosato/my-3danimations#37. This file is what the next
-session needs.
+F.15's third round (CI's T1 as two jobs, D148) on michaelcrosato/my-3danimations#37. On 2026-12-08 a cloud session
+readied it for testers (WP-F.23 to F.27, D150 to D154, 0.65.0) on the branch `claude/wonderful-sagan-zsfxgc`. This
+file is what the next session needs.
 
 ## The standing goal (the owner's)
 
@@ -25,6 +26,29 @@ with its ask on the PR; CI green on the final head. That holds: what is left is 
 picks from the follow-ups below. Ultracode mode (PLAN.md §11, D83): implementers in lanes, the main
 session integrates shared files, DECISIONS and merges, and runs every gate in the main checkout; at most 3 lanes,
 none during trial batches.
+
+## The ask of 2026-12-08 (D150 to D154)
+
+The owner's, in a cloud session: a page for people to list m3a as a tool on 52in1.com (what it is, how it works, a few
+of the best clips, things to try, the feedback loop); how to hand the repository to testers; problems fixed before
+testing starts.
+
+1. **The page (F.24, D151):** `apps/showcase` (`npm run showcase`); `npm run showcase -- package --checker
+   <52in1>/lib/hub/catalogue-check.mjs` writes `dist/showcase-package/` (`games/m3a-v0.65.0/`, `covers/m3a/`) and
+   checks it. Listing it is the owner's: 52in1's `pnpm ingest <out>` and a push to its main, which deploys. A
+   visitor's verdict comes back as a GitHub issue; `npm run intake -- feedback <issue>` takes its proposals only.
+2. **The handoff (F.25, D152):** README's "Use it" and `docs/TESTING.md` (the prompt for a testing agent, its
+   `M3A-REPORT.md`, the tester-report issue template). Nothing is on npm: a tester clones and packs. After a release
+   (O2) the tarballs and m3a.js can be fetched by URL; after npm, `npm install @m3a/tools @m3a/three three@0.182.0`.
+3. **Fixes (F.23, F.25, F.26, D150, D152, D153):** the MCP server waits for a fresh container's install; m3a.js runs
+   its tools on its own host; the manual's example needs no character.glb; pack ends with the install line;
+   thresholds in the value's unit; a local library submission says it stays local. Then an adversarial review of all
+   of it (F.27, D154): 23 findings confirmed and fixed, among them `--out` wiping a hub's games, the CC BY credit's
+   missing source, license and change note, a visitor's issue able to forge the owner's proposals, and 8 tools' help
+   examples that failed outside this repository.
+4. **The owner's, outside the repository:** the repository's homepage (it points at the dropped Vercel site, D149),
+   its description and topics; `m3a-intake` (Supabase) may have paused (its host didn't resolve on 2026-12-08); the
+   npm name `m3a`; the tag `v0.65.0` and the release (O2).
 
 ## The goal of 2026-10-27 (D147)
 
@@ -212,8 +236,8 @@ none of their triggers has fired). Add `ultracode` to the goal to run its WPs in
 
 ## Next, in order
 
-0. The goal of 2026-10-27 (above, D147, D148): done on #36 and #37, the owner's asks posted on #37 once. Nothing is
-   left that the session can do without the owner.
+0. The ask of 2026-12-08 (above, D150 to D154): built; testers' reports come back as issues (`docs/TESTING.md`).
+   The goal of 2026-10-27 (D147, D148): done on #36 and #37, the owner's asks posted on #37 once.
 1. Whatever the owner sends back: their verdict on Pick_Up_Basket (above), the batch's review file (`npx m3a review
    ingest <file>`, its notes into docs/FEEDBACK-LOG.md and a threshold or task proposal into docs/REVIEW-PROPOSALS.md),
    O8 linked (the contract run, the first adoption by the bot), another repository's use confirmed (G10).
@@ -226,6 +250,33 @@ none of their triggers has fired). Add `ultracode` to the goal to run its WPs in
 
 ## Follow-ups recorded, owned by no WP yet
 
+- D154's open points: the manual is at 7,998 of 8,000 tokens (a line more needs a cut or a decision); the CC BY change
+  note is one constant for every set.
+- D154's final check, left for a call of their own (the tester's report: a three.js knight built from the manual alone):
+  - A browser page has no documented way to get library clips: `openLibrary` is Node's; the tester baked
+    `serialize(playable(clip, rest))` to a JSON file and read it with `parseClip` (hash-identical). A bake command or a
+    fetch-backed source, shown with the complete example.
+  - Every CC0 travelling run loop fails `metrics` (MESH2MOTION/Jog, Run_Female, Sprint; both Quaternius sets'
+    Jog_Fwd_Loop and Sprint_Loop), two of them marked `core`; retarget.apply calls such a clip PASS ("own fail,
+    played fail"); the "jog" loops travel at 5 to 6 m/s.
+  - graph.sim's finding messages are cut short in `data.findings` and under `--verbose` too.
+  - Without the cc-by pack, license.check on a `STYLE100/...` clip says "no clip, did you mean" (not the pack) and
+    prints the "no credit is owed" block under the failure.
+  - `--mapping` takes glTF bone names (`DEF-spine.002`); three's `bind` reports them sanitized (`DEF-spine002`), which
+    the CLI refuses.
+  - Search ranks strafes and turns over walks for "walk", a block over the attack for "sword slash".
+  - MCP replies' `next:` are CLI lines (`m3a help ...`); clip tools (describe, metrics, sheet) answer the manual's
+    recipe id with an unrelated "did you mean"; some `next:` keep a placeholder (`<script>`, `<copy>`); other replies
+    still cite `spec/MOTION.md` and `spec/RECIPE.md`.
+  - `npx --no-install m3a mcp` outside an install fails with npm's E404 for `m3a`, which reads as "not on npm".
+  - `m3a library submit` refuses a clip `m3a fix` saved: its `facts.by` is `m3a-core@0.65.0`, not the gate's `tool@N`
+    (since 26a747b).
+- T2 in a cloud container on 2026-12-08 (Chrome for Testing 158.0.8127.88, the pre-installed browser): one test
+  fails, `tests/e2e/three.e2e.ts:169` (WebGPURenderer on the WebGPU backend): on SwiftShader's fallback adapter the
+  device is destroyed at the first readback ("A valid external Instance reference no longer exists"). It fails the same
+  way at main (38c6475) in a worktree, alone and in the whole run; the other 40 pass. CI's own browser is not that one,
+  and the test is kept as it is (not skipped): it needs a run on the owner's box or a CI T2 to say whether three or the
+  browser moved.
 - A T2 hang seen once (2026-10-28, #37's 70a2754, a slow runner: Playwright 331 s): `tests/e2e/review.e2e.ts:553`
   ("one card at a time"), at line 410, waited out its 240 s on `__m3a.frame()`, whose readback (three's
   `readRenderTargetPixelsAsync`) never settled after the held clock resumed. The page and the test were unchanged since

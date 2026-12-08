@@ -213,7 +213,9 @@ export const importMotion = defineTool<{ path: string; set: string; license?: st
   },
   output: output({ file: "string", kind: "string", rig: "string?", set: "string?", license: "string?", clips: "array", skipped: "array", notes: "array", mean_fit: "number?", worst: "object?" }),
   positionals: ["path"],
-  examples: [{ args: { path: "spec/vectors/tier1b/rig.gltf", license: "CC0-1.0" } }],
+  // the .vrma export's first example writes (cli.ts writtenBy runs that first: a project holds no motion file to begin
+  // with); then a file
+  examples: [{ args: { path: "check-output/export/QUATERNIUS_3D2DGE_Walk_Loop-on-tiny.vrma", license: "CC0-1.0" } }, { args: { path: "spec/vectors/tier1b/rig.gltf", license: "CC0-1.0" } }],
   writes: true,
   async run(a, ctx) {
     // the file as a hint names it (`file`: <the motion file> for an absolute path) and as prose does (`it`)
@@ -380,7 +382,8 @@ export const exportClip = defineTool<{ clip: string; character: string; format: 
   params: { type: "object", properties: { clip: CLIP, character: CHARACTER, format: { type: "string", enum: ["vrma", "glb", "bvh"], default: "vrma" }, mapping: MAPPING }, required: ["clip", "character"] },
   output: output({ clip: "string", character: "string", file: "string", format: "string", bytes: "integer", frames: "integer", fps: "integer", dur: "number", loop: "boolean", bones: "object", check: "string", roundtrip_mm: "number?", license: "object" }),
   positionals: ["clip"],
-  examples: [{ args: { clip: "QUATERNIUS_3D2DGE/Walk_Loop", character: "spec/vectors/tier1b/rig.gltf" } }],
+  // the tiny rig first (rig.gltf's skeleton, built in): it runs in any project; then a character file
+  examples: [{ args: { clip: "QUATERNIUS_3D2DGE/Walk_Loop", character: "tiny" } }, { args: { clip: "QUATERNIUS_3D2DGE/Walk_Loop", character: "spec/vectors/tier1b/rig.gltf" } }],
   async run(a, ctx) {
     const ref = await loadClip(ctx, a.clip), { as, title } = naming(ref), who = characterName(a.character), { bound: b, report, file: own } = await bodyOf(ctx, a.character, a.mapping);
     const clip = playable(ref.clip, ref.rest), fps = 30, frames = Math.max(1, Math.ceil(clip.dur * fps)) + 1;

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // @m3a/tools/node: the tools' Node entry (PLAN.md §5.1), with src/node/ the only modules here that import Node
 // built-ins, and the `m3a` bin. It supplies the Node host: files read (as text, or a character's bytes, a file past
-// io's size limit for either refused before it is read) under the working directory and written only under its write roots
+// io's size limit for either refused before it is read, one that isn't there with what to give instead) under the
+// working directory and written only under its write roots
 // (workshop/, .m3a/, imports/, check-output/: never library/), atomically, a link out of either refused
 // (./node/files.ts); the library at game.json's tiers; images written as PNG under check-output/<tool>/ by the same
 // rules, as are report.json and the request records. It runs the CLI on process.argv, and serves MCP over stdio with
@@ -16,7 +17,7 @@ import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import { LIMITS } from "@m3a/io";
 import { png } from "@m3a/sensors/node";
-import { runCli } from "./cli.ts";
+import { exampleLine, runCli } from "./cli.ts";
 import { mcpServer, type McpServer } from "./mcp.ts";
 import { engineCheck, isEntry } from "./node/engine.ts";
 import { errno, lockFile, shown, under, writable, writeAtomic } from "./node/files.ts";
@@ -35,8 +36,25 @@ export { INTAKE_DIR, intakeFiles } from "./node/intake.ts";
  *  leading out (WP-9.2). */
 export { localLane } from "./node/local-lane.ts";
 
+/** What a refusal of a file that isn't there says next: for one under check-output/<tool>/, the tool that writes it
+ *  (the call itself when it is the file another tool's first example reads); else what to give in its place. Never the
+ *  tool's help, whose example may be the call that named the file. */
+function absent(path: string): string {
+  const p = path.replace(/^(\.\/)+/, ""), dir = /^check-output\/([^/]+)\//.exec(p)?.[1], by = TOOLS.find((t) => t.name === dir);
+  if (by) {
+    // the file another tool's first example reads is the one this tool's first example writes (help chains the two)
+    const read = TOOLS.some((t) => Object.values(t.examples[0]!.args).flat().includes(p));
+    if (read) return `${exampleLine(by)} writes it from the example's input; your own input in its place writes yours`;
+    return `${by.name} writes the files under check-output/${by.name}/: run it first on what makes this one (m3a help ${by.name})`;
+  }
+  // a character or a motion file has no JSON text to give in its place; a character may be a generated one
+  if (/\.(glb|gltf|vrm|vrma|bvh|fbx)$/i.test(path)) return "give a file the working directory holds; a character may also be tiny or a generated one (gen-7), which need none";
+  return "give a file the working directory holds, or what it holds: a recipe, graph, script or clip as its JSON text";
+}
+
 /** The Node host, relative to `cwd`: files read as text (a missing one null to tryRead) or bytes, files written
- *  atomically and removed under the write roots, the library at game.json's tiers, and images written as PNG. */
+ *  atomically and removed under the write roots, the library at game.json's tiers, and images written as PNG; a file
+ *  that isn't there is refused with what to give instead (absent). */
 export function nodeHost(cwd: string = process.cwd()): Host {
   const base = resolve(cwd), toRead = "give a file under the working directory";
   const put = (path: string, data: string | Uint8Array) => {
@@ -55,8 +73,9 @@ export function nodeHost(cwd: string = process.cwd()): Host {
       return how(p);
     } catch (err) {
       if (err instanceof ToolError) throw err;
-      if (missing && (errno(err) === "ENOENT" || errno(err) === "ENOTDIR")) return null;
-      throw new ToolError("E_PATH", `can't read ${shown(path)} (${errno(err)}); paths are relative to the working directory`, true);
+      const gone = errno(err) === "ENOENT" || errno(err) === "ENOTDIR";
+      if (missing && gone) return null;
+      throw new ToolError("E_PATH", `can't read ${shown(path)} (${errno(err)}); paths are relative to the working directory`, true, gone ? { next: absent(path) } : {});
     }
   };
   // a file's text, refused unread (E_LIMIT, as io would refuse it read) past the most io takes as text: read whole, a

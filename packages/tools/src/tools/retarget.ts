@@ -47,7 +47,8 @@ export const inspect = defineTool<{ character: string; mapping?: MappingPatch },
     issues: "array", rest: "object", H0: "number?", lengths: "object", patch: "object",
   }),
   positionals: ["character"],
-  examples: [{ args: { character: "spec/vectors/tier1b/rigify.gltf" } }],
+  // a generated test character first (rigify's names, the manual's knight): it runs in any project; then a file
+  examples: [{ args: { character: "gen-7" } }, { args: { character: "spec/vectors/tier1b/rigify.gltf" } }],
   async run(a, ctx) {
     const c = await characterOf(ctx, a.character, a.mapping), r = c.report, as = characterName(a.character), said = prose(as), of = skeleton.REQUIRED_BONES.length;
     const unsure = standing(r.issues).length > 0; // a required bone missing is one too
@@ -85,7 +86,7 @@ export const apply = defineTool<{ character: string; clips: string[]; mapping?: 
   params: { type: "object", properties: { character: CHARACTER, clips: { type: "array", items: { type: "string" }, description: "at most 20" }, mapping: MAPPING }, required: ["character", "clips"] },
   output: output({ character: "string", H0: "number", mapped: "string", passed: "integer", failed: "integer", clips: "array" }),
   positionals: ["character"],
-  examples: [{ args: { character: "spec/vectors/tier1b/rigify.gltf", clips: [WALK] } }],
+  examples: [{ args: { character: "gen-7", clips: [WALK] } }, { args: { character: "spec/vectors/tier1b/rigify.gltf", clips: [WALK] } }],
   async run(a, ctx) {
     if (!a.clips.length || a.clips.length > MAX_CLIPS) throw new ToolError("E_ARGS", `clips lists ${count(a.clips.length, "clip")}; give 1 to ${MAX_CLIPS}, and call again for more`, true);
     const loaded = [];

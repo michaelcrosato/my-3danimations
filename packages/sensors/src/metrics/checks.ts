@@ -78,12 +78,18 @@ export function partScale(m: Motion, point: string): number {
 }
 const fmt = (x: number, d = 0) => x.toFixed(d);
 const span = (a: number, b: number) => (Math.abs(b - a) < 1e-9 ? `${fmt(a, 2)} s` : `${fmt(a, 2)}–${fmt(b, 2)} s`);
-/** A finding if `value` reaches its warn level. */
-function finding(m: Motion, name: MetricName, value: number, t0: number, t1: number, where: string | undefined, what: string, fix: string): Finding | null {
+/** A level as a finding's message gives it: in the unit `what` gives the value in (a speed measured in mm/s said in m/s,
+ *  a share of a width as a percentage), else as the threshold's own unit (THRESHOLDS). */
+type LevelText = (level: number) => string;
+/** A speed measured in mm/s, said in m/s with `d` decimals. */
+const metresPerSecond = (d: number): LevelText => (x) => `${fmt(x / 1000, d)} m/s`;
+/** A finding if `value` reaches its warn level; its message gives the level it reached as `said` writes it, in the
+ *  unit `what` gives the value in. */
+function finding(m: Motion, name: MetricName, value: number, t0: number, t1: number, where: string | undefined, what: string, fix: string, said?: LevelText): Finding | null {
   const L = levels(m, name);
   if (!(value >= L.warn)) return null;
-  const level = value >= L.fail ? "fail" : "warn";
-  return { metric: name, level, t0, t1, value, unit: THRESHOLDS[name].unit, ...(where ? { where } : {}), message: `${where ? where + " " : ""}${span(t0, t1)}: ${what} (${level} at ${fmt(level === "fail" ? L.fail : L.warn, L.fail < 10 ? 2 : 0)}): ${fix}` };
+  const level = value >= L.fail ? "fail" : "warn", at = level === "fail" ? L.fail : L.warn;
+  return { metric: name, level, t0, t1, value, unit: THRESHOLDS[name].unit, ...(where ? { where } : {}), message: `${where ? where + " " : ""}${span(t0, t1)}: ${what} (${level} at ${said ? said(at) : fmt(at, L.fail < 10 ? 2 : 0)}): ${fix}` };
 }
 /** Runs of samples whose value reaches `min`, each with its worst sample. */
 function runs(values: readonly number[], times: readonly number[], min: number): { t0: number; t1: number; worst: number; at: number }[] {
@@ -200,7 +206,7 @@ export function intersection(m: Motion): Measured {
     where.push(w);
   }
   const L = levels(m, "intersection");
-  return { value: Math.max(0, ...depth), findings: keep(runs(depth, m.times, L.warn).map((r) => finding(m, "intersection", r.worst, r.t0, r.t1, where[Math.round(r.at / m.dt)], `sits ${fmt(r.worst * 100)}% of its width inside`, "move the limb out of the body (an arm through the torso, a leg through the other)"))) };
+  return { value: Math.max(0, ...depth), findings: keep(runs(depth, m.times, L.warn).map((r) => finding(m, "intersection", r.worst, r.t0, r.t1, where[Math.round(r.at / m.dt)], `sits ${fmt(r.worst * 100)}% of its width inside`, "move the limb out of the body (an arm through the torso, a leg through the other)", (x) => `${fmt(x * 100)}%`))) };
 }
 
 /** One grid step's spacing: what the second difference is measured at (1/30 s, the library's key rate). */
@@ -287,7 +293,7 @@ export function pops(m: Motion): Measured {
   groups.sort((a, b) => a[0]!.t0 - b[0]!.t0);
   const out = keep(groups.map((g) => {
     const w = g.reduce((a, b) => (b.excess > a.excess ? b : a));
-    return finding(m, "pop", w.excess, g[0]!.t0, Math.max(...g.map((x) => x.t1)), w.where, `jumps at ${fmt(w.excess / 1000, 1)} m/s above the steps beside it`, "ease into the pose, or remove the key that jumps");
+    return finding(m, "pop", w.excess, g[0]!.t0, Math.max(...g.map((x) => x.t1)), w.where, `jumps at ${fmt(w.excess / 1000, 1)} m/s above the steps beside it`, "ease into the pose, or remove the key that jumps", metresPerSecond(1));
   }));
   return { value: Math.max(0, ...found.map((f) => f.excess)), findings: out };
 }
@@ -385,7 +391,7 @@ export function seam(m: Motion): { pose: Measured; velocity: Measured } {
   }
   return {
     pose: { value: jump, findings: keep([finding(m, "seam", jump, m.dur, m.dur, jw, `jumps ${fmt(jump)} mm from the loop's last pose to its first`, "close the seam, spreading the gap over the cycle (fix: close a loop seam)")]) },
-    velocity: { value: vel, findings: keep([finding(m, "seamVelocity", vel, m.dur, m.dur, vw, `changes speed by ${fmt(vel / 1000, 2)} m/s across the seam`, "match the ends' velocities (fix: close a loop seam)")]) },
+    velocity: { value: vel, findings: keep([finding(m, "seamVelocity", vel, m.dur, m.dur, vw, `changes speed by ${fmt(vel / 1000, 2)} m/s across the seam`, "match the ends' velocities (fix: close a loop seam)", metresPerSecond(2))]) },
   };
 }
 

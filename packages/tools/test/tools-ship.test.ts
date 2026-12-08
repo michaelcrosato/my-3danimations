@@ -1,6 +1,7 @@
 // Ship (PLAN.md WP-7.2a): license.check on every surface, then its failing inputs: a tier not opted in to, a clip or set
 // that isn't there, local content shipped, a wrong call, and a workshop copy, clip file or clip JSON checked as each
-// library clip it names and by its own license, its credit owed.
+// library clip it names and by its own license, its credit owed (a CC BY credit with its source's and license's URLs
+// and what m3a changed); and on a surface that reads no files (a host with a library alone, a page's).
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { credited, tierOf, TIERS } from "@m3a/library";
@@ -16,6 +17,9 @@ const AKIMBO = "STYLE100/Akimbo_Walk", text = (id: string) => readFileSync(join(
 const clipOf = (id: string) => JSON.parse(text(id)) as { provenance: object };
 const found = (r: Reply) => [r.status, (r.data as { findings: { where: string; message: string }[] } | null)?.findings.map((f) => `${f.where}: ${f.message}`)];
 const NOT_CC0 = "this game opts into cc0: opt in, or use a clip from those tiers", STYLE = "100STYLE, Mason, Starke and Komura (CC BY 4.0)";
+/** What a CC BY credit adds: CC BY 4.0's URL; for a library set, its source's URL first and what m3a changed after. */
+const CHANGED = "cut into clips, each loop to one cycle, and retargeted to the humanoid profile", BY_4 = "  License: https://creativecommons.org/licenses/by/4.0/";
+const BY_STYLE = ["  Source: https://zenodo.org/records/8127870", BY_4, `  Changed by m3a: ${CHANGED}.`];
 
 /** Runs `body` with license.check called in a fresh working directory (unseeded), deleted after. */
 async function inCwd(body: (call: (args: object) => Promise<Reply>, cwd: string) => Promise<void>): Promise<void> {
@@ -43,7 +47,10 @@ describe("ship", () => {
 
   it("fails a clip, a set or game.json the tiers don't cover, a clip that isn't there and local content shipped, and refuses a wrong call", () =>
     inCwd(async (call, cwd) => {
-      expect((await call({ clips: [AKIMBO], tiers: ["cc0", "cc-by"] })).lines).toEqual(["Motion credits:", "- 100STYLE walks (CC-BY-4.0): 100STYLE by Ian Mason, Sebastian Starke and Taku Komura, CC BY 4.0."]);
+      // a CC BY credit gives its source's URL, the license's URL and that m3a changed the clips (CC BY 4.0 §3(a)(1))
+      const akimbo = await call({ clips: [AKIMBO], tiers: ["cc0", "cc-by"] });
+      expect(akimbo.lines).toEqual(["Motion credits:", "- 100STYLE walks (CC-BY-4.0): 100STYLE by Ian Mason, Sebastian Starke and Taku Komura, CC BY 4.0.", ...BY_STYLE]);
+      expect((akimbo.data as { credits: object[] }).credits).toEqual([expect.objectContaining({ set: "STYLE100", sources: ["https://zenodo.org/records/8127870"], changed: CHANGED })]);
       expect(found(await call({ clips: [AKIMBO, "QUATERNIUS_3D2DGE/Walk_Lop"] }))).toEqual(["findings", [`${AKIMBO}: STYLE100 is a cc-by set and ${NOT_CC0}`, 'QUATERNIUS_3D2DGE/Walk_Lop: no clip "QUATERNIUS_3D2DGE/Walk_Lop" in the library; did you mean "QUATERNIUS_3D2DGE/Walk_Loop"?']]);
       const many = await call({ clips: readdirSync(join(ROOT, "library/sets/STYLE100")).filter((f) => !f.startsWith("_")).slice(0, 21).map((f) => `STYLE100/${f.slice(0, -5)}`) });
       expect([many.verdict, (many.data as { findings: object[] }).findings.length, many.data, many.lines[20]]).toEqual(["license.check 21 clips (tiers cc0): FAIL, 21 failing", 20, expect.objectContaining({ more: 1 }), "more: 1 finding"]);
@@ -109,7 +116,9 @@ describe("ship", () => {
         `blend.json (from STYLE100/Neutral_Walk): STYLE100 is a cc-by set and ${NOT_CC0}`,
       ]]);
       const ok = await call({ clips, tiers: ["cc0", "cc-by"] }); // credited: the set, and each clip's own credit where no set answers for it
-      expect([ok.status, ok.verdict, (ok.data as { block: string }).block.split("\n").slice(2)]).toEqual(["ok", "license.check 7 clips (tiers cc0, cc-by): PASS, 4 credits owed, 2 open questions", [`- Lost (CC-BY-4.0): ${STYLE}`, "- Walk_Loop (CC-BY-4.0): Somebody (CC BY 4.0)", "- Blend (CC-BY-4.0): Jane Doe, My Walk (CC BY 4.0)"]]);
+      // a clip's own CC BY credit gives the license's URL (once for the three in a row that share it); its source and what
+      // was done to it are the game's to say
+      expect([ok.status, ok.verdict, (ok.data as { block: string }).block.split("\n").slice(5)]).toEqual(["ok", "license.check 7 clips (tiers cc0, cc-by): PASS, 4 credits owed, 2 open questions", [`- Lost (CC-BY-4.0): ${STYLE}`, "- Walk_Loop (CC-BY-4.0): Somebody (CC BY 4.0)", "- Blend (CC-BY-4.0): Jane Doe, My Walk (CC BY 4.0)", BY_4.replace("License", "License (the 3 above)")]]);
       const twice = await call({ clips: ["ccby.json", JSON.stringify({ ...pose, provenance: { ...pose.provenance, ...somebody, license: "CC-BY-3.0" } })], tiers: ["cc0", "cc-by"] }); // one credit line, one entry
       expect((twice.data as { credits: object[] }).credits).toEqual([expect.objectContaining({ title: "Walk_Loop, A_TPose", credit: "Somebody (CC BY 4.0)", licenses: ["CC-BY-3.0", "CC-BY-4.0"], clips: 2 })]);
       // a file renamed into a cc-by set, one named only by its orig, one on a rest no set has, one whose license only
@@ -142,4 +151,19 @@ describe("ship", () => {
       const style = clipOf(AKIMBO).provenance as { credit: string }, two = own("Two", { license: "CC-BY-4.0 AND CC-BY-3.0", credit: style.credit, recipe: { sha256: "2".repeat(64), inputs: { [AKIMBO]: "0".repeat(64) } } });
       expect(found(await call({ clips: [two], tiers: ["cc0", "cc-by"] }))).toEqual(["findings", ["MINE/Two: its license CC-BY-3.0 needs a credit line (provenance.credit): add the attribution"]]);
     }));
+
+  it("checks on a surface that reads no files (a host with a library alone, a page's): no game.json, the call's clips and tiers", async () => {
+    // a host with a library and nothing else: tryRead is missing, which the registry refuses as E_HOST
+    const { cwd, rm } = exampleCwd(false), reg = new Registry(SHIP), { library } = nodeHost(cwd);
+    try {
+      const call = (args: object) => reg.call("license.check", args, { host: { library } });
+      expect(await call({ clips: ["QUATERNIUS_3D2DGE/Walk_Loop"] })).toMatchObject({ status: "ok", verdict: "license.check 1 clip (tiers cc0): PASS, 0 credits owed" });
+      expect(found(await call({ clips: [AKIMBO] }))).toEqual(["findings", [`${AKIMBO}: STYLE100 is a cc-by set and ${NOT_CC0}`]]);
+      expect((await call({})).verdict).toBe("license.check every set (tiers cc0): PASS, 0 credits owed");
+      // a clip given as a path still needs the files the surface hasn't: its finding says to pass the text
+      expect(found(await call({ clips: ["walk.json"] }))).toEqual(["findings", ["walk.json: this surface reads no files (walk.json); pass the text instead"]]);
+    } finally {
+      rm();
+    }
+  });
 });

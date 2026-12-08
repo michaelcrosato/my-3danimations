@@ -4,6 +4,100 @@ One version for every `@m3a` package and the spec (`node tools/version.ts`). Whi
 features, patch for fixes. One line per change, under the part it touched (**Spec**, **Core**, **Sensors**, **IO**,
 **Library**, **Three**, **Tools**, **Repo**, **Docs**).
 
+## 0.65.0 · 2026-12-08
+
+Ready for testers (the owner's ask of 2026-12-08): WP-F.23 (D150) and F.25 (D152), the MCP server that waits for a
+fresh container's install and the install path an outsider can follow; WP-F.24 (D151), the showcase, a page for people
+and its 52in1 package; WP-F.26 (D153), the problems a fresh agent hit in the tools and m3a.js; WP-F.27 (D154), what
+an adversarial review of those found (23 findings confirmed, each fixed).
+
+### Tools
+- m3a.js runs the tools on its own host: files kept in memory (`host.files`, keyed by relative path however a key is
+  set, "./" and ".." resolved; the directory itself is no file), so recipe.compile's clip is read back by the next call
+  and game.json's tiers are read from there; a file it lacks is `E_PATH`, saying to put it in `host.files` or pass its
+  text; `sheet` and `film` return PNG bytes (a compressor with no Node built-in).
+- m3a.js's `cli(argv, { files })` runs an m3a command line and resolves to `{ exit, text }`; `runCli` called off its
+  signature throws a TypeError naming it. m3a.js exports the test characters (`character`, `variant`, `TEST_SEEDS`);
+  its opening comment says it carries 47 CC0 clips and no other, and that its `bind` is @m3a/core's.
+- license.check runs on a surface that reads no files: no game.json, the call's clips and tiers.
+- `m3a library` on the local store says the submission is kept on this machine (`.cache/intake/`, where no one else
+  sees it) and that an issue is the way to the owner today (the hosted queue isn't open yet); its data says `sent:
+  false`; a submission no longer warns of an opt-in pack it doesn't touch.
+- graph.sim answers `--input` (`npm run sim`'s name) with "did you mean --script"; a tool may declare `aka` names for
+  its parameters, which no surface takes in the parameter's place (nor a reserved argument's name).
+- The manual's complete example runs in a fresh project: it binds a generated test rig when there is no
+  character.glb.
+- `m3a help <tool>`'s example and MCP's schema example run as written in any project that installed m3a (8 of 22 named
+  this repository's files and exited 2): retarget.inspect and retarget.apply on gen-7, export on tiny, import on the
+  file export's example writes (help runs that first), validate on a clip's text, and recipe.compile, graph.validate
+  and graph.sim on the manual's complete example, whose three documents a recipe, graph or script argument takes by
+  their ids (`KNIGHT/Slash_Hit`, `GRAPHS/Knight`, `SIMS/Knight`; the manual says so). A missing file's `next:` says
+  what to give instead, not the help whose example named it: for a character, that `tiny` and `gen-<seed>` need no
+  file; for the file another tool's first example reads, the call that writes it (MCP's graph_sim and import examples).
+  `m3a help` marks a further example that names this repository's `spec/` or `library/` files "(in m3a's own
+  repository)".
+- recipe.compile on the manual's id says it compiled the manual's recipe, and that your file compiles yours; a graph
+  state's missing clip (G-E009) names your compiled `check-output/recipe.compile/<Name>.clip.json` first when it holds
+  that id, so a graph from the manual's names no longer leads you to overwrite your own slash with the manual's.
+  graph.validate's replies no longer cite `spec/SIM.md`, which an install lacks.
+- license.check: under a CC BY credit the block gives the source's URL, the license's URL and how m3a changed the clips
+  (cut into clips, each loop to one cycle, retargeted), once for the credits that share them, listed together, in
+  whatever order the game uses them; `data.credits` rows
+  carry `sources` and `changed`; a game's own CC BY clip gets the license's URL.
+- `m3a review`'s proposals are matched against whole entries, not words anywhere in the file: a visitor's entry holding
+  a task's words no longer stops the owner's flag writing that task.
+
+### Library
+- `Credit` gains optional `sources` and `changed`, `creditsBlock` writes them, `licenseUrl(id)` is exported. The warning
+  for an opted-in tier with no pack installed gives the tarball `npm run pack` writes (npm's name once published).
+
+### Sensors
+- pop and seamVelocity findings give their threshold in m/s, as their value is ("fail at 3.69 m/s", was "fail at
+  3693"); intersection gives its threshold as a percentage of the width.
+
+### Repo
+- `apps/showcase` (WP-F.24): m3a for people, phone first: the stage and a character picker; what an agent reads about
+  the clip playing (its catalog row, describe, metrics, what it should show); the 12 best clips with their measured
+  verdicts; Drive it (a two-layer graph driven by buttons, with graph.validate and graph.sim); Push it until the
+  sensors object (Big_Walk ×1 to ×4 through recipe.compile); search; how it works; Your verdict; how to hand it to an
+  agent; credits from license.check. Its library is a cut checked in Node at build time (the CC0 sets whole, the
+  100STYLE clips it uses, never CMU). Its credits link each CC BY source and license and say what m3a changed; its
+  build keeps three.js's license notice, and its footer credits three.js (MIT).
+- `npm run showcase [-- build | preview | package [--out <dir>] [--checker <path>]]`: package writes 52in1's catalogue
+  package (`games/m3a-v<version>/`, `covers/m3a/0.jpg` to `2.jpg` at 1920x1440) and runs 52in1's checker on it. It
+  builds into a scratch folder first, and replaces only its own folders in `--out` (`games/m3a-v*`, `covers/m3a`).
+- `npm run intake -- feedback <file | issue> [--dry-run]`: a showcase visitor's feedback into
+  `docs/REVIEW-PROPOSALS.md` through the review tool's ingest. It refuses any decision, more than 50 proposals, and a
+  proposal that isn't a task in the showcase's form (`` `SET/Name@hash12` (a showcase visitor: looks off) ``, then
+  optionally `: <note>`), is over 600 characters, holds a control or format character, or names no library clip; it
+  rebuilds the file (by a showcase visitor, dated the day it is taken in) and escapes each note so it is plain text in
+  its own list item; what it prints shows control and format characters as `\u{..}`.
+- The gallery: the floor and grid follow the character in whole metres (a looping clip ran off the 400 m floor); its
+  host keeps binary files as bytes and gives license.check the license texts in `library/LICENSES/`.
+- `.mcp.json` runs the m3a server through `tools/session/mcp.ts` (WP-F.23, F.25): in a cloud session it waits while
+  the SessionStart hook's install runs (the hook's PID marker `.cache/m3a-installing`), starts at once on a stamp that
+  holds this lockfile's hash, after 3 s on a stale stamp over an install, after 10 s when nothing is installed and no
+  install starts, and never past 120 s. The hook too reads the stamp's hash alone (a stamp from another Node no longer
+  installs again), as the launcher, which Claude Code may start under another Node, does; both read a stamp of the
+  hash alone, ending in a newline, the same way.
+- CI's browser jobs (T2, three-next, the dispatched gate) run on ubuntu-24.04: `ubuntu-latest` became 26.04, where
+  Playwright 1.56.1 installs no browser. T2 fetches the pins itself, as T1 and a gate do: its library sweeps read
+  my-3d2dge's sources, which only an old cache had given it (D155).
+- `npm run pack` ends with the install a game pastes: one `npm install` of the six default tarballs and
+  three@0.182.0 (each path quoted where a shell would split it), the skill's copy line, the opt-in tarballs.
+  `pack --check` runs the complete example without a character.glb, and m3a.js's calls through its `cli`. m3a.js's
+  build imports each package by file path (a worktree whose `.cache` linked another checkout's bundled two
+  `@m3a/tools`).
+
+### Docs
+- README opens with "Use it": Node 24.2 or later; inside a clone; in your own project before npm (a packed clone and
+  one `npm install`), the skill, MCP; after npm. llms.txt says the same in one note.
+- `docs/TESTING.md`: what to hand a testing agent, the prompt and its report, how reports come back, what the owner
+  does with them, what not to ask of testers yet, what a release and npm change. A tester-report issue template.
+- `docs/MIGRATING.md` uses the tarball route (a git dependency can't give the `@m3a/*` packages of a workspace).
+- CLAUDE.md and AGENTS.md open with a line for an agent that uses m3a rather than changing it.
+- The manual gives the opt-in packs' tarball route until they are published.
+
 ## 0.64.1 · 2026-10-27
 
 WP-F.22 (D147): the packs built with npm 12. WP-F.15's third round (D148): CI's T1 in two halves.
