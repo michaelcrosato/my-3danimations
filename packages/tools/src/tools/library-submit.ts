@@ -4,7 +4,9 @@
 // intake's provenance (`provenance.intake`: who or what made it, which a clip is refused without, D119; the prompt's
 // SHA-256, a generator's training-data manifest, the clip it improves with its file's SHA-256, and the local report),
 // runs the gates that need no rig or store here, and sends what passes to the queue as the store's contributor (the
-// local store's identity, or a contributor key for the hosted one), at most PER_DAY a day; `status` lists the
+// local store's identity, or a contributor key for the hosted one), at most PER_DAY a day (the local store's reply says
+// it stays on this machine and how it reaches the owner; no reply warns of an opt-in pack the submission doesn't
+// touch); `status` lists the
 // contributor's submissions with their states and bounce reasons. The gates: schema, budgets, provenance, license (CC0,
 // or the tier of the clip it derives from with its license and credit kept; a motion source's terms on the allowlist),
 // text (no instruction aimed at agents: models read catalog lines; a field that holds no prose held to its shape), lint
@@ -469,6 +471,26 @@ function intakeAside(c: Clip): Clip {
   return { ...c, provenance: rest as Clip["provenance"] };
 }
 
+/** Takes out of the call's library warnings each opt-in pack's absence (the library's "no cc-by set is installed",
+ *  m3a.js's "no cc-by set") for a tier the submission touches nowhere: not in its license, nor as the set of the clip it
+ *  improves (every tier counts when that set isn't there to read). Submit opens every shipped tier to read lineage, so
+ *  a CC0 clip sent from a game with the CC0 pack alone would otherwise be warned of packs it doesn't need. */
+function packsUnneeded(lib: LibraryAccess, clip: unknown, improves: string | undefined): void {
+  const license = (clip as { provenance?: { license?: unknown } } | null)?.provenance?.license, set = improves?.split("/")[0] ?? "";
+  const touched = new Set<Tier>(typeof license === "string" ? license.split(" AND ").map((p) => tierOf(p.trim())) : SHIPPED);
+  if (improves !== undefined) for (const t of lib.source.sets().includes(set) ? [lib.library.about(set).tier] : SHIPPED) touched.add(t);
+  for (let i = lib.warnings.length - 1; i >= 0; i--) {
+    const t = SHIPPED.find((x) => new RegExp(`\\bno ${x} set\\b`).test(lib.warnings[i]!));
+    if (t && !touched.has(t)) lib.warnings.splice(i, 1);
+  }
+}
+
+/** Where the local store keeps a submission: on this machine, where nothing sends it on. */
+export const LOCAL_ONLY = "in .cache/intake/: no one else sees it";
+/** How a submission kept in the local store reaches the owner: the hosted queue's settings (CONTRIBUTING.md), or an
+ *  issue on the repository with the clip attached. */
+export const SEND_ON = "to send it to the owner, set M3A_SUPABASE_URL, M3A_SUPABASE_ANON_KEY and M3A_CONTRIBUTOR_KEY (CONTRIBUTING.md) and submit again, or attach the clip to an issue at https://github.com/michaelcrosato/my-3danimations/issues";
+
 /** `library submit <clip | recipe>`: the clip read (its intake record set aside) and given the intake's provenance, who
  *  or what made it from --by or the record (refused with neither: the format requires it), the local gates run, and
  *  what passes sent. */
@@ -477,6 +499,7 @@ async function submit(a: Args, ctx: ToolContext, c: Contributor) {
   const got = await fileOrJson(ctx, a.on, "the clip"), data = got.data as { steps?: unknown } | null, kind: Kind = data && typeof data === "object" && Array.isArray(data.steps) ? "recipe" : "clip";
   if (kind === "recipe") for (const k of ["improves", "by", "prompt", "manifest"] as const) if (a[k] !== undefined) throw new ToolError("E_ARGS", `a recipe's provenance is its steps, so it takes no ${k}: compile it (recipe.compile) and submit the clip`, true);
   const lib = ctx.library(SHIPPED), clip0 = clipOf(kind, got.text, lib.library), read = kind === "clip" ? intakeAside(clip0) : clip0, v = validate(read, { mode: "read" });
+  packsUnneeded(lib, clip0, a.improves);
   if (!v.ok) throw new ToolError("E_CLIP", `the clip is not valid (${count(v.errors.length, "error")}): ${validation.formatIssue(v.errors[0]!).replace(/\s*\n\s*/g, "; ")}`, got.path === null);
   let clip = clip0, text = got.text;
   if (kind === "clip") {
@@ -506,11 +529,15 @@ async function submit(a: Args, ctx: ToolContext, c: Contributor) {
   // the same submission, not another (a store that lists no rows to this caller just sends it)
   const mine = await c.store.list().catch(() => [] as Submission[]), was = mine.find((s) => s.content === contentHash(text)), today = c.today();
   if (c.store.backend === "local" && !was && mine.filter((s) => s.date === today).length >= PER_DAY) throw new IntakeError("E_RATE", `${PER_DAY} submissions today, the most a contributor sends in a day; send again tomorrow`);
-  const id = await c.store.submit({ kind, text, improves: a.improves ?? null });
+  const id = await c.store.submit({ kind, text, improves: a.improves ?? null }), local = c.store.backend === "local";
+  // the local store is files on this machine: in m3a's own checkout its checker runs on them (npm run intake), in a
+  // game nothing reads them, so the reply says where it is and how it reaches the owner, never that it was sent
+  const what = `as ${cut(id.contributor, 40)}, ${kind}${id.improves ? ` improving ${id.improves}` : ""}`;
+  const said = local ? `${was ? `already kept (${id.state})` : "kept"} on this machine ${what}, ${LOCAL_ONLY}` : `${was ? `already sent (${id.state})` : "sent"} ${what}${id.state === "submitted" ? "; the checker takes it next" : ""}`;
   return {
-    verdict: `library submit: ${id.id}@${id.content.slice(0, 12)} ${was ? `already sent (${id.state})` : "sent"} as ${cut(id.contributor, 40)}, ${kind}${id.improves ? ` improving ${id.improves}` : ""}${id.state === "submitted" ? "; the checker takes it next" : ""}`,
+    verdict: `library submit: ${id.id}@${id.content.slice(0, 12)} ${said}`,
     data: { ...shown, contributor: id.contributor, submissions: [row(id)], sent: true },
-    lines: [`${kind === "clip" ? `motion ${motionHash(clip).slice(0, 12)}` : "its motion as compiled"}, content ${id.content.slice(0, 12)}; ${gates.filter((g) => g.ok).length} local gates green (dedup and the retarget onto the reference rigs are the checker's)`],
+    lines: [`${kind === "clip" ? `motion ${motionHash(clip).slice(0, 12)}` : "its motion as compiled"}, content ${id.content.slice(0, 12)}; ${gates.filter((g) => g.ok).length} local gates green (dedup and the retarget onto the reference rigs are the checker's)`, ...(local ? [`${SEND_ON}; in m3a's own checkout, npm run intake -- check runs the checker on it`] : [])],
     next: `${call("library", ["status", id.id])} shows its state and any bounce reason`,
   };
 }
