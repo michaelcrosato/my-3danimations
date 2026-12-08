@@ -7,7 +7,7 @@
 Start with the manual: the whole API by job (find, fit, wire, make, check, ship, grow) in at most 8,000 tokens, with one
 worked example. Pick clips from the catalogs' rows (id, length, loop or once, speed, tags, what it does, source), never
 by reading motion data. Every tool is a command of `m3a`: `npx m3a` where `@m3a/tools` is installed, and in this
-repository after `npm ci` (its bin is `packages/tools/src/node.ts`, which `.mcp.json` runs with `node`). Its `help` lists every tool, one line each, and its `mcp` serves them over MCP
+repository after `npm ci` (its bin is `packages/tools/src/node.ts`, which `.mcp.json` runs as `mcp` through `tools/session/mcp.ts`). Its `help` lists every tool, one line each, and its `mcp` serves them over MCP
 (stdio). Only the CC0 sets ship by default; the CC BY and CMU sets are opt-in.
 
 ## Docs
@@ -15,7 +15,7 @@ repository after `npm ci` (its bin is `packages/tools/src/node.ts`, which `.mcp.
 - [The manual](packages/tools/MANUAL.md): the mental model, one worked example, the API by job, the rules and common mistakes
 - [The skill](skills/m3a/SKILL.md): when to reach for m3a, and the five commands that matter most
 - [The tool list](packages/tools/src/tools/index.ts): every tool in `m3a help`'s order, each group's tools in its own file
-- [The MCP config](.mcp.json): `node packages/tools/src/node.ts mcp`, for an agent working in this repository
+- [The MCP config](.mcp.json): `node packages/tools/src/node.ts mcp` through a launcher that waits for a cloud session's install, for an agent working in this repository
 
 ## Library catalogs
 

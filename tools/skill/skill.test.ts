@@ -10,7 +10,8 @@
 // `npx m3a` the bin npm links (an installed package's, which its files carry; in this repository only when the
 // workspace holds the file @m3a/tools's bin names, else npx fetches whatever npm holds as `m3a`). llms.txt in
 // llmstxt.org's format (an H1, a blockquote, then H2 sections of links), every link there, every catalog linked; and
-// .mcp.json's command serving the registry's tools over MCP.
+// .mcp.json's command serving the registry's tools over MCP, through the launcher that waits for a cloud session's
+// install (tools/session/mcp.ts, D150).
 import { publishedManifest } from "../bundle/build.ts";
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -22,6 +23,7 @@ import { parseCall, runCli } from "../../packages/tools/src/cli.ts";
 import { mcpName } from "../../packages/tools/src/mcp.ts";
 import { TOOLS, tools } from "../../packages/tools/src/tools/index.ts";
 import { tokens } from "../doctrine/budgets.ts";
+import { SERVER } from "../session/mcp.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
 /** The two skills: the one an installed package ships, and this repository's own. */
@@ -199,9 +201,8 @@ describe("the skills", () => {
   it("this repository's skill names its five commands, each a registry example run from source, and the manual", async () => {
     const text = read(".claude/skills/m3a/SKILL.md"), five = named(text).commands.filter((c) => !BUILTINS.includes(c.tool));
     expect(five).toHaveLength(5);
-    // each runs the CLI's source, as .mcp.json does
-    const server = (JSON.parse(read(".mcp.json")) as { mcpServers: { m3a: { args: string[] } } }).mcpServers.m3a;
-    expect([...new Set(named(text).commands.map((c) => c.via))]).toEqual([`node ${server.args[0]}`]);
+    // each runs the CLI's source, as .mcp.json's launcher does
+    expect([...new Set(named(text).commands.map((c) => c.via))]).toEqual([`node ${SERVER}`]);
     expect(named(text).paths).toContain("packages/tools/MANUAL.md");
     // each as `m3a help <tool>` shows its first example, so the registry's tests run what it names
     for (const c of five) {
@@ -240,18 +241,20 @@ describe("llms.txt", () => {
 });
 
 describe(".mcp.json", () => {
-  it("runs the m3a MCP server from source, which lists every registry tool", () => {
+  it("runs the m3a MCP server from source through the launcher, which lists every registry tool", () => {
     const config = JSON.parse(read(".mcp.json")) as { mcpServers: Record<string, { command: string; args: string[] }> };
     expect(Object.keys(config.mcpServers)).toEqual(["m3a"]);
     const { command, args } = config.mcpServers.m3a!;
-    expect([command, args]).toEqual(["node", ["packages/tools/src/node.ts", "mcp"]]);
+    expect([command, args]).toEqual(["node", ["tools/session/mcp.ts"]]);
     const messages = [
       { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "skill.test", version: "0" } } },
       { jsonrpc: "2.0", method: "notifications/initialized" },
       { jsonrpc: "2.0", id: 2, method: "tools/list" },
     ];
     // the server ends when its input does
-    const r = spawnSync(command === "node" ? process.execPath : command, args, { cwd: ROOT, input: messages.map((m) => JSON.stringify(m)).join("\n") + "\n", encoding: "utf8", timeout: 60_000 });
+    // outside a cloud session's wait (tools/session/mcp.test.ts tests it), so a stale stamp never stalls this test
+    const env = { ...process.env, CLAUDE_CODE_REMOTE: "" };
+    const r = spawnSync(command === "node" ? process.execPath : command, args, { cwd: ROOT, env, input: messages.map((m) => JSON.stringify(m)).join("\n") + "\n", encoding: "utf8", timeout: 60_000 });
     expect([r.status, r.stderr]).toEqual([0, ""]);
     const [init, list] = r.stdout.trim().split("\n").map((l) => JSON.parse(l) as { id: number; result: { serverInfo?: { name: string }; tools?: { name: string }[] } });
     expect([init!.id, init!.result.serverInfo?.name]).toEqual([1, "m3a"]);

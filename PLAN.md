@@ -2951,6 +2951,22 @@ picked by the owner on 2026-10-21. No gate follows them: each is held by its Ver
   2. `npm run pack -- --check` and `npm run e2e` pass on npm 12; CI (npm 11) as before.
 - **Verify:** `npm run check`, `npm test`, `npm run pack -- --check`, `npm run e2e`
 
+#### WP-F.23 The MCP server waits for a fresh container's install
+- **Owns:** `tools/session/mcp.ts`, `tools/session/mcp.test.ts`, `.mcp.json` (shared), `tools/skill/skill.test.ts`
+  (its `.mcp.json` case), `tools/run/changed.ts` (its rule)
+- **Needs:** WP-F.1
+- **Size:** S (about 180 new lines, tests included)
+- **Carry:** none
+- **Trigger:** 2026-12-08 (D150): the m3a MCP server failed to connect at a fresh cloud session's start, the hook's
+  `npm ci` running beside its launch (D121 left that case to `/mcp`); the owner is about to start testing.
+- **Build:** `.mcp.json` runs a launcher that, in a cloud session, waits (at most 120 s) until the hook's install stamp
+  holds this lockfile's hash, then runs the CLI's source as `mcp` on the same stdin and stdout.
+- **Done when:**
+  1. A fresh clone with no node_modules, the launcher started before `npm ci`: the server answers `initialize` and
+     `tools/list` once the install is stamped.
+  2. The launcher reads the hash the hook stamps; outside a cloud session it starts at once; its wait ends at its limit.
+- **Verify:** `npm run check`, `npx vitest run tools/session tools/skill`, `npm test`
+
 ### On demand
 
 Each starts only when its trigger fires; record the measurement that fired it. A trigger that never fires means the WP
@@ -3162,6 +3178,7 @@ commits named here are on their PR branches (`refs/pull/<n>/head`).
 | F.20 B1 reads heights from the body's own floor | done | 0.63.0 | a5b086f (#33) | 2026-10-27 | the floor at the soles: gen-0 to gen-3 24, 20, 41, 16 mm under y = 0 (the toes' and balls' joints 20 mm over it); the known-good on gen-1: both feet off in 64 → 67% of running frames; on gen-1287 the worst glide 17.7 → 24.6 cm/s (warn 20, fail 41.9); every planted bad one fails as before; real agents at 1276348 and a5e8e16: B1 5/5 (4/5 on 2026-10-22), discovery 2/2, its G7 held-out variant 5/5 (4/5), $3.02 (D145) |
 | F.21 The owner's next review batch | done | 0.64.0 | a5b086f (#33) | 2026-10-27 | `review export --on`: 15 clips named first (Jump_Twist, CrossOver, OnPhoneLeft and GracefulArms_Idle, Pick_Up_Basket, Wrench_Bolt, the nine idles F.19 left under 0.8), 5 sampled: 20 rows, 0 submissions; `bench/results/gates/reviews/queue-0.64.0.json` the site's newest batch; the owner's review asked on #33 (D146) |
 | F.22 npm 12's pack | done | 0.64.1 | 55c3945 (#36) | 2026-10-27 | on npm 12.1.0 (the owner's box, D147; CI's npm 11 never saw it) `pack --check` and T2's packed trials failed ("object is not iterable"): `packReport` reads npm 11's array and npm 12's object keyed by name alike, none or several refused; `pack --check` PASS in 12.1 s, T2 146.7 s (Playwright 39 passed, the sweeps' 275 tests, the rate sample's 8,110 rows none unbaselined); the packs the same |
+| F.23 The MCP server waits for a fresh container's install | done | 0.64.1 | this branch | 2026-12-08 | a fresh clone, the launcher started before `npm ci`: "the session's install finished after 9.8 s", then `initialize` and `tools/list` (22 tools) answered from the queued messages; `npx vitest run tools/session tools/skill tools/run/run.test.ts` 45 passed (the launcher's 5; `.mcp.json`'s test through the launcher); no version (no `@m3a` package changed, D150) |
 
 ---
 

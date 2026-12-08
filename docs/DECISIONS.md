@@ -6106,3 +6106,32 @@ michaelcrosato/my-3danimations#1 to #3 and asked for its execution on 2026-10-11
 - **Answered:** yes, the owner, 2026-11-02.
 - **Landed in:** the site's builder, its e2e and the records only (no version: no package changed, so O2's tag stays
   `v0.64.1`)
+
+## D150 · 2026-12-08 · .mcp.json starts the m3a server through a launcher that waits for a cloud session's install
+
+- **Principle:** 2 (agent-operable: the tools an agent here reaches for are there when the session starts), D121, WP-F.1
+- **Call:**
+  - **What was wrong:** this session's m3a MCP server failed to connect at its start (CONNECTION_CLOSED), on a fresh
+    container: the SessionStart hook ran `npm ci` ("added 261 packages in 11s") while Claude Code started the server
+    beside it, so the server's imports were not there yet. D121 stopped the hook deleting node_modules on a resume,
+    `/clear` or `/compact`, and left a fresh container's first start to `/mcp`. Testers starting fresh cloud sessions
+    in this repository would each meet it, with nothing saying why.
+  - **Built (WP-F.23):** `.mcp.json` runs `node tools/session/mcp.ts`. In a cloud session (`CLAUDE_CODE_REMOTE=true`)
+    the launcher waits until `node_modules/.m3a-installed` holds the hash of this lockfile and these package.json files
+    (the hash the hook stamps after a clean install, computed the same way; the Node the stamp names is left aside,
+    since the server may run under another Node than the hook's), at most 120 s, then runs `node
+    packages/tools/src/node.ts mcp` on the same stdin and stdout and exits as it does. It never reads stdin, so the
+    client's first messages wait in the pipe; its one note (how long it waited) goes to stderr. Outside a cloud session
+    it starts at once. The skill's commands and the CLI's source are unchanged: `node packages/tools/src/node.ts` is
+    still the `m3a` command here.
+  - **Measured:** a fresh clone with no node_modules, the launcher started first and `npm ci` then the stamp after it:
+    "the session's install finished after 9.8 s", then `initialize` and `tools/list` (22 tools) answered from the
+    queued messages. Tests: `tools/session/mcp.test.ts` (5: the hook's stamp read on a scratch project, another
+    Node's stamp taken and another lockfile's refused, at once outside a cloud session, the wait until the stamp holds
+    the hash, at once when it does and the limit when it never does, with a test's sleeps); `.mcp.json`'s test runs the
+    server through the launcher.
+- **Why:** a session whose tools are missing at start, with `/mcp` as the only cure and nothing saying so, costs every
+  tester time before they begin. A wait bounded by a timeout costs nothing when the install is done.
+- **Supersedes in part:** D121 (a fresh container's first start no longer needs `/mcp`).
+- **Answered:** no: made without a response, to review (the owner asked for problems fixed before testing starts).
+- **Landed in:** the launcher, `.mcp.json`, their tests and the records (no version: no `@m3a` package changed)
