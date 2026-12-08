@@ -3,7 +3,9 @@
 // `library/LICENSES/`, or a composed clip's ids joined with " AND ", each checked so (a CC0-1.0 part, which asks
 // nothing, fits any tier), and a set that must be credited says how. A game manifest names its tiers (CC0 alone by
 // default) and the clips it uses: each must come from a tier it opted into, `local` content never ships, and the credits
-// it owes (CC BY, CMU) come out as a block it can show. Reads through the loader's source, so it runs anywhere.
+// it owes (CC BY, CMU) come out as a block it can show; a CC BY credit also gives what CC BY 4.0 §3(a)(1) asks: its
+// source's URL, the license's URL, and that m3a changed the clips. Reads through the loader's source, so it runs
+// anywhere.
 import { TIERS, type LibrarySource, type Tier } from "../load/index.ts";
 
 /** What a game uses: the tiers it opts into, the clips it plays (`SET/name`), and whether it ships. */
@@ -22,7 +24,8 @@ export interface LicenseFinding {
   where: string;
   message: string;
 }
-/** A credit owed: a set, its license, its credit line, and how many of its clips are used. */
+/** A credit owed: a set, its license, its credit line, and how many of its clips are used; for CC BY, where its clips
+ *  came from and how m3a changed them. */
 export interface Credit {
   set: string;
   title: string;
@@ -30,6 +33,10 @@ export interface Credit {
   licenses: string[];
   credit: string;
   clips: number;
+  /** The URLs of its CC BY sources (CC BY 4.0 §3(a)(1)(A)(v)); none for another license. */
+  sources: string[];
+  /** How m3a changed its CC BY clips (§3(a)(1)(B)), or "" when it owes no such note. */
+  changed: string;
 }
 /** A check's outcome: its findings, the credits owed and the block a game shows. */
 export interface LicenseReport {
@@ -42,6 +49,7 @@ export interface LicenseReport {
 interface Source {
   license?: string;
   audit?: string;
+  url?: string;
 }
 interface SetManifest {
   set: string;
@@ -62,6 +70,14 @@ const FITS: Readonly<Record<Tier, (id: string) => boolean>> = {
 };
 /** The tiers whose clips must be credited where they are used. */
 const CREDITED: readonly Tier[] = ["cc-by", "cmu"];
+/** What m3a did to every clip of a library set, which a CC BY credit says (CC BY 4.0 §3(a)(1)(B)). */
+const CHANGED = "cut into clips, each loop to one cycle, and retargeted to the humanoid profile";
+
+/** A CC BY license's URL (CC-BY-x.y's deed), which a CC BY credit gives (§3(a)(1)(C)); null for any other id. */
+export function licenseUrl(id: string): string | null {
+  const v = /^CC-BY-(\d\.\d)$/.exec(id)?.[1];
+  return v ? `https://creativecommons.org/licenses/by/${v}/` : null;
+}
 
 /** The tier a license fits by D10's rule, the one checkSets holds each set's sources to: CC0-1.0 cc0, CC-BY-x.y cc-by,
  *  LicenseRef-CMU-Mocap cmu, any other only local, which never ships. A composed clip's license joins its parts with
@@ -89,7 +105,7 @@ export function checkSets(src: LibrarySource, sets: readonly string[], text: (id
       findings.push({ level: "fail", where: set, message: `no set "${set}" in the library (sets: ${src.sets().join(", ")})` });
       continue;
     }
-    const m = manifestOf(src, set), licenses = new Set<string>();
+    const m = manifestOf(src, set), licenses = new Set<string>(), urls = new Set<string>();
     if (!(TIERS as readonly string[]).includes(m.tier)) findings.push({ level: "fail", where: set, message: `tier "${m.tier}" isn't one of ${TIERS.join(", ")}` });
     for (const [id, s] of Object.entries(m.sources ?? {})) {
       const where = `${set} sources.${id}`;
@@ -105,12 +121,14 @@ export function checkSets(src: LibrarySource, sets: readonly string[], text: (id
         else if (FITS[m.tier] && !FITS[m.tier](part) && !(parts.length > 1 && part === "CC0-1.0")) findings.push({ level: "fail", where, message: `${part} doesn't fit the ${m.tier} tier (D10): move the set, or the source` });
         if (text(part) === null) findings.push({ level: "fail", where, message: `${part}'s text isn't kept in library/LICENSES/${part}.txt` });
         licenses.add(part);
+        if (licenseUrl(part) && s.url) urls.add(s.url);
       }
       if (s.audit) findings.push({ level: "warn", where, message: `an open license question: ${s.audit}` });
     }
     if (!Object.keys(m.sources ?? {}).length) findings.push({ level: "fail", where: set, message: "no sources, so no license" });
     if (CREDITED.includes(m.tier) && !m.credit?.trim()) findings.push({ level: "fail", where: set, message: `a ${m.tier} set must say how to credit it (credit)` });
-    if (CREDITED.includes(m.tier)) credits.push({ set, title: m.title, tier: m.tier, licenses: [...licenses].sort(), credit: m.credit ?? "", clips: src.files(set).filter((f) => f.endsWith(".json") && !f.startsWith("_")).length });
+    const by = [...licenses].some((l) => licenseUrl(l) !== null);
+    if (CREDITED.includes(m.tier)) credits.push({ set, title: m.title, tier: m.tier, licenses: [...licenses].sort(), credit: m.credit ?? "", clips: src.files(set).filter((f) => f.endsWith(".json") && !f.startsWith("_")).length, sources: [...urls].sort(), changed: by ? CHANGED : "" });
   }
   return report(findings, credits);
 }
@@ -140,10 +158,16 @@ export function checkGame(src: LibrarySource, game: GameManifest, text: (id: str
   return report([...findings, ...sets.findings], credits);
 }
 
-/** The credits block a game shows: each credited set, its license and its credit line; or that none is owed. */
+/** The credits block a game shows: each credited set, its license and its credit line, then for CC BY each source's
+ *  URL, each license's URL and how m3a changed the clips, a line each; or that none is owed. */
 export function creditsBlock(credits: readonly Credit[]): string {
   if (!credits.length) return "Motion: CC0 clips from the m3a library; no credit is owed.";
-  return ["Motion credits:", ...credits.map((c) => `- ${c.title} (${c.licenses.join(", ")}): ${c.credit}`)].join("\n");
+  return ["Motion credits:", ...credits.flatMap((c) => [
+    `- ${c.title} (${c.licenses.join(", ")}): ${c.credit}`,
+    ...c.sources.map((u) => `  Source: ${u}`),
+    ...c.licenses.flatMap((l) => licenseUrl(l) ?? []).map((u) => `  License: ${u}`),
+    ...(c.changed ? [`  Changed by m3a: ${c.changed}.`] : []),
+  ])].join("\n");
 }
 
 function report(findings: LicenseFinding[], credits: Credit[]): LicenseReport {

@@ -40,6 +40,8 @@ export { setFiles, setText, catalogRow, ROW_BUDGET, type Tokens } from "./write/
 export { checkSets, checkGame, creditsBlock } from "./license/index.ts";
 /** D10's tier rule: the tier a license fits, and whether a tier's clips are credited. */
 export { tierOf, credited } from "./license/index.ts";
+/** A CC BY license's URL, which its credit gives (CC BY 4.0 §3(a)(1)(C)); null for another license. */
+export { licenseUrl } from "./license/index.ts";
 /** What a game uses: its tiers, its clips, whether it ships. */
 export type { GameManifest } from "./license/index.ts";
 /** A license check's outcome, one problem, and a credit owed. */

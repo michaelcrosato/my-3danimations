@@ -117,7 +117,7 @@ export const licenseCheck = defineTool<{ clips?: string[]; tiers?: Tier[]; ships
         const carried = new Set(o.ids.flatMap((id) => parts(made(id).license))), bare = owed.filter((x) => !carried.has(x));
         if (!credit && bare.length) fail(o.label, `its license ${bare.join(" and ")} needs a credit line (provenance.credit): add the attribution`, i);
         if (credit && had) Object.assign(had, { title: `${had.title}, ${o.clip.name}`, licenses: [...new Set([...had.licenses, ...owed])].sort(), clips: had.clips + 1 });
-        else if (credit) mine.push({ set: o.label, title: o.clip.name, tier: tierOf(owed[0]!), licenses: owed, credit, clips: 1 });
+        else if (credit) mine.push({ set: o.label, title: o.clip.name, tier: tierOf(owed[0]!), licenses: owed, credit, clips: 1, sources: [], changed: "" });
         stray ||= !o.ids.length;
         if (!o.ids.length && own.length === was) own.push({ level: "warn", where: o.label, message: `from no library clip (license ${p.license}): check its terms yourself`, i });
       }
