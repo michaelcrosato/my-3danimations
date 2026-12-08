@@ -1,9 +1,10 @@
 // The cloud SessionStart hook's install step (.claude/hooks/session-start.sh, WP-F.1, D121): `npm ci` deletes
 // node_modules before it installs, and the hook runs again on every resume, /clear and /compact while the m3a MCP
-// server starts beside it, so it installs only when node_modules wasn't installed from this package-lock.json on this
-// Node (its package.json files too, which npm ci holds the lockfile to). Run on a scratch project with a stand-in npm
-// that logs its calls: a first run installs and stamps; a second skips; a changed lockfile or package.json, another
-// Node's stamp or no node_modules install again; a failed install leaves no stamp. While `npm ci` runs, the marker the
+// server starts beside it, so it installs only when node_modules wasn't installed from this package-lock.json (its
+// package.json files too, which npm ci holds the lockfile to), whatever Node stamped it, as the launcher reads it
+// (D154). Run on a scratch project with a stand-in npm that logs its calls: a first run installs and stamps; a second
+// skips, another Node's stamp too; a changed lockfile or package.json or no node_modules install again; a failed
+// install leaves no stamp. While `npm ci` runs, the marker the
 // MCP server's launcher waits on (.cache/m3a-installing, WP-F.25) holds the hook's PID; it is gone after, a failed
 // install's too.
 import { spawnSync } from "node:child_process";
@@ -52,7 +53,7 @@ describe("the SessionStart hook's install", () => {
     expect(readFileSync(join(dir, "node_modules/.m3a-installed"), "utf8")).toMatch(new RegExp(`^[0-9a-f]{64} ${process.version.replace(/\./g, "\\.")}\\n$`));
   });
 
-  it("skips npm ci when node_modules was installed from this lockfile on this Node, and still fetches the fixtures", () => {
+  it("skips npm ci when node_modules was installed from this lockfile, and still fetches the fixtures", () => {
     hook();
     const r = hook();
     expect(r.status, r.out).toBe(0);

@@ -3035,7 +3035,7 @@ picked by the owner on 2026-10-21. No gate follows them: each is held by its Ver
   `tools/bundle/runtime.ts` and `build.ts`, `packages/tools/src/registry/registry.ts`, `src/tools/library-submit.ts`,
   `compose.ts`, `retarget.ts`, `exchange.ts`, `base.ts`, `samples.ts` (new), `src/cli.ts`, `src/node.ts`,
   `packages/library/src/license/index.ts` and `src/node.ts`, `packages/tools/MANUAL.md` (a line), `docs/TESTING.md`,
-  `llms.txt`, their tests
+  `llms.txt`, `tools/session/mcp.ts`, `AGENTS.md` (a line), their tests
 - **Needs:** WP-F.23 to F.26
 - **Size:** M (about 800 new lines, tests included)
 - **Carry:** none
@@ -3046,7 +3046,9 @@ picked by the owner on 2026-10-21. No gate follows them: each is held by its Ver
   three.js's notice; a visitor's proposal in one grammar, rebuilt and made inert, control characters refused and shown
   escaped; proposals matched by entry; the hook's stamp read as the launcher reads it; m3a.js's keys, the install
   line's quoting, aka's reserved names, the submit reply's route and `sent`, the opt-in packs' tarball route; every
-  tool's first example running in an empty directory; TESTING's m3a.js and npx lines.
+  tool's first example running in an empty directory; TESTING's m3a.js and npx lines. Then a final check (a fresh
+  tester and a skeptic): G-E009 naming the project's own compiled clip, recipe.compile saying it used the manual's, the
+  manual's ids, `next:` by kind of file, credits grouped by their notes, the stamp's newline.
 - **Done when:**
   1. Each finding's own reproduction, run again by a second skeptic against the fix, behaves (a hostile visitor file
      renders as one plain list item under pandoc; a hub's other games survive `--out`; five 100STYLE sets' credits fit

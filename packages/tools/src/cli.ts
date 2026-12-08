@@ -96,6 +96,9 @@ export function writtenBy(registry: Registry, tool: Tool, args: Record<string, u
   return undefined;
 }
 
+/** A tool's first example as an m3a command line, quoted where a shell needs it. */
+export const exampleLine = (tool: Tool): string => `m3a ${shell(commandLine(tool, tool.examples[0]!.args))}`;
+
 /** `m3a help` (every tool, one line each) or `m3a help <tool>` (its usage, parameters and examples) as a reply; `data`
  *  is `{ tools: Description[] }` or the tool's Description; its next runs the first example, after the one that writes
  *  a file it reads (writtenBy). --request-id is marked MCP and API only while the registry's store is in memory. */
@@ -114,9 +117,12 @@ export function help(registry: Registry, name?: string): Reply {
     if (k === "request_id" && !registry.requests.durable) notes.push("MCP and the API only: this CLI keeps no retries between commands");
     lines.push(`  ${flag(k)}${s.type === "boolean" ? "" : ` <${s.type ?? "json"}>`}  ${s.description ?? ""}${notes.map((n) => (n ? ` (${n})` : "")).join("")}`.trimEnd());
   }
-  lines.push("examples:", ...t.examples.map((e) => `  m3a ${shell(commandLine(t, e.args))}`));
-  const first = t.examples[0]!.args, by = writtenBy(registry, t, first), before = by ? `m3a ${shell(commandLine(by, by.examples[0]!.args))} && ` : "";
-  return reply("help", "ok", { verdict: `m3a ${t.name}: ${t.description}`, data: describeTool(t), lines, next: `run an example: ${before}m3a ${shell(commandLine(t, first))}` });
+  // an example naming this repository's spec/ or library/ files runs only in a clone of it: said, so an installed
+  // project's agent doesn't take its ENOENT for a fault
+  const inRepo = (e: { args: Record<string, unknown> }) => Object.values(e.args).flat().some((v) => typeof v === "string" && /^(spec|library)\//.test(v));
+  lines.push("examples:", ...t.examples.map((e) => `  m3a ${shell(commandLine(t, e.args))}${inRepo(e) ? "  (in m3a's own repository)" : ""}`));
+  const by = writtenBy(registry, t, t.examples[0]!.args), before = by ? `${exampleLine(by)} && ` : "";
+  return reply("help", "ok", { verdict: `m3a ${t.name}: ${t.description}`, data: describeTool(t), lines, next: `run an example: ${before}${exampleLine(t)}` });
 }
 
 /** `m3a help [tool] [--verbose]` from its arguments: anything else is refused, naming the closest. */

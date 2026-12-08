@@ -31,10 +31,18 @@ an adversarial review of those found (23 findings confirmed, each fixed).
   this repository's files and exited 2): retarget.inspect and retarget.apply on gen-7, export on tiny, import on the
   file export's example writes (help runs that first), validate on a clip's text, and recipe.compile, graph.validate
   and graph.sim on the manual's complete example, whose three documents a recipe, graph or script argument takes by
-  their ids (`KNIGHT/Slash_Hit`, `GRAPHS/Knight`, `SIMS/Knight`). A missing file's `next:` says what to give instead,
-  not the help whose example named it.
+  their ids (`KNIGHT/Slash_Hit`, `GRAPHS/Knight`, `SIMS/Knight`; the manual says so). A missing file's `next:` says
+  what to give instead, not the help whose example named it: for a character, that `tiny` and `gen-<seed>` need no
+  file; for the file another tool's first example reads, the call that writes it (MCP's graph_sim and import examples).
+  `m3a help` marks a further example that names this repository's `spec/` or `library/` files "(in m3a's own
+  repository)".
+- recipe.compile on the manual's id says it compiled the manual's recipe, and that your file compiles yours; a graph
+  state's missing clip (G-E009) names your compiled `check-output/recipe.compile/<Name>.clip.json` first when it holds
+  that id, so a graph from the manual's names no longer leads you to overwrite your own slash with the manual's.
+  graph.validate's replies no longer cite `spec/SIM.md`, which an install lacks.
 - license.check: under a CC BY credit the block gives the source's URL, the license's URL and how m3a changed the clips
-  (cut into clips, each loop to one cycle, retargeted), once for credits in a row that share them; `data.credits` rows
+  (cut into clips, each loop to one cycle, retargeted), once for the credits that share them, listed together, in
+  whatever order the game uses them; `data.credits` rows
   carry `sources` and `changed`; a game's own CC BY clip gets the license's URL.
 - `m3a review`'s proposals are matched against whole entries, not words anywhere in the file: a visitor's entry holding
   a task's words no longer stops the owner's flag writing that task.
@@ -70,7 +78,8 @@ an adversarial review of those found (23 findings confirmed, each fixed).
   the SessionStart hook's install runs (the hook's PID marker `.cache/m3a-installing`), starts at once on a stamp that
   holds this lockfile's hash, after 3 s on a stale stamp over an install, after 10 s when nothing is installed and no
   install starts, and never past 120 s. The hook too reads the stamp's hash alone (a stamp from another Node no longer
-  installs again), as the launcher, which Claude Code may start under another Node, does.
+  installs again), as the launcher, which Claude Code may start under another Node, does; both read a stamp of the
+  hash alone, ending in a newline, the same way.
 - `npm run pack` ends with the install a game pastes: one `npm install` of the six default tarballs and
   three@0.182.0 (each path quoted where a shell would split it), the skill's copy line, the opt-in tarballs.
   `pack --check` runs the complete example without a character.glb, and m3a.js's calls through its `cli`. m3a.js's

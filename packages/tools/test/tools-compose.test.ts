@@ -250,7 +250,7 @@ describe("compose and wire", () => {
       for (const f of ["spec/graphs/Locomotion.json", "spec/graphs/Sword_Combo.json"]) expect(cost(JSON.parse(text(f)) as G.Graph, 36_000)).toBeUndefined();
       const combo = JSON.stringify({ format: "2.0", id: "SIMS/Combo", dur: 3, film: 0, input: [0.2, 0.6, 1.0].map((t) => ({ t, trigger: "attack" })) });
       expect(await call("graph.sim", { graph: "spec/graphs/Sword_Combo.json", script: combo })).toMatchObject({ status: "findings", data: { steps: 180, states: [{ state: "a" }, { state: "b" }, { state: "c" }] } });
-      for (const bad of ["[1]", '{"script":"SIMS/Short","states":[]}']) expect((await call("graph.sim", { graph: L, script: SHORT, expect: bad })).error).toEqual({ code: "E_JSON", message: "the expected trace is not one: give a trace.json graph.sim wrote (spec/SIM.md §2)" });
+      for (const bad of ["[1]", '{"script":"SIMS/Short","states":[]}']) expect((await call("graph.sim", { graph: L, script: SHORT, expect: bad })).error).toEqual({ code: "E_JSON", message: "the expected trace is not one: give a trace.json graph.sim wrote" });
       expect([readdirSync(join(cwd, "check-output")), readdirSync(join(cwd, "check-output/graph.sim"))]).toEqual([["graph.sim"], ["Combo.trace.json", "Short.trace.json", "Sprint.trace.json"]]);
     }));
 

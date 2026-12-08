@@ -49,7 +49,7 @@ export function installHash(root: string): string {
 export function installed(root: string): boolean {
   const file = join(root, STAMP);
   if (!existsSync(file)) return false;
-  return readFileSync(file, "utf8").split(" ")[0] === installHash(root);
+  return readFileSync(file, "utf8").trim().split(/\s+/)[0] === installHash(root);
 }
 
 /** Whether a process with this PID is alive: signal 0 checks without sending (EPERM: alive, another user's). */

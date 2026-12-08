@@ -117,6 +117,10 @@ describe("license compliance", () => {
     const runs = { ...walks, set: "STYLE100_RUN", title: "100STYLE runs" };
     expect(creditsBlock([walks, runs]).split("\n")).toEqual(["Motion credits:", "- 100STYLE walks (CC-BY-4.0): 100STYLE by Ian Mason, Sebastian Starke and Taku Komura, CC BY 4.0.", "- 100STYLE runs (CC-BY-4.0): 100STYLE by Ian Mason, Sebastian Starke and Taku Komura, CC BY 4.0.", "  Source (the 2 above): https://zenodo.org/records/8127870", BY_4.replace("License", "License (the 2 above)"), CHANGED.replace("m3a:", "m3a (the 2 above):")]);
     expect(creditsBlock([{ set: "X", title: "T", tier: "cc-by", licenses: ["CC-BY-4.0"], credit: "c", clips: 1 }]).split("\n")).toEqual(["Motion credits:", "- T (CC-BY-4.0): c", BY_4]);
+    // a credit owing no notes between two that share theirs: the two are listed together, their notes once
+    const cmu = { set: "CMU_CURATED", title: "CMU", tier: "cmu" as const, licenses: ["LicenseRef-CMU-Mocap"], credit: "CMU Graphics Lab", clips: 1 };
+    expect(creditsBlock([walks, cmu, runs]).split("\n").slice(1, 4)).toEqual(["- 100STYLE walks (CC-BY-4.0): 100STYLE by Ian Mason, Sebastian Starke and Taku Komura, CC BY 4.0.", "- 100STYLE runs (CC-BY-4.0): 100STYLE by Ian Mason, Sebastian Starke and Taku Komura, CC BY 4.0.", "  Source (the 2 above): https://zenodo.org/records/8127870"]);
+    expect(creditsBlock([walks, cmu, runs]).split("\n").at(-1)).toBe("- CMU (LicenseRef-CMU-Mocap): CMU Graphics Lab");
     expect(creditsBlock([])).toMatch(/no credit is owed/);
   });
 });

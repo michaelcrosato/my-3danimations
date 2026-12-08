@@ -159,8 +159,9 @@ export function checkGame(src: LibrarySource, game: GameManifest, text: (id: str
 }
 
 /** The credits block a game shows: each credited set, its license and its credit line, then for CC BY each source's
- *  URL, each license's URL and how m3a changed the clips, a line each. Credits in a row that share those notes (the
- *  100STYLE sets all do) give them once, after the last, naming how many they are for; or that none is owed. */
+ *  URL, each license's URL and how m3a changed the clips, a line each. Credits that share those notes (the 100STYLE
+ *  sets all do) are listed together, where the first of them stood, and give them once after the last, naming how many
+ *  they are for; or that none is owed. */
 export function creditsBlock(credits: readonly Credit[]): string {
   if (!credits.length) return "Motion: CC0 clips from the m3a library; no credit is owed.";
   const notes = (c: Credit): [string, string][] => [
@@ -168,15 +169,21 @@ export function creditsBlock(credits: readonly Credit[]): string {
     ...c.licenses.flatMap((l) => licenseUrl(l) ?? []).map((u): [string, string] => ["License", u]),
     ...(c.changed ? [["Changed by m3a", `${c.changed}.`] as [string, string]] : []),
   ];
+  // groups by their notes, in the order their first credit came; a credit owing no notes stands alone
+  const groups: Credit[][] = [], byKey = new Map<string, Credit[]>();
+  for (const c of credits) {
+    const key = notes(c).length ? JSON.stringify(notes(c)) : null, group = key === null ? undefined : byKey.get(key);
+    if (group) group.push(c);
+    else {
+      groups.push([c]);
+      if (key !== null) byKey.set(key, groups.at(-1)!);
+    }
+  }
   const lines = ["Motion credits:"];
-  for (let i = 0; i < credits.length; ) {
-    const shared = notes(credits[i]!), key = JSON.stringify(shared);
-    let j = i + 1;
-    while (shared.length && j < credits.length && JSON.stringify(notes(credits[j]!)) === key) j++;
-    for (const c of credits.slice(i, j)) lines.push(`- ${c.title} (${c.licenses.join(", ")}): ${c.credit}`);
-    const of = j - i > 1 ? ` (the ${j - i} above)` : "";
-    for (const [name, value] of shared) lines.push(`  ${name}${of}: ${value}`);
-    i = j;
+  for (const group of groups) {
+    for (const c of group) lines.push(`- ${c.title} (${c.licenses.join(", ")}): ${c.credit}`);
+    const of = group.length > 1 ? ` (the ${group.length} above)` : "";
+    for (const [name, value] of notes(group[0]!)) lines.push(`  ${name}${of}: ${value}`);
   }
   return lines.join("\n");
 }

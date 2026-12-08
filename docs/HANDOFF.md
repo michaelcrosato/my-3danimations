@@ -250,9 +250,27 @@ none of their triggers has fired). Add `ultracode` to the goal to run its WPs in
 
 ## Follow-ups recorded, owned by no WP yet
 
-- D154's open points: the manual (7,998 of 8,000 tokens) doesn't say the tools know its three documents by id
-  (`KNIGHT/Slash_Hit`, `GRAPHS/Knight`, `SIMS/Knight`); the CC BY change note is one constant for every set; the MCP
-  schema's graph.sim example reads the clip recipe.compile's example writes (help runs that first, MCP can't).
+- D154's open points: the manual is at 7,998 of 8,000 tokens (a line more needs a cut or a decision); the CC BY change
+  note is one constant for every set.
+- D154's final check, left for a call of their own (the tester's report: a three.js knight built from the manual alone):
+  - A browser page has no documented way to get library clips: `openLibrary` is Node's; the tester baked
+    `serialize(playable(clip, rest))` to a JSON file and read it with `parseClip` (hash-identical). A bake command or a
+    fetch-backed source, shown with the complete example.
+  - Every CC0 travelling run loop fails `metrics` (MESH2MOTION/Jog, Run_Female, Sprint; both Quaternius sets'
+    Jog_Fwd_Loop and Sprint_Loop), two of them marked `core`; retarget.apply calls such a clip PASS ("own fail,
+    played fail"); the "jog" loops travel at 5 to 6 m/s.
+  - graph.sim's finding messages are cut short in `data.findings` and under `--verbose` too.
+  - Without the cc-by pack, license.check on a `STYLE100/...` clip says "no clip, did you mean" (not the pack) and
+    prints the "no credit is owed" block under the failure.
+  - `--mapping` takes glTF bone names (`DEF-spine.002`); three's `bind` reports them sanitized (`DEF-spine002`), which
+    the CLI refuses.
+  - Search ranks strafes and turns over walks for "walk", a block over the attack for "sword slash".
+  - MCP replies' `next:` are CLI lines (`m3a help ...`); clip tools (describe, metrics, sheet) answer the manual's
+    recipe id with an unrelated "did you mean"; some `next:` keep a placeholder (`<script>`, `<copy>`); other replies
+    still cite `spec/MOTION.md` and `spec/RECIPE.md`.
+  - `npx --no-install m3a mcp` outside an install fails with npm's E404 for `m3a`, which reads as "not on npm".
+  - `m3a library submit` refuses a clip `m3a fix` saved: its `facts.by` is `m3a-core@0.65.0`, not the gate's `tool@N`
+    (since 26a747b).
 - T2 in a cloud container on 2026-12-08 (Chrome for Testing 158.0.8127.88, the pre-installed browser): one test
   fails, `tests/e2e/three.e2e.ts:169` (WebGPURenderer on the WebGPU backend): on SwiftShader's fallback adapter the
   device is destroyed at the first readback ("A valid external Instance reference no longer exists"). It fails the same

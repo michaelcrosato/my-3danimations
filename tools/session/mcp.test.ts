@@ -74,6 +74,9 @@ describe(".mcp.json's launcher", () => {
     expect(installed(dir)).toBe(false);
     stamp(installHash(dir), "v22.22.0");
     expect(installed(dir)).toBe(true);
+    // a stamp of the hash alone, on its own line, reads as the hook reads it (its first field)
+    writeFileSync(join(dir, STAMP), `${installHash(dir)}\n`);
+    expect(installed(dir)).toBe(true);
     writeFileSync(join(dir, "packages/a/package.json"), JSON.stringify({ name: "a", version: "1.0.0" }));
     expect(installed(dir)).toBe(false);
   });

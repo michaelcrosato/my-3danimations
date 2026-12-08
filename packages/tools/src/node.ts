@@ -17,7 +17,7 @@ import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import { LIMITS } from "@m3a/io";
 import { png } from "@m3a/sensors/node";
-import { runCli } from "./cli.ts";
+import { exampleLine, runCli } from "./cli.ts";
 import { mcpServer, type McpServer } from "./mcp.ts";
 import { engineCheck, isEntry } from "./node/engine.ts";
 import { errno, lockFile, shown, under, writable, writeAtomic } from "./node/files.ts";
@@ -36,11 +36,19 @@ export { INTAKE_DIR, intakeFiles } from "./node/intake.ts";
  *  leading out (WP-9.2). */
 export { localLane } from "./node/local-lane.ts";
 
-/** What a refusal of a file that isn't there says next: the tool that writes it, for one under check-output/<tool>/;
- *  else what to give in its place. Never the tool's help, whose example may be the call that named the file. */
+/** What a refusal of a file that isn't there says next: for one under check-output/<tool>/, the tool that writes it
+ *  (the call itself when it is the file another tool's first example reads); else what to give in its place. Never the
+ *  tool's help, whose example may be the call that named the file. */
 function absent(path: string): string {
-  const by = /^check-output\/([^/]+)\//.exec(path)?.[1];
-  if (by !== undefined && TOOLS.some((t) => t.name === by)) return `${by} writes the files under check-output/${by}/: run it first on what makes this one (m3a help ${by})`;
+  const p = path.replace(/^(\.\/)+/, ""), dir = /^check-output\/([^/]+)\//.exec(p)?.[1], by = TOOLS.find((t) => t.name === dir);
+  if (by) {
+    // the file another tool's first example reads is the one this tool's first example writes (help chains the two)
+    const read = TOOLS.some((t) => Object.values(t.examples[0]!.args).flat().includes(p));
+    if (read) return `${exampleLine(by)} writes it from the example's input; your own input in its place writes yours`;
+    return `${by.name} writes the files under check-output/${by.name}/: run it first on what makes this one (m3a help ${by.name})`;
+  }
+  // a character or a motion file has no JSON text to give in its place; a character may be a generated one
+  if (/\.(glb|gltf|vrm|vrma|bvh|fbx)$/i.test(path)) return "give a file the working directory holds; a character may also be tiny or a generated one (gen-7), which need none";
   return "give a file the working directory holds, or what it holds: a recipe, graph, script or clip as its JSON text";
 }
 

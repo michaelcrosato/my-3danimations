@@ -131,6 +131,8 @@ npx m3a recipe.compile slash.json      # writes check-output/recipe.compile/Slas
 npx m3a graph.sim knight.json --script knight-sim.json --clips check-output/recipe.compile/Slash_Hit.clip.json
 ```
 
+Or name each file by its id: `KNIGHT/Slash_Hit`, `GRAPHS/Knight`, `SIMS/Knight`.
+
 ## Find: the library
 
 ```ts
@@ -140,12 +142,12 @@ const hits = library.search("sword slash", { limit: 5 }).rows;  // ranked: { id,
 const { clip, rest } = library.clip("MESH2MOTION/Walk_Large");  // and its set and tier
 ```
 
-Pick clips by their rows; check one with `m3a describe <id>` first: sets differ (one set's knockback gets
-back up). Ids are `SET/Name`; an `_RM` clip carries its own root travel.
+Pick clips by their rows; check one with `m3a describe <id>` first: sets differ. Ids are `SET/Name`; an `_RM` clip
+carries its own root travel.
 
 **Tiers.** A game sees the CC0 default pack unless it opts in twice: `"tiers"` in `game.json` (for the tools)
 and `openLibrary({ tiers: ["cc0", "cc-by"] })` in code. The other tiers are packs (`@m3a/library-cc-by`, `-cmu`;
-until published, their tarballs from `npm run pack`, README "Use it"); a clip past the game's tiers throws
+until published, the tarballs `npm run pack` writes); a clip past the game's tiers throws
 `LibraryError` (from `@m3a/library`) with `.code` `E_TIER`, naming the opt-in (`E_NO_SET` without its pack,
 `E_NO_CLIP` for an unknown id). Credit each `cc-by` clip; `cmu` clips can't be resold, even converted; `local`
 (what `m3a import` made) never ships (Ship).
@@ -362,9 +364,9 @@ mine.clip("MOCAP/Wave_Short").tier;                               // "local"
 ## Grow: contribute to the library
 
 `m3a library submit <clip> --by "<who made it>"` sends a clip (compiled: a recipe takes no `--by`) to the intake queue
-(the hosted one; else `.cache/intake/`, this machine's alone); `m3a library status [<id>]` lists yours: `submitted`, then `bounced` (with the
-fix) or `awaiting review`: the owner adopts each. It is `CC0-1.0`, or keeps the license and credit of the CC BY
-or CMU clip it derives from; its provenance gives its method and tool (`recipe.compile` writes them), who made it
+(`.cache/intake/` until the hosted one opens); `m3a library status [<id>]` lists yours: `submitted`, then `bounced`
+(with the fix) or `awaiting review`: the owner adopts each. It is `CC0-1.0`, or keeps the license and credit of the
+CC BY or CMU clip it derives from; its provenance gives its method and tool (`recipe.compile` writes them), who made it
 (`--by`: an agent with its human), a model's prompt (`--prompt`) and a learned motion model's training-data
 manifest (`--manifest <https URL>#sha256=<hex>`). A library clip barely changed bounces unless sent as
 its fix:
@@ -406,7 +408,7 @@ from `@m3a/tools/node`), the `m3a` command, MCP (`npx m3a mcp`, stdio; `.` writt
 
 ```sh
 npx m3a help                     # every tool, one line each
-npx m3a help graph.sim           # its flags and examples (or: npx m3a graph.sim -h)
+npx m3a help graph.sim           # its flags and examples
 ```
 
 - **Replies:** a verdict line first, at most 20 lines (`--verbose`, or `verbose: true`, for all), ending with `next:`, a

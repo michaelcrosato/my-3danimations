@@ -57,7 +57,16 @@ describe("every tool's first example in an empty directory", () => {
       const nope = await tools.call("graph.validate", { graph: "spec/graphs/Locomotion.json" }, { host: nodeHost(cwd) });
       const later = await tools.call("import", tools.get("import")!.examples[0]!.args, { host: nodeHost(cwd) });
       expect([nope.status, nope.error?.code, nope.next]).toEqual(["usage", "E_PATH", "give a file the working directory holds, or what it holds: a recipe, graph, script or clip as its JSON text"]);
-      expect([later.status, later.next]).toEqual(["usage", "export writes the files under check-output/export/: run it first on what makes this one (m3a help export)"]);
+      expect([later.status, later.next]).toEqual(["usage", "m3a export QUATERNIUS_3D2DGE/Walk_Loop --character=tiny writes it from the example's input; your own input in its place writes yours"]);
+      // MCP's graph_sim example reads the clip recipe.compile's example writes: the reply names that call
+      const sim = await tools.call("graph.sim", tools.get("graph.sim")!.examples[0]!.args, { host: nodeHost(cwd) });
+      expect(sim.next).toBe("m3a recipe.compile KNIGHT/Slash_Hit writes it from the example's input; your own input in its place writes yours");
+      // any other file there (a leading ./ too) names the tool that writes them
+      const other = await tools.call("graph.validate", { graph: "./check-output/recipe.compile/Other.clip.json" }, { host: nodeHost(cwd) });
+      expect(other.next).toBe("recipe.compile writes the files under check-output/recipe.compile/: run it first on what makes this one (m3a help recipe.compile)");
+      // a character has no JSON text: it may be a generated one instead
+      const glb = await tools.call("retarget.inspect", { character: "knight.glb" }, { host: nodeHost(cwd) });
+      expect([glb.status, glb.next]).toEqual(["usage", "give a file the working directory holds; a character may also be tiny or a generated one (gen-7), which need none"]);
     } finally {
       rm();
     }
@@ -75,8 +84,32 @@ describe("every tool's first example in an empty directory", () => {
     try {
       const r = await tools.call("graph.validate", { graph: "GRAPHS/Knight" }, { host: nodeHost(cwd) });
       expect([r.status, (r.data as { issues: { code: string; fix: string }[] }).issues]).toEqual(["findings", [expect.objectContaining({ code: "G-E009", fix: "pass its clip file in clips (`recipe.compile KNIGHT/Slash_Hit` makes the manual's)" })]]);
+      // compiled from the manual's id, the reply says the recipe was the manual's, built in
+      const made = await tools.call("recipe.compile", { recipe: "KNIGHT/Slash_Hit" }, { host: nodeHost(cwd) });
+      expect([made.status, made.lines[0]]).toEqual(["ok", "the manual's recipe KNIGHT/Slash_Hit, built in: give your recipe's file to compile your own"]);
     } finally {
       rm();
     }
+  });
+
+  it("names a project's own compiled clip of the graph's id before the manual's recipe, and says the built-in's", async () => {
+    const { cwd, rm } = exampleCwd(false);
+    try {
+      // a project's own slash, the manual's id with another hit, compiled: the graph's fix names that file
+      const own = JSON.parse(SAMPLES.recipe["KNIGHT/Slash_Hit"]!) as { steps: { add?: { t: number }[] }[] };
+      own.steps[1]!.add![0]!.t = 0.3;
+      const mine = await tools.call("recipe.compile", { recipe: JSON.stringify(own) }, { host: nodeHost(cwd) });
+      expect([mine.status, mine.lines[0]]).toEqual(["ok", "wrote check-output/recipe.compile/Slash_Hit.clip.json: a graph state names it KNIGHT/Slash_Hit, the file given in clips"]);
+      const r = await tools.call("graph.validate", { graph: "GRAPHS/Knight" }, { host: nodeHost(cwd) });
+      expect((r.data as { issues: { fix: string }[] }).issues.map((i) => i.fix)).toEqual(["pass check-output/recipe.compile/Slash_Hit.clip.json in clips"]);
+    } finally {
+      rm();
+    }
+  });
+
+  it("marks in help each example that names this repository's files", () => {
+    const lines = help(tools, "graph.sim").lines.filter((l) => l.startsWith("  m3a "));
+    expect(lines.map((l) => l.endsWith("(in m3a's own repository)"))).toEqual(tools.get("graph.sim")!.examples.map((e) => JSON.stringify(e.args).includes('"spec/')));
+    expect(lines.some((l) => l.endsWith("(in m3a's own repository)"))).toBe(true);
   });
 });

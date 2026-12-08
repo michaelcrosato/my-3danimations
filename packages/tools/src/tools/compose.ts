@@ -128,7 +128,7 @@ async function docOf(ctx: ToolContext, value: string, what: string) {
   const own = sample(what, value), d = own === undefined ? await fileOrJson(ctx, value, `the ${what}`) : { data: JSON.parse(own) as unknown, text: own, path: null };
   const id = isObj(d.data) && typeof d.data.id === "string" ? d.data.id : null;
   const n = naming({ id: id ?? "", where: own !== undefined ? "library" : d.path === null ? "text" : "file", path: d.path, name: null }, `the ${what}'s`);
-  return { ...d, id, as: n.as, flag: given(n.as, value), title: id === null ? prose(n.as) : n.title };
+  return { ...d, id, as: n.as, flag: given(n.as, value), title: id === null ? prose(n.as) : n.title, builtIn: own !== undefined };
 }
 
 /** A library clip the game sees (a deprecated id's successor, warned), or undefined; a tampered set refused (an error). */
@@ -224,14 +224,28 @@ export function faded(layers: readonly G.GraphLayer[], entered: readonly { layer
   if (extra + again > MAX_FADE_STEPS) throw costly(`the run's fades (${takes} transitions taken) play up to ${extra} clip steps more than its steady ones${again ? `, and held clips played at several times at once ${again}` : ""}, past the ${MAX_FADE_STEPS} graph.sim takes beyond them (1 clip × ${MAX_STEPS} steps)`, "take fewer transitions, or shorter fades");
 }
 
+/** The clip file recipe.compile wrote for a G-E009's clip id, when the working directory holds it under that id: the
+ *  file to pass, before any other fix (a project's own recipe may share an id with the manual's). */
+async function compiledFor(ctx: ToolContext, i: Issue): Promise<string | null> {
+  const id = /^clip (\S+) is not/.exec(i.message)?.[1] ?? "", name = id.split("/")[1];
+  if (!name) return null;
+  const path = `check-output/recipe.compile/${name}.clip.json`, text = await ctx.tryRead(path).catch(() => null);
+  try {
+    return text !== null && (JSON.parse(text) as { id?: unknown }).id === id ? path : null;
+  } catch {
+    return null;
+  }
+}
+
 /** A G-E009 (a clip neither the library at the game's tiers, the workshop nor the clips given have) with the fix that
- *  finds it: the copy to make (a WORKSHOP id), its file in clips naming the call that compiles the manual's recipe of
- *  that id too (samples.ts), its file in clips (a set the library hasn't, a compiled recipe's), the game.json line for its tier (a clip the set has
- *  that the game doesn't see), or the closest id. */
-function missing(lib: LibraryAccess, i: Issue): Issue {
+ *  finds it: the copy to make (a WORKSHOP id), the compiled file of that id the working directory holds, the call that
+ *  compiles the manual's recipe of that id (samples.ts), its file in clips (a set the library hasn't, a compiled
+ *  recipe's), the game.json line for its tier (a clip the set has that the game doesn't see), or the closest id. */
+function missing(lib: LibraryAccess, i: Issue, compiled: string | null): Issue {
   const id = /^clip (\S+) is not/.exec(i.message)?.[1] ?? "", [set = "", name = ""] = id.split("/");
   if (set === WORKSHOP) return { ...i, fix: `no such copy: \`fix <a library clip> --save_as ${id}\` makes it` };
-  // the manual's recipe id: the user's own file of that id may differ from the manual's, so both are named
+  if (compiled !== null) return { ...i, fix: `pass ${compiled} in clips` };
+  // the manual's recipe id, nothing of that id compiled here: the call that makes the manual's, said to be the manual's
   if (sample("recipe", id) !== undefined) return { ...i, fix: `pass its clip file in clips (\`recipe.compile ${id}\` makes the manual's)` };
   if (!lib.source.sets().includes(set)) return { ...i, fix: "pass its clip file in clips (recipe.compile writes a recipe's)" };
   const tier = lib.library.about(set).tier;
@@ -260,7 +274,8 @@ async function graphOf(ctx: ToolContext, value: string, clips: readonly string[]
     if (r) own.set(id, r); // by the id the graph names, as clipResolver keys a recipe's
   }
   const seen = new Set(lib.library.catalog().map((r) => r.id)), find = (id: string) => own.get(id) ?? libraryClip(lib, id);
-  const issues = G.validateGraph(d.data, { clips: (id) => seen.has(id) || find(id) !== undefined }).map((i) => (i.code === "G-E009" ? missing(lib, i) : i));
+  const found = G.validateGraph(d.data, { clips: (id) => seen.has(id) || find(id) !== undefined });
+  const issues = await Promise.all(found.map(async (i) => (i.code === "G-E009" ? missing(lib, i, await compiledFor(ctx, i)) : i)));
   return { ...d, graph: d.data as G.Graph, issues, find, clips: named.length ? named : undefined };
 }
 
@@ -312,6 +327,7 @@ export const recipeCompile = defineTool<{ recipe: string }, unknown>({
         sources: made.track.sources, sha256: recipe.sha256(text), events: clip.events?.length ?? 0, contacts, metrics: { verdict: m.verdict, findings: m.findings.length }, issues: [],
       },
       lines: [
+        ...(d.builtIn ? [`the manual's recipe ${clip.id}, built in: give your recipe's file to compile your own`] : []),
         `wrote ${path}: a graph state names it ${clip.id}, the file given in clips`,
         ...(p.credit ? [`credit owed (${p.license}): ${p.credit}; ${call("license.check", [], { clips: [path] })} gives the credits block`] : []),
         ...found.rows.map((f) => cut(`${f.level} ${f.metric} at ${sec(f.t0)}: ${f.message}`)),
@@ -350,7 +366,7 @@ export const graphValidate = defineTool<{ graph: string; clips?: string[] }, unk
         ...more(layers.more, "layer"), ...more(parameters.more, "parameter"),
       ],
       findings: !ok,
-      next: ok ? `${call("graph.sim", [g.as], { script: "<script>", clips: g.clips })} runs it as a game would (spec/SIM.md)` : `fix each issue as its fix says, then ${call("graph.validate", [g.as], { clips: g.clips })} again`,
+      next: ok ? `${call("graph.sim", [g.as], { script: "<script>", clips: g.clips })} runs it as a game would` : `fix each issue as its fix says, then ${call("graph.validate", [g.as], { clips: g.clips })} again`,
     };
   },
 });
@@ -374,7 +390,7 @@ export const graphSim = defineTool<{ graph: string; script: string; character: s
     // every refusal first (a document, a clip, the character, a run too long), then the issues, then the run
     const g = await graphOf(ctx, a.graph, a.clips), s = await docOf(ctx, a.script, "script"), want = a.expect === undefined ? null : await docOf(ctx, a.expect, "expected trace");
     const trace = (t: unknown): t is Trace => isObj(t) && ["states", "events", "hits"].every((k) => Array.isArray(t[k]));
-    if (want && !trace(want.data)) throw new ToolError("E_JSON", "the expected trace is not one: give a trace.json graph.sim wrote (spec/SIM.md §2)", want.path === null);
+    if (want && !trace(want.data)) throw new ToolError("E_JSON", "the expected trace is not one: give a trace.json graph.sim wrote", want.path === null);
     // the character as a hint names it (characterName) and as prose does (`who`: the verdict, data), and body.ts's refusals
     const character = characterName(a.character), who = prose(character), script = s.data as SimScript, body = await bodyOf(ctx, a.character, a.mapping);
     const at = isObj(script) && typeof script.rate === "number" ? script.rate : 60, n = isObj(script) && typeof script.dur === "number" ? Math.round(script.dur * at) : 0;

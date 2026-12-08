@@ -6251,11 +6251,21 @@ michaelcrosato/my-3danimations#1 to #3 and asked for its execution on 2026-10-11
     `host.files` by `fileKey` however set and refuses the directory itself; pack's install line is quoted; an `aka` may
     not be a reserved name; the local submit reply leads with an issue (the hosted queue isn't open) and says `sent:
     false`, reversing D153's "`data.sent` keeps its meaning"; the missing-pack warning and the manual give the tarball.
+  - **The final check:** a fresh tester (the tarballs in an empty project, a three.js knight built from the manual
+    alone) and a skeptic went over the result: 21 problems. Fixed: G-E009 names the project's own compiled
+    `check-output/recipe.compile/<Name>.clip.json` first, and recipe.compile on the manual's id says it compiled the
+    manual's (following the old fix overwrote the tester's own slash with the manual's); the manual names the three
+    ids; a missing character's `next:` names `tiny` and `gen-<seed>` again; the file another tool's first example
+    reads gets the call that writes it (MCP's graph_sim and import examples, which can't chain); `./check-output/`
+    is read as `check-output/`; `help` marks a further example that needs this repository's files; credits sharing
+    their notes group wherever they sit in the game's order; the launcher reads a hash-only stamp with a newline as
+    the hook does; AGENTS.md and the hook's test say another Node's stamp skips the install; graph.validate cites no
+    `spec/SIM.md`. The rest are follow-ups (HANDOFF): none is a wrong result, and each needs a call of its own.
 - **Why:** these are what testers, visitors and the owner hit first, and two could do harm (a wiped hub folder, a
   forged proposal); each is now pinned by a test.
 - **Supersedes in part:** D121 and D152 (another Node's stamp no longer reinstalls), D153 (`data.sent`).
-- **Open:** the manual (7,998 of 8,000 tokens) doesn't say the tools know its three documents by id; the change note is
-  one constant for every CC BY set (true of all 874 100STYLE clips, all loops); `three.e2e.ts`'s WebGPU test fails in
-  this container's browser at main too (HANDOFF).
+- **Open:** the manual is at 7,998 of 8,000 tokens; the change note is one constant for every CC BY set (true of all
+  874 100STYLE clips, all loops); `three.e2e.ts`'s WebGPU test fails in this container's browser at main too; the final
+  check's follow-ups (HANDOFF).
 - **Answered:** no: made without a response, to review (the owner asked for problems fixed before testing starts).
 - **Landed in:** 0.65.0 (unreleased, so no version of its own)
