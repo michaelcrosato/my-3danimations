@@ -2,7 +2,9 @@
 // source `### F<n> · <date> · <title>`, one `**F<n>.<k>** (theme, status)` line a point, and the themes table counting
 // the source on each theme's row, a new theme getting a row), and threshold and task proposals into
 // docs/REVIEW-PROPOSALS.md, a list for the next WP. Pure text in, text out: a point or proposal already in its file is
-// not written again, so applying a review twice adds nothing.
+// not written again, so applying a review twice adds nothing. A proposal is in the list when one of its entries is
+// that proposal (its mark as taken up aside), not when its words appear inside another entry: a visitor's entry
+// (`npm run intake -- feedback`) can't hold back the owner's.
 
 /** A point for the feedback log: its theme, its status (the log's three) and its text. */
 export interface Point {
@@ -74,9 +76,30 @@ them: one line each, newest last, with the review's date. \`m3a review\` appends
 **Taken up in v0.x.y** and kept, as docs/FEEDBACK-LOG.md's points are.
 `;
 
-/** The proposals list with `proposals` appended under `date`, those it holds already left out. */
+/** The proposals `list` holds, each as `<kind> · <text>`: an entry is a `- ` line and the indented lines that continue
+ *  it, its whitespace collapsed (a wrap aside), its leading `- <date> · ` and any trailing **Taken up in ...** mark
+ *  dropped. */
+function entries(list: string): Set<string> {
+  const out: string[] = [];
+  let open = false;
+  for (const line of list.split("\n")) {
+    const more: boolean = open && /^\s+\S/.test(line);
+    if (line.startsWith("- ")) out.push(line);
+    else if (more) out[out.length - 1] += ` ${line}`;
+    open = line.startsWith("- ") || more;
+  }
+  return new Set(out.map((e) => e.replace(/\s+/g, " ").trim().replace(/^- (?:\d{4}-\d{2}-\d{2} · )?/, "").replace(/ \*\*Taken up in .*$/, "")));
+}
+
+/** The proposals list with `proposals` appended under `date`, each once: those it holds already left out. */
 export function withProposals(list: string | null, proposals: readonly Proposal[], date: string): { text: string; added: number } {
-  const was = list ?? PROPOSALS_HEAD, fresh = proposals.filter((p) => !holds(was, `${p.kind} · ${p.text}`));
+  const was = list ?? PROPOSALS_HEAD, held = entries(was), fresh: Proposal[] = [];
+  for (const p of proposals) {
+    const entry = `${p.kind} · ${p.text}`.replace(/\s+/g, " ").trim();
+    if (held.has(entry)) continue;
+    held.add(entry);
+    fresh.push(p);
+  }
   const text = fresh.length ? `${was.replace(/\n*$/, "\n")}${was === PROPOSALS_HEAD ? "\n" : ""}${fresh.map((p) => wrap(`- ${date} · ${p.kind} · ${p.text}`)).join("\n")}\n` : was;
   return { text, added: fresh.length };
 }
