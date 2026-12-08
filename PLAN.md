@@ -2967,6 +2967,68 @@ picked by the owner on 2026-10-21. No gate follows them: each is held by its Ver
   2. The launcher reads the hash the hook stamps; outside a cloud session it starts at once; its wait ends at its limit.
 - **Verify:** `npm run check`, `npx vitest run tools/session tools/skill`, `npm test`
 
+#### WP-F.24 The showcase: m3a for people, and its 52in1 package
+- **Owns:** `apps/showcase/**`, `tools/run/showcase.ts`, `tests/e2e/showcase.e2e.ts`, `tools/intake/feedback.ts` and
+  its test (and the dispatch line in `tools/intake/main.ts`), `apps/gallery/src/stage.ts` and `host.ts` (a few lines),
+  the vitest include, the `showcase` script, the AGENTS.md row, its `tools/run/changed.ts` rule
+- **Needs:** WP-8.1 (the gallery's stage, player and host), WP-8.2 (the review ingest), WP-7.4
+- **Size:** M (about 3,100 new lines, tests included)
+- **Carry:** none
+- **Trigger:** the owner's ask of 2026-12-08 (D151): a page for people that says what m3a is and how it works, shows
+  a few of the best clips, has a few things to try and the feedback loop, for listing m3a as a tool on 52in1.com.
+- **Build:** a phone-first Vite page over the gallery's stage, player, host and registry, with a library cut checked
+  in Node at build time; its sections (what an agent reads about the clip playing, the 12 best, Drive it, Push it,
+  search, how it works, Your verdict, use it with your agent, credits); `npm run showcase` with 52in1's package,
+  covers and checker; `npm run intake -- feedback`; the gallery's floor and its host's bytes and license texts.
+- **Done when:**
+  1. The package passes 52in1's checker with 0 ✗, under 4 MB and 30 files, and 52in1's ingest dry run plans it.
+  2. The e2e finds every reply on the page equal to Node's tools, on a phone (390x844, touch) and at 1200, 1600 and
+     2100 px wide.
+  3. A visitor's issue body goes through `npm run intake -- feedback` to proposals only; a decision, a proposal that
+     isn't a task, too many and too long ones are refused.
+  4. The gallery's e2e passes.
+- **Verify:** `npm run check`, `npm test`, `npm run e2e -- showcase`, `npm run e2e -- gallery`,
+  `npm run showcase -- package --checker <52in1>/lib/hub/catalogue-check.mjs`, 52in1's `pnpm ingest <out> --dry-run`
+
+#### WP-F.25 The install path an outsider can follow, and the launcher's marker
+- **Owns:** `tools/session/mcp.ts`, `tools/session/mcp.test.ts`, `tools/session/session-start.test.ts`,
+  `.claude/hooks/session-start.sh` (shared), `README.md` (shared), `llms.txt` (shared), `docs/MIGRATING.md`,
+  `docs/TESTING.md`, `CLAUDE.md` and `AGENTS.md` (their first lines), `.github/ISSUE_TEMPLATE/tester-report.md`
+- **Needs:** WP-F.23
+- **Size:** S (about 450 new lines, tests included)
+- **Carry:** none
+- **Trigger:** 2026-12-08 (D152): F.23's stamp-only wait held the server 120 s after any package.json change and in a
+  session whose hook doesn't run; nothing is on npm, and no doc gave an outsider an install that works.
+- **Build:** the hook's PID marker; the launcher's rules (the marker, the stamp, a 3 s grace over an install, 10 s
+  when nothing is installed, 120 s at most, one stderr line, a guard for a Node without `import.meta.main`);
+  README's "Use it", the llms.txt note, `docs/TESTING.md`, MIGRATING's tarball route, the issue template.
+- **Done when:**
+  1. A live marker holds the launcher and a dead PID is ignored; a stale stamp over an install starts after the grace;
+     nothing installed starts after the longer one.
+  2. The hook's marker holds its PID while `npm ci` runs and is gone after, a failed install's too.
+  3. The fresh-clone race and the stale stamp are timed; every README and TESTING command runs in a scratch project.
+- **Verify:** `npm run check`, `npx vitest run tools/session tools/skill tools/run`, `npm test`
+
+#### WP-F.26 The problems a fresh agent hit in the tools and m3a.js
+- **Owns:** `tools/bundle/**`, `packages/tools/src/cli.ts`, `src/registry/registry.ts` and `index.ts`,
+  `src/tools/ship.ts`, `compose.ts` and `library-submit.ts` with their tests, `packages/tools/MANUAL.md` (its example),
+  `packages/sensors/src/metrics/checks.ts` with its test, `tests/e2e/single.e2e.ts` (its types)
+- **Needs:** WP-7.4 (m3a.js, pack)
+- **Size:** M (about 625 new lines, tests included)
+- **Carry:** none
+- **Trigger:** 2026-12-08 (D153): a fresh agent given only the repository's URL and the manual, before testers start:
+  m3a.js's tools failed on its host (no files, `E_HOST`), the manual's complete example needed a character.glb nobody
+  has, pack's next step wasn't an install, thresholds printed in another unit than their values, a local library
+  submission read as sent.
+- **Build:** m3a.js's in-memory host and its `cli`; license.check without game.json; PNG images without `node:zlib`;
+  the `runCli` guard; pack's install line; the example's test rig; thresholds in the value's unit; the submit wording
+  and its pack warning; `aka` and graph.sim's `--input`; m3a.js's build importing packages by path.
+- **Done when:**
+  1. On m3a.js alone, license.check, recipe.compile then a read of its clip, sheet (PNG bytes) and `cli` work.
+  2. Pack's last lines are an install a game pastes; the manual's complete example runs as written in a fresh project.
+  3. T0, T1, the doctrine and `pack --check` pass.
+- **Verify:** `npm run check`, `npm test`, `npm run pack -- --check`, `npx playwright test tests/e2e/single.e2e.ts`
+
 ### On demand
 
 Each starts only when its trigger fires; record the measurement that fired it. A trigger that never fires means the WP
@@ -3178,7 +3240,10 @@ commits named here are on their PR branches (`refs/pull/<n>/head`).
 | F.20 B1 reads heights from the body's own floor | done | 0.63.0 | a5b086f (#33) | 2026-10-27 | the floor at the soles: gen-0 to gen-3 24, 20, 41, 16 mm under y = 0 (the toes' and balls' joints 20 mm over it); the known-good on gen-1: both feet off in 64 → 67% of running frames; on gen-1287 the worst glide 17.7 → 24.6 cm/s (warn 20, fail 41.9); every planted bad one fails as before; real agents at 1276348 and a5e8e16: B1 5/5 (4/5 on 2026-10-22), discovery 2/2, its G7 held-out variant 5/5 (4/5), $3.02 (D145) |
 | F.21 The owner's next review batch | done | 0.64.0 | a5b086f (#33) | 2026-10-27 | `review export --on`: 15 clips named first (Jump_Twist, CrossOver, OnPhoneLeft and GracefulArms_Idle, Pick_Up_Basket, Wrench_Bolt, the nine idles F.19 left under 0.8), 5 sampled: 20 rows, 0 submissions; `bench/results/gates/reviews/queue-0.64.0.json` the site's newest batch; the owner's review asked on #33 (D146) |
 | F.22 npm 12's pack | done | 0.64.1 | 55c3945 (#36) | 2026-10-27 | on npm 12.1.0 (the owner's box, D147; CI's npm 11 never saw it) `pack --check` and T2's packed trials failed ("object is not iterable"): `packReport` reads npm 11's array and npm 12's object keyed by name alike, none or several refused; `pack --check` PASS in 12.1 s, T2 146.7 s (Playwright 39 passed, the sweeps' 275 tests, the rate sample's 8,110 rows none unbaselined); the packs the same |
-| F.23 The MCP server waits for a fresh container's install | done | 0.64.1 | this branch | 2026-12-08 | a fresh clone, the launcher started before `npm ci`: "the session's install finished after 9.8 s", then `initialize` and `tools/list` (22 tools) answered from the queued messages; `npx vitest run tools/session tools/skill tools/run/run.test.ts` 45 passed (the launcher's 5; `.mcp.json`'s test through the launcher); no version (no `@m3a` package changed, D150) |
+| F.23 The MCP server waits for a fresh container's install | done | 0.64.1 | 6bd8e38 | 2026-12-08 | a fresh clone, the launcher started before `npm ci`: "the session's install finished after 9.8 s", then `initialize` and `tools/list` (22 tools) answered from the queued messages; `npx vitest run tools/session tools/skill tools/run/run.test.ts` 45 passed (the launcher's 5; `.mcp.json`'s test through the launcher); no version (no `@m3a` package changed, D150) |
+| F.24 The showcase: m3a for people, and its 52in1 package | done | 0.65.0 | f3b9806 | 2026-12-08 | `games/m3a-v0.65.0`: 8 files, 3.6 MB, covers 1920x1440; 52in1's checker 71 checks, 0 ✗, its ingest dry run one project; the e2e on a phone and three desktop widths, every reply equal to Node's tools; a visitor's issue body to proposals only, a decision or a non-task refused; the gallery's e2e passes (D151) |
+| F.25 The install path an outsider can follow, and the launcher's marker | done | 0.65.0 | 3756d84, 259a739 | 2026-12-08 | the launcher after a version bump 3.48 s (121.19 s), with no hook 10.2 s (120 s), the fresh-clone race 6.67 s; README's route on Node 24.21.0 about 32 s, `npx m3a help` and MCP `initialize` in a scratch game; tools/session 17 tests (D152) |
+| F.26 The problems a fresh agent hit in the tools and m3a.js | done | 0.65.0 | 7c2fec1, f69a55a, 1a6a416 | 2026-12-08 | m3a.js 1,316 KB (2,132 with two `@m3a/tools`): license.check, recipe.compile then its clip read back, sheet's PNG (1000x248, 40 KB) and `cli` on it alone; the manual's example verbatim in an empty project after pack's install line; thresholds in m/s ("fail at 3.69 m/s") (D153) |
 
 ---
 
