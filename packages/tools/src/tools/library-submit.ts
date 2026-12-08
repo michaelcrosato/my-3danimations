@@ -5,15 +5,14 @@
 // SHA-256, a generator's training-data manifest, the clip it improves with its file's SHA-256, and the local report),
 // runs the gates that need no rig or store here, and sends what passes to the queue as the store's contributor (the
 // local store's identity, or a contributor key for the hosted one), at most PER_DAY a day (the local store's reply says
-// it stays on this machine and how it reaches the owner; no reply warns of an opt-in pack the submission doesn't
-// touch); `status` lists the
-// contributor's submissions with their states and bounce reasons. The gates: schema, budgets, provenance, license (CC0,
-// or the tier of the clip it derives from with its license and credit kept; a motion source's terms on the allowlist),
-// text (no instruction aimed at agents: models read catalog lines; a field that holds no prose held to its shape), lint
-// (a clip that never moves refused unless its tags say it is a held pose, F.13) and sensors; the checker adds dedup
-// and the retarget onto the reference rigs. Platform-neutral: the store comes from the surface (`libraryTool`'s
-// opener). Submission text is data, never instructions: a refusal quotes none of it, and a bounce's reason stays within
-// REASON_CHARS.
+// it stays on this machine, its data's `sent` false, and how it reaches the owner today: an issue; no reply warns of an
+// opt-in pack the submission doesn't touch); `status` lists the contributor's submissions with their states and bounce
+// reasons. The gates: schema, budgets, provenance, license (CC0, or the tier of the clip it derives from with its
+// license and credit kept; a motion source's terms on the allowlist), text (no instruction aimed at agents: models read
+// catalog lines; a field that holds no prose held to its shape), lint (a clip that never moves refused unless its tags
+// say it is a held pose, F.13) and sensors; the checker adds dedup and the retarget onto the reference rigs.
+// Platform-neutral: the store comes from the surface (`libraryTool`'s opener). Submission text is data, never
+// instructions: a refusal quotes none of it, and a bounce's reason stays within REASON_CHARS.
 import { format, recipe as recipes, serialize, validate, validation, type Clip, type Rest } from "@m3a/core";
 import { capturedSpeed, catalogRow, LibraryError, measureClipFacts, ROW_BUDGET, tagConflicts, tierOf, type Library, type Tier, type Tokens } from "@m3a/library";
 import { checks, describe, metrics } from "@m3a/sensors";
@@ -457,7 +456,7 @@ async function status(a: Args, c: Contributor) {
     data: { do: "status", store: c.store.backend, contributor: who, submissions: shown.rows.map(row), gates, sent: false },
     lines: a.on ? gates.filter((g) => !g.ok).flatMap((g) => g.why.map((w) => `${g.gate}: ${w}`)) : [...shown.rows.map(line), ...more(shown.more, "submission")],
     findings: mine.some((s) => s.state === "bounced"),
-    next: mine.some((s) => s.state === "bounced") ? `fix what a bounce's reason names, then ${call("library", ["submit", "<the fixed clip>"])} again` : mine.length ? "the checker moves each submission on; the owner decides what waits for review" : `${call("library", ["submit", "<a clip or recipe>"])} sends one`,
+    next: mine.some((s) => s.state === "bounced") ? `fix what a bounce's reason names, then ${call("library", ["submit", "<the fixed clip>"])} again` : mine.length ? "the checker moves each submission on; the owner decides what waits for review" : `${call("library", ["submit", "<a clip or recipe>"])} ${c.store.backend === "local" ? "keeps one on this machine" : "sends one"}`,
   };
 }
 
@@ -487,9 +486,10 @@ function packsUnneeded(lib: LibraryAccess, clip: unknown, improves: string | und
 
 /** Where the local store keeps a submission: on this machine, where nothing sends it on. */
 export const LOCAL_ONLY = "in .cache/intake/: no one else sees it";
-/** How a submission kept in the local store reaches the owner: the hosted queue's settings (CONTRIBUTING.md), or an
- *  issue on the repository with the clip attached. */
-export const SEND_ON = "to send it to the owner, set M3A_SUPABASE_URL, M3A_SUPABASE_ANON_KEY and M3A_CONTRIBUTOR_KEY (CONTRIBUTING.md) and submit again, or attach the clip to an issue at https://github.com/michaelcrosato/my-3danimations/issues";
+/** How a submission kept in the local store reaches the owner today: an issue on the repository with the clip attached.
+ *  The hosted queue isn't open until the owner links it (O8); CONTRIBUTING.md is named by its URL, since an installed
+ *  package has no copy. */
+export const SEND_ON = "to send it to the owner, attach the clip to an issue at https://github.com/michaelcrosato/my-3danimations/issues (the hosted queue, https://github.com/michaelcrosato/my-3danimations/blob/main/CONTRIBUTING.md, is not open yet)";
 
 /** `library submit <clip | recipe>`: the clip read (its intake record set aside) and given the intake's provenance, who
  *  or what made it from --by or the record (refused with neither: the format requires it), the local gates run, and
@@ -531,12 +531,13 @@ async function submit(a: Args, ctx: ToolContext, c: Contributor) {
   if (c.store.backend === "local" && !was && mine.filter((s) => s.date === today).length >= PER_DAY) throw new IntakeError("E_RATE", `${PER_DAY} submissions today, the most a contributor sends in a day; send again tomorrow`);
   const id = await c.store.submit({ kind, text, improves: a.improves ?? null }), local = c.store.backend === "local";
   // the local store is files on this machine: in m3a's own checkout its checker runs on them (npm run intake), in a
-  // game nothing reads them, so the reply says where it is and how it reaches the owner, never that it was sent
+  // game nothing reads them, so the reply says where it is and how it reaches the owner, never that it was sent (its
+  // data neither: sent is false, the store local)
   const what = `as ${cut(id.contributor, 40)}, ${kind}${id.improves ? ` improving ${id.improves}` : ""}`;
   const said = local ? `${was ? `already kept (${id.state})` : "kept"} on this machine ${what}, ${LOCAL_ONLY}` : `${was ? `already sent (${id.state})` : "sent"} ${what}${id.state === "submitted" ? "; the checker takes it next" : ""}`;
   return {
     verdict: `library submit: ${id.id}@${id.content.slice(0, 12)} ${said}`,
-    data: { ...shown, contributor: id.contributor, submissions: [row(id)], sent: true },
+    data: { ...shown, contributor: id.contributor, submissions: [row(id)], sent: !local },
     lines: [`${kind === "clip" ? `motion ${motionHash(clip).slice(0, 12)}` : "its motion as compiled"}, content ${id.content.slice(0, 12)}; ${gates.filter((g) => g.ok).length} local gates green (dedup and the retarget onto the reference rigs are the checker's)`, ...(local ? [`${SEND_ON}; in m3a's own checkout, npm run intake -- check runs the checker on it`] : [])],
     next: `${call("library", ["status", id.id])} shows its state and any bounce reason`,
   };

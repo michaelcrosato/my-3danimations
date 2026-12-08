@@ -3,11 +3,13 @@
 // prompt as its SHA-256 alone; a generator's training-data manifest; the clip it improves with its file's SHA-256), a
 // clip that says nowhere who or what made it refused naming --by, which fills a record that lacks it (D119), a recipe
 // sent as written, the same text again no second submission; what a gate fails not sent, each line saying the fix (a
-// motion source that served other terms than it states among them, D119; a clip that never moves unless its tags say
-// it is a held pose or the clip it improves never moved either, F.13); PER_DAY a day; the local store's reply saying
-// the submission stays on this machine and how it reaches the owner, the hosted one's that it was sent; no warning of
-// an opt-in pack a submission doesn't touch; status listing the contributor's own; the contributor the Node entry opens (the local store with no hosted setting, the hosted one with
-// all three, E_KEY when half linked); and what the tool costs a model to see.
+// motion source that served other terms than it states among them, D119; a clip that never moves unless its tags say it
+// is a held pose or the clip it improves never moved either, F.13); PER_DAY a day; the local store's reply saying the
+// submission stays on this machine (its data's sent false) and how it reaches the owner today (an issue; the hosted
+// queue by its URL, not open yet), the hosted one's that it was sent, status on an empty store saying which; no warning
+// of an opt-in pack a submission doesn't touch; status listing the contributor's own; the contributor the Node entry
+// opens (the local store with no hosted setting, the hosted one with all three, E_KEY when half linked); and what the
+// tool costs a model to see.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { encode } from "gpt-tokenizer/encoding/cl100k_base";
@@ -46,9 +48,11 @@ describe("library submit", () => {
   it("sends a clip with the intake's provenance and its local report, once; status lists it", async () => {
     put("stroll.json", gait(STROLL));
     const r = await call({ do: "submit", on: "stroll.json", by: "alice, keyed by hand" }), d = r.data as { sent: boolean; submissions: { id: string; state: string }[] };
-    // the local store is this machine's: the reply never says it was sent, and says how it reaches the owner
-    expect([r.status, d.sent, d.submissions[0]!.state, r.verdict]).toEqual(["ok", true, "submitted", expect.stringMatching(/^library submit: s-[0-9a-f]{16}@[0-9a-f]{12} kept on this machine as alice, clip, in \.cache\/intake\/: no one else sees it$/)]);
+    // the local store is this machine's: the reply never says it was sent (its data's sent false), and says how it
+    // reaches the owner today, an issue, the hosted queue named as not open yet by its URL (an install has no copy)
+    expect([r.status, d.sent, d.submissions[0]!.state, r.verdict]).toEqual(["ok", false, "submitted", expect.stringMatching(/^library submit: s-[0-9a-f]{16}@[0-9a-f]{12} kept on this machine as alice, clip, in \.cache\/intake\/: no one else sees it$/)]);
     expect(r.lines.slice(1)).toEqual([`${SEND_ON}; in m3a's own checkout, npm run intake -- check runs the checker on it`]);
+    expect(SEND_ON).toBe("to send it to the owner, attach the clip to an issue at https://github.com/michaelcrosato/my-3danimations/issues (the hosted queue, https://github.com/michaelcrosato/my-3danimations/blob/main/CONTRIBUTING.md, is not open yet)");
     const s = (await alice.get(d.submissions[0]!.id))!, clip = JSON.parse(s.text) as Clip & { provenance: { intake: Record<string, unknown> } };
     expect([s.content, clip.provenance.intake]).toEqual([contentHash(s.text), { by: "alice, keyed by hand", report: { sensors: "pass", findings: expect.any(Number), qaVersion: "m3a-sensors@1" } }]);
     expect((await call({ do: "submit", on: "stroll.json", by: "alice, keyed by hand" })).verdict).toMatch(/ already kept \(submitted\) on this machine as alice/);
@@ -107,7 +111,7 @@ describe("library submit", () => {
     const rest = (JSON.parse(readFileSync(join(ROOT, "library/sets/QUATERNIUS_3D2DGE/_set.json"), "utf8")) as { sources: Record<string, { rest: Rest }> }).sources.UAL1!.rest;
     put("sway.json", { ...procedural.idleClip({ name: "sway", about: "a slow sway in place" }, rest, { restSrc: "UAL1", id: "MYGAME/Sway" }), tags: ["idle"] });
     const ok = await call({ do: "submit", on: "sway.json", by: "alice" });
-    expect([ok.status, (ok.data as { sent: boolean }).sent]).toEqual(["ok", true]);
+    expect([ok.status, (ok.data as { submissions: unknown[] }).submissions.length, await sent()]).toEqual(["ok", 1, n + 1]);
   });
   it("sends no clip that never moves unless a tag says it is a held pose (F.13); an improvement of a clip that never moved either may keep it", async () => {
     const rest = (JSON.parse(readFileSync(join(ROOT, "library/sets/QUATERNIUS_3D2DGE/_set.json"), "utf8")) as { sources: Record<string, { rest: Rest }> }).sources.UAL1!.rest;
@@ -148,10 +152,13 @@ describe("library submit", () => {
   });
   it("on the hosted store says it was sent and that the checker takes it next, with no line about sending it on", async () => {
     const hosted: IntakeStore = { ...co.store("contributor", "erin"), backend: "supabase" }, r2 = new Registry([libraryTool(() => ({ store: hosted, today: () => TODAY }))]);
+    // status on an empty store says where a submission goes: sent from the hosted one, kept on this machine by the local
+    const empty = new Registry([libraryTool(() => ({ store: co.store("contributor", "fay"), today: () => TODAY }))]);
+    expect([(await r2.call("library", {}, { host: co.host })).next, (await empty.call("library", {}, { host: co.host })).next]).toEqual(["`library submit <a clip or recipe>` sends one", "`library submit <a clip or recipe>` keeps one on this machine"]);
     put("lope.json", gait({ ...STROLL, name: "lope", speed: 125 }));
     const r = await r2.call("library", { do: "submit", on: "lope.json", by: "erin" }, { host: co.host });
-    expect([r.status, r.verdict, r.lines.length]).toEqual(["ok", expect.stringMatching(/^library submit: s-[0-9a-f]{16}@[0-9a-f]{12} sent as erin, clip; the checker takes it next$/), 1]);
-    expect(r.lines.join("\n")).not.toMatch(/this machine|M3A_SUPABASE_URL/);
+    expect([r.status, (r.data as { sent: boolean }).sent, r.verdict, r.lines.length]).toEqual(["ok", true, expect.stringMatching(/^library submit: s-[0-9a-f]{16}@[0-9a-f]{12} sent as erin, clip; the checker takes it next$/), 1]);
+    expect(r.lines.join("\n")).not.toMatch(/this machine|M3A_SUPABASE_URL|issue/);
   });
   it("warns of no opt-in pack a CC0 submission doesn't touch; a clip under CC BY keeps the cc-by warning alone", async () => {
     const NO = (t: string) => `library: no ${t} set is installed: the ${t} sets ship apart from the CC0 default pack (D10); npm install @m3a/library-${t}`;
