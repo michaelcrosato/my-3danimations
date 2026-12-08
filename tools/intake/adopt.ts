@@ -1,6 +1,6 @@
 // The adopt bot (PLAN.md §5.9, WP-9.1a): it commits what the owner adopted. It acts only on adoptions recorded by the
-// owner's identity (the store's owner, a fixed id: the local store's reviewer, the hosted one's auth.uid(); never a
-// name a record carries), one at a time: it rechecks the submission's content hash against the decision's, writes the
+// owner's identity (the store's owner, a fixed id: the local store's reviewer, the hosted one's OWNER, a GitHub id,
+// D156; never a name a record carries), one at a time: it rechecks the submission's content hash against the decision's, writes the
 // clip through @m3a/library's writer into its set (its tier's intake set, or with `improves` over the clip it improves,
 // a new version of it) with its catalog row, facts, quality and provenance (the intake's, with the submission it came
 // from) and the owner's approval with its motion hash, regenerates in that checkout the library's derived files with

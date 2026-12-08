@@ -127,8 +127,8 @@ describe("test:changed", () => {
     expect(suites("bench/graders/bones.ts")).toEqual(expect.arrayContaining(["bench/graders/B1", "bench/graders/B8", "bench/runner"]));
     expect(suites("tools/doctrine/budgets.ts")).toEqual(expect.arrayContaining(["tools/doctrine", "tools/skill"]));
   });
-  it("runs the intake's tests for the intake service: its function, its SQL, its schemas", () => {
-    for (const f of ["services/intake/functions/submit/handler.ts", "services/intake/migrations/20261019120000_intake.sql", "services/intake/schemas/queue.schema.json"]) expect(suites(f), f).toContain("packages/tools/test");
+  it("runs the intake's tests for the intake service: its Worker, its migrations, its schemas", () => {
+    for (const f of ["services/intake/src/worker.ts", "services/intake/migrations/0001_intake.sql", "services/intake/schemas/queue.schema.json"]) expect(suites(f), f).toContain("packages/tools/test");
   });
   it("runs the workflow tests for a workflow", () => {
     expect(suites(".github/workflows/ci.yml")).toEqual(["tools/intake", "tools/release"]);

@@ -23,5 +23,5 @@ export function motionOfText(kind: Kind, text: string): string | null {
 }
 
 /** A submission's id: "s-" and the first 16 hex digits of the SHA-256 of its contributor, a newline and its content
- *  hash. The submit function (services/intake/functions/submit) makes the same. */
+ *  hash. The intake Worker's submit handler (services/intake/src/handler.ts) makes the same. */
 export const submissionId = (contributor: string, content: string): string => `s-${recipe.sha256(`${contributor}\n${content}`).slice(0, 16)}`;

@@ -1,8 +1,8 @@
 # CI (PLAN.md §6, WP-0.5): T0 and T1 on every push (T1 in two parts side by side, D148), T2 on pull requests (and beside
 # it the rate sweep in full, D126, and the other three.js candidate's pin test), a gate's command set by manual dispatch
 # (the gates that run no benchmark agent: G4, G6, G7 and G9 run theirs through the claude CLI, in a session), and,
-# dispatched with the gate `intake-contract`, the intake store's contract suite against O8's linked project (G9's hosted
-# proof): the secret M3A_INTAKE_SUPABASE reaches that one step alone. Each dispatched gate has a concurrency group of
+# dispatched with the gate `intake-contract`, the intake store's contract suite against O8's deployed Worker (G9's
+# hosted proof, D156): the secret M3A_INTAKE_HOSTED reaches that one step alone. Each dispatched gate has a concurrency group of
 # its own, so dispatching one never cancels another's run.
 # Actions are pinned by commit SHA (principle 9); the comment names the release. The jobs that install Playwright's
 # browser run on ubuntu-24.04 (D155): ubuntu-latest became 26.04, where Playwright 1.56.1 installs no browser. T1, T2
@@ -199,7 +199,7 @@ jobs:
           if-no-files-found: ignore
 
   intake-contract:
-    name: The intake's contract on O8's project (manual dispatch)
+    name: The intake's contract on O8's deployed Worker (manual dispatch)
     if: github.event_name == 'workflow_dispatch' && inputs.gate == 'intake-contract'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -212,10 +212,10 @@ jobs:
           node-version: 24.21.0
           cache: npm
       - run: npm ci --ignore-scripts
-      # the project's JSON ({ url, apikey, service, owner, a, b, impostor }, packages/tools/test/intake-contract.test.ts):
+      # the Worker's JSON ({ url, checker, owner, a, b, impostor }, packages/tools/test/intake-contract.test.ts):
       # unset, the run fails rather than skip, since a dispatch asks for the hosted proof
       - run: |
-          [ -n "$M3A_INTAKE_SUPABASE" ] || { echo "::error::the secret M3A_INTAKE_SUPABASE is unset: link O8's project first (PLAN.md §5.9)"; exit 1; }
+          [ -n "$M3A_INTAKE_HOSTED" ] || { echo "::error::the secret M3A_INTAKE_HOSTED is unset: deploy O8's Worker first (services/intake/README.md)"; exit 1; }
           npx vitest run packages/tools/test/intake-contract.test.ts
         env:
-          M3A_INTAKE_SUPABASE: ${{ secrets.M3A_INTAKE_SUPABASE }}
+          M3A_INTAKE_HOSTED: ${{ secrets.M3A_INTAKE_HOSTED }}

@@ -188,9 +188,10 @@ function stagePackage(name: (typeof PACKAGES)[number], dir: string, sets: readon
       mkdirSync(dirname(to), { recursive: true });
       writeFileSync(to, jsSpecifiers(stripTypeScriptTypes(readFileSync(join(src, d, f), "utf8"), { mode: "strip" })));
     }
-    // declarations: the package's project writes src/'s into dist/types/; the tests' project the other directories'
+    // declarations: the package's project writes src/'s into dist/types/; the tests' project the other directories'.
+    // Only a source's own: `tsc -b` leaves a renamed or deleted source's behind (intake/supabase.d.ts, D156)
     const types = d === "src" ? join(src, "dist/types") : join(ROOT, ".cache/tsc/tests/packages", name, d);
-    for (const f of walk(types).filter((x) => x.endsWith(".d.ts"))) {
+    for (const f of walk(types).filter((x) => x.endsWith(".d.ts") && existsSync(join(src, d, x.replace(/\.d\.ts$/, ".ts"))))) {
       const to = join(dir, "dist", d === "src" ? "" : d, f);
       mkdirSync(dirname(to), { recursive: true });
       writeFileSync(to, jsSpecifiers(readFileSync(join(types, f), "utf8")));

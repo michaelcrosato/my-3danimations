@@ -6288,3 +6288,47 @@ michaelcrosato/my-3danimations#1 to #3 and asked for its execution on 2026-10-11
 - **Open:** move to 26.04 with a Playwright that supports it, before GitHub retires ubuntu-24.04.
 - **Answered:** no: made without a response, to review (the owner asked to merge, and T2 can't start without it).
 - **Landed in:** 0.65.0 (unreleased, so no version of its own)
+
+## D156 · 2026-12-08 · O8 moves to Cloudflare: the intake is a Worker and its D1 database (WP-F.28)
+
+- **Principle:** 15 (one intake queue, the repository the library), §5.9, D20
+- **Call:** the owner, 2026-12-08: "we don't use vercel and supabase anymore, we now centralized everything with
+  cloudflare". O8's store is now a Cloudflare Worker (`services/intake/`), the only door to a D1 database. The
+  Supabase project `m3a-intake` (D138) was never linked and held no submissions, so nothing moves; its schema, edge
+  function, SQL test and the `supabase` backend are gone, and `@m3a/tools` has no store client to depend on. It
+  supersedes, for the hosted store: D20's and D110's Supabase (the free tier, its pause), D137's and D138's connector
+  steps, D147's Postgres 16 for the SQL test. D149 stands: the site is hosted nowhere; a host for it, if one comes back,
+  is Cloudflare, the owner's call.
+- **Design** (each point held by a test):
+  - **Who:** a contributor key in `x-m3a-key` (stored as SHA-256, revocable, at most 20 live) submits and reads its own
+    submissions, which fixes the old design's gap where `m3a library status` needed a second, session token. The
+    checker's and the owner's tokens are Worker secrets, compared by SHA-256; one under 32 characters counts as unset.
+    The owner is `OWNER`, `github:<numeric id>`, never a login.
+  - **Sign-in** with GitHub through the Worker, with no cookie: the page keeps a verifier in sessionStorage and sends its
+    SHA-256 challenge; the callback hands back a one-time grant in the URL's fragment; the page trades grant and
+    verifier for an hour's session token, kept in memory. State, grant and session are stored hashed; only the pages in
+    `PAGE_ORIGINS` may start a sign-in or get CORS.
+  - **The store:** the day's limit (20) is one conditional insert, so racing requests can't pass it (26 at once: 20
+    accepted, 6 refused); a decision and its state change are one D1 batch, a transaction; the checker's move is a
+    compare-and-set on the state it read. SQLite triggers refuse what no request may do: a changed text, a move outside
+    the table, a revived key, a changed or deleted decision.
+  - **Testing** needs no Cloudflare: Node's SQLite stands in for D1 (`packages/tools/test/intake-d1.ts`) and the Worker
+    runs in-process; the contract suite runs on `hosted` that way. Run on workerd (`wrangler@4.151.2 dev --local`), the
+    Worker showed two faults the Node run couldn't: a named export of the entry that isn't a handler (workerd refuses to
+    start), and a compatibility date past the pinned wrangler's workerd (2026-10-26). The entry (`src/index.ts`) now
+    exports its handler alone and the date is 2026-10-26; a test holds both.
+- **Limits** (Cloudflare's pages, read 2026-12-08): Workers Free, 100,000 requests a day, 10 ms of CPU and 50
+  subrequests a request; D1 Free, 5 million rows read and 100,000 written a day, 500 MB a database, 5 GB an account,
+  and a `batch` runs as one transaction. The pages don't list triggers as a feature but mention creating them;
+  workerd's D1 ran all six. At 20 submissions a contributor a day and the checker every 15 minutes, the free plan holds.
+- **Deploying** is the owner's: which Cloudflare account (52in1's, or the one the session's connector reaches, which
+  is empty), a GitHub OAuth app, the Worker's secrets, the repository's Actions secrets (`M3A_INTAKE_URL`,
+  `M3A_INTAKE_CHECKER_TOKEN`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`) and the contributor page's build.
+  `intake-deploy.yml` runs only when dispatched. `services/intake/README.md` is the runbook. The Supabase project and
+  the Vercel records are the owner's to delete (HANDOFF).
+- **Why:** the owner's platform; a Worker in front of D1 keeps the one-door rule with no row-level policies to get
+  right, and the queue still loses no library data if it goes (the repository is the library).
+- **Open:** deploy (the owner's account and secrets), then run the contract suite against it in Actions
+  (`M3A_INTAKE_HOSTED`) for G9.
+- **Answered:** the move, by the owner; the design without a response, to review.
+- **Landed in:** 0.66.0

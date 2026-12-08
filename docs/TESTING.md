@@ -76,8 +76,7 @@ Ask testers to keep their game's code and secrets out of it: the report is about
 
 ## What doesn't work yet: don't ask it of testers
 
-- **Sending clips to the owner.** The hosted intake (`m3a-intake` on Supabase) doesn't resolve (checked 2026-12-08),
-  and its sign-in was never set up, so `m3a library submit` only writes to the tester's own `.cache/intake/`. Nothing
+- **Sending clips to the owner.** The hosted intake (a Cloudflare Worker, D156) isn't deployed yet, so `m3a library submit` only writes to the tester's own `.cache/intake/`. Nothing
   reaches the owner. Ask for the report instead.
 - **Installing by name.** `npm install @m3a/tools` fails (404) until npm publishing, and `npx m3a` outside an install
   would run whatever npm holds under the name `m3a` (nobody has claimed it yet, so today it fails).

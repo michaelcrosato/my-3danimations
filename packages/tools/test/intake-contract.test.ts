@@ -1,18 +1,22 @@
 // The intake store's contract suite (PLAN.md §5.9, WP-8.2a): one set of cases every IntakeStore backend must pass,
 // over a store opened once per role (anonymous, two contributors, one whose name claims the owner's, the checker and
-// the owner). It runs on the `local` backend here, on files under a scratch .cache/intake/ (atomic writes, the lock).
-// On `supabase` it is a deferred proof (G9, once O8's project is linked): set M3A_INTAKE_SUPABASE to the project's
-// JSON ({ url, apikey, service, owner, a, b, impostor }, each role a { token, key?, id? }) in Actions and it runs there,
-// again on every run: its texts carry the run's nonce (GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT, else the clock), since a
-// text sent again is the submission already there, decided or bounced by the run before. There `agent` submits with
-// `a`'s contributor key alone, no token, as an agent does (§5.9).
+// the owner). It runs on the `local` backend, on files under a scratch .cache/intake/ (atomic writes, the lock), and
+// on `hosted`, the intake Worker (services/intake/src/worker.ts, D156) in this process on a stand-in for D1 over
+// node:sqlite (./intake-d1.ts) with the schema's migrations applied. On the deployed Worker it is a deferred proof
+// (G9, once O8's Worker is deployed): set M3A_INTAKE_HOSTED to its JSON ({ url, checker, owner, a, b, impostor }: the
+// checker's and owner's tokens, each contributor a { key, id }) in Actions and it runs there, again on every run: its
+// texts carry the run's nonce (GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT, else the clock), since a text sent again is the
+// submission already there, decided or bounced by the run before. `agent` submits with `a`'s contributor key alone,
+// as an agent does (§5.9); on the hosted store every contributor is its key.
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serialize, type Clip } from "@m3a/core";
-import { afterAll, describe, expect, it } from "vitest";
-import { contentHash, IntakeError, localStore, MAX_BYTES, motionHash, submissionId, supabaseStore, type IntakeStore } from "../src/intake/index.ts";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { contentHash, hostedStore, IntakeError, localStore, MAX_BYTES, motionHash, submissionId, type IntakeStore } from "../src/intake/index.ts";
 import { intakeFiles } from "../src/node/intake.ts";
+import { CHECKER, OWNER, seedKey, testEnv, workerFetch } from "./intake-d1.ts";
+import { sha256 } from "../../../services/intake/src/handler.ts";
 
 /** One backend's stores, a role each, over one store; `a` and `b` are the contributors' identities. */
 interface Stores {
@@ -38,27 +42,41 @@ function local(): Stores {
   return { anon: as("anon"), a: as("contributor", "alice"), b: as("contributor", "bob"), impostor: as("contributor", "owner"), agent: as("contributor", "alice"), checker: as("checker"), owner: as("owner"), ids: { a: "alice", b: "bob" } };
 }
 
-/** The hosted backend from M3A_INTAKE_SUPABASE, or null (the deferred proof). */
-function hosted(): (() => Stores) | null {
-  const env = process.env.M3A_INTAKE_SUPABASE;
+/** The hosted backend in this process: the Worker on a fresh stand-in D1, its contributors' keys added for alice
+ *  (github:1001), bob (github:1002) and one whose GitHub login claims the owner's (github:1003). */
+async function worker(): Promise<Stores> {
+  const env = testEnv(), f = workerFetch(env, () => new Date("2026-10-19T12:00:00Z")), url = "https://intake.test";
+  const keys = { a: "key-alice-0123456789abcdef", b: "key-bob-0123456789abcdef", impostor: "key-owner-0123456789abcdef" };
+  for (const [k, uid] of [[keys.a, "github:1001"], [keys.b, "github:1002"], [keys.impostor, "github:1003"]] as const) seedKey(env, uid, await sha256(k));
+  const as = (o: { key?: string; token?: string } = {}) => hostedStore({ url, fetch: f, ...o });
+  return { anon: as(), a: as({ key: keys.a }), b: as({ key: keys.b }), impostor: as({ key: keys.impostor }), agent: as({ key: keys.a }), checker: as({ token: CHECKER }), owner: as({ token: OWNER }), ids: { a: "github:1001", b: "github:1002" } };
+}
+
+/** The deployed hosted backend from M3A_INTAKE_HOSTED, or null (the deferred proof). */
+function deployed(): (() => Stores) | null {
+  const env = process.env.M3A_INTAKE_HOSTED;
   if (!env) return null;
-  type R = { token?: string; key?: string; id?: string };
-  const c = JSON.parse(env) as { url: string; apikey: string; service: string; owner: R; a: R; b: R; impostor: R };
-  const as = (r: R = {}) => supabaseStore({ url: c.url, apikey: c.apikey, ...r });
-  return () => ({ anon: as(), a: as(c.a), b: as(c.b), impostor: as(c.impostor), agent: as({ key: c.a.key }), checker: as({ token: c.service }), owner: as(c.owner), ids: { a: c.a.id!, b: c.b.id! } });
+  type C = { key: string; id: string };
+  const c = JSON.parse(env) as { url: string; checker: string; owner: string; a: C; b: C; impostor: C };
+  const as = (o: { key?: string; token?: string } = {}) => hostedStore({ url: c.url, ...o });
+  return () => ({ anon: as(), a: as({ key: c.a.key }), b: as({ key: c.b.key }), impostor: as({ key: c.impostor.key }), agent: as({ key: c.a.key }), checker: as({ token: c.checker }), owner: as({ token: c.owner }), ids: { a: c.a.id, b: c.b.id } });
 }
 
 /** A library clip's text with its description `tag`ged, so each case sends new text of the same motion; on the hosted
  *  store with the run's nonce too, so each run sends new text. */
 const WALK = JSON.parse(readFileSync(join(import.meta.dirname, "../../../library/sets/QUATERNIUS_3D2DGE/Walk_Loop.json"), "utf8")) as Clip;
-const NONCE = process.env.M3A_INTAKE_SUPABASE ? ` ${process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_RUN_ID}.${process.env.GITHUB_RUN_ATTEMPT ?? 1}` : Date.now()}` : "";
+const NONCE = process.env.M3A_INTAKE_HOSTED ? ` ${process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_RUN_ID}.${process.env.GITHUB_RUN_ATTEMPT ?? 1}` : Date.now()}` : "";
 const clipText = (tag: string): string => serialize({ ...WALK, desc: `walks (${tag}${NONCE})` });
 const refusal = async (p: Promise<unknown>): Promise<string> => p.then(() => "resolved", (e: unknown) => (e instanceof IntakeError ? e.code : `not an IntakeError: ${String(e)}`));
 
 /** The contract's cases on the stores `open` gives. */
-function contract(name: string, open: () => Stores): void {
+function contract(name: string, open: () => Stores | Promise<Stores>): void {
   describe(`the intake store's contract on ${name}`, () => {
-    const s = open(), date = "2026-10-19";
+    let s!: Stores;
+    const date = "2026-10-19";
+    beforeAll(async () => {
+      s = await open();
+    });
     /** A submission of `a`'s, moved by the checker to awaiting review. */
     const queued = async (tag: string) => {
       const x = await s.a.submit({ kind: "clip", text: clipText(tag) });
@@ -141,6 +159,7 @@ function contract(name: string, open: () => Stores): void {
 }
 
 contract("local", local);
-const hostedStores = hosted();
-if (hostedStores) contract("supabase", hostedStores);
-else it.skip("the intake store's contract on supabase: a deferred proof (G9, once O8's project is linked; set M3A_INTAKE_SUPABASE)", () => {});
+contract("hosted (the Worker on a stand-in D1)", worker);
+const deployedStores = deployed();
+if (deployedStores) contract("hosted (the deployed Worker)", deployedStores);
+else it.skip("the intake store's contract on the deployed Worker: a deferred proof (G9, once O8's Worker is deployed; set M3A_INTAKE_HOSTED)", () => {});

@@ -517,12 +517,12 @@ The plan proceeds on these defaults and escalates the hard-to-undo ones when it 
 |---|---|---|
 | O1 | The code license | **Answered: MIT** (the owner, 2026-10-11), matching my-3d2dge |
 | O2 | Package names and publishing (npm, crates, release assets, a public benchmark) | Build everything, publish nothing; working names `@m3a/*` and `m3a` |
-| O3 | A Vercel project for previews | `vercel.json` prepared; you link the repo. **Answered: linked, then dropped by the owner** (2026-11-02, D149) |
+| O3 | A Vercel project for previews | `vercel.json` prepared; you link the repo. **Answered: linked, then dropped by the owner** (2026-11-02, D149); hosting moved to Cloudflare (2026-12-08, D156) |
 | O4 | Buying Quaternius UAL1 Pro ($9.99) and UAL2 Source ($14.99), both CC0 | Free editions only |
 | O5 | External generative services (cost, keys, output terms) | None; the socket ships with a mock. NVIDIA Kimodo is the first candidate worth approving |
 | O6 | CC BY content (100STYLE) | Accept it, in its own opt-in set with a credits tool; CC0 is the default pack |
 | O7 | Who adopts library contributions | **Answered: you adopt every clip**, after the automated checks (2026-10-11) |
-| O8 | Where submissions and reviews are stored | **Answered: a Supabase project, free tier** (2026-10-11); a local store stands in until it's linked |
+| O8 | Where submissions and reviews are stored | **Answered: Cloudflare**, a Worker and its D1 database on the free plan (2026-12-08, D156), replacing the Supabase project (2026-10-11), which was never linked; a local store stands in until it's deployed |
 | O9 | Acting in other repositories (switching my-3dge's animator WPs 3.4–3.7 and its Phase 8 to this package; certification in shardfall) | Propose, don't act |
 | O10 | Keys for other vendors' models in the benchmark (GPT, Gemini and others) | Claude models only |
 | O11 | Rights to the code and data carried from riftlight, shardfall and my-3d2dge-2, which have no repository license file | **Answered: MIT, granted by their author** (the owner, 2026-10-11); third-party clips keep their per-set licenses (D10) |

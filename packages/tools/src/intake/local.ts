@@ -1,7 +1,7 @@
 // The `local` IntakeStore backend (PLAN.md §5.9, WP-8.2a): one JSON record a submission (`<id>.json`), kept through a
 // StoreFiles (the Node entry's are files under .cache/intake/, written atomically, behind a lock file), used by tests,
-// CI, the benchmark and every WP until O8's hosted project is linked. It holds itself to the same roles as the hosted
-// store's row-level security: the role is the store's, given when it is opened, never read from a record or a name.
+// CI, the benchmark and every WP until O8's hosted queue is deployed. It holds itself to the same roles as the hosted
+// store's Worker: the role is the store's, given when it is opened, never read from a record or a name.
 // Dates come from the clock it is given; nothing it hashes reads one.
 import { contentHash, motionOfText, submissionId } from "./hash.ts";
 import { CHECKER_MOVES, IntakeError, VERDICTS, checkInput, isHash, isSubmissionId, type Decision, type IntakeStore, type ListFilter, type Role, type State, type Submission } from "./types.ts";
@@ -53,7 +53,7 @@ export function localStore(o: LocalOptions): IntakeStore {
   const { files, role } = o, who = role === "contributor" || role === "owner" ? (o.id ?? role) : role;
   if (role === "contributor" && !o.id) throw new IntakeError("E_INPUT", "a contributor's store names its accountable identity (id)");
   const only = (r: Role, what: string) => {
-    if (role === "anon") throw new IntakeError("E_ROLE", "anonymous gets nothing from the intake store; sign in (a contributor key, the checker's service key or the owner's session)");
+    if (role === "anon") throw new IntakeError("E_ROLE", "anonymous gets nothing from the intake store; sign in (a contributor key, the checker's token or the owner's)");
     if (role !== r) throw new IntakeError("E_ROLE", `only ${r === "owner" ? "the owner" : r === "checker" ? "the checker" : "a contributor"} ${what}; this store acts as the ${role}`);
   };
   const load = (id: string): Submission | null => {

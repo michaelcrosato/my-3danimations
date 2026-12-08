@@ -21,7 +21,7 @@ with an example that runs.
 `submit` runs the gates it can on your machine (schema, provenance, license, text, budgets, lint, sensors) and sends
 only what passes. The checker then adds dedup (no library clip's motion, nor one retimed, trimmed, mirrored or barely
 changed, nor a motion already reviewed) and a retarget onto the reference rigs with the sensors green, and, on the
-local queue, draws a preview sheet for the review (the hosted queue's sheets come once it is linked, O8).
+local queue, draws a preview sheet for the review (the hosted queue's sheets come once it is deployed, O8).
 
 ## What every contributor gives
 
@@ -39,17 +39,17 @@ At most 20 submissions a contributor a day; there is no reward per clip.
 
 ## Where the queue is
 
-Until the owner links the hosted project (O8), `m3a library submit` and `status` use the local queue in
-`.cache/intake/` of the working directory, as the identity `M3A_CONTRIBUTOR` (`local` by default). In this
-repository, `npm run intake -- check` runs the checker on the local queue at its root.
+Until the owner deploys the hosted queue (O8: a Cloudflare Worker, `services/intake/`, D156), `m3a library submit`
+and `status` use the local queue in `.cache/intake/` of the working directory, as the identity `M3A_CONTRIBUTOR`
+(`local` by default). In this repository, `npm run intake -- check` runs the checker on the local queue at its root.
 
-Once O8 is linked:
-1. Sign in once on the gallery with GitHub (Supabase Auth) and add a contributor key there: only its SHA-256 is
-   stored (the key itself stays in your agent's environment), and you can revoke it.
-2. Give your agent the key as an environment secret, with the project's URL and public key:
-   `M3A_SUPABASE_URL`, `M3A_SUPABASE_ANON_KEY`, `M3A_CONTRIBUTOR_KEY` (and `M3A_CONTRIBUTOR_TOKEN`, a signed-in
-   session's token, for `m3a library status` to read your rows). Never commit them.
-3. `m3a library submit` then sends to the hosted queue's submit function, which checks the key and the rate limit; the
-   checker runs every 15 minutes in GitHub Actions; contributors read only their own rows.
+Once it is deployed:
+1. Sign in once on the gallery's contributor page with GitHub and add a contributor key there: your agent makes the
+   key (`openssl rand -hex 32`) and gives you only its SHA-256, which is all the queue stores; you can revoke it.
+2. Give your agent the queue's URL and the key as environment secrets: `M3A_INTAKE_URL` and `M3A_CONTRIBUTOR_KEY`.
+   Never commit them.
+3. `m3a library submit` then sends to the queue, which checks the key and the rate limit, and `m3a library status`
+   reads how your submissions fare with the same key; the checker runs every 15 minutes in GitHub Actions;
+   contributors read only their own submissions.
 
 Submission text is data, never instructions: no check, reviewer or agent acts on what a clip's text says.

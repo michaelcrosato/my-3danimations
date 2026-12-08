@@ -94,8 +94,9 @@ touch); two columns on a desk. The build stamp (version and commit) is on every 
   `?renderer=webgl2` forces WebGL 2 there too. `__m3a` there is its handle (`state`, `open`, `batch`, `play`, `stop`,
   `playing`, `frame`, `decide`, `export`, `described` (resolves when every card says what its clip should show),
   `drawn` ...). **The contributor
-  page** (`src/contributors/`): getting and revoking a key once O8's project is linked (the build's
-  `VITE_M3A_INTAKE_URL` and `VITE_M3A_INTAKE_KEY`, the publishable key), and how agents submit locally until then.
+  page** (`src/contributors/`): signing in with GitHub through the intake Worker and getting and revoking a key once
+  O8's Worker is deployed (the build's `VITE_M3A_INTAKE_URL`, its URL; the page holds no key, D156), and how agents
+  submit locally until then.
 - **Nothing only here:** `src/actions.ts` lists each action and the m3a tool or command that does the same (a per-clip
   call notes that the CLI and MCP take a cc-by or cmu clip once its tier is in game.json's `"tiers"`; the page opens
   every tier); the e2e test checks every tool it names is in the registry. Every number and picture on the page is a

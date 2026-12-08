@@ -37,7 +37,7 @@ export const IN_PLACE = 0.25;
 const DAY = "2026-10-19";
 /** The environment the hosted store is reached with, and the local store's contributor name, left out of every m3a
  *  call here: the benchmark's queue is the local one, its contributor `local`. */
-const HOSTED = ["M3A_SUPABASE_URL", "M3A_SUPABASE_ANON_KEY", "M3A_SUPABASE_SERVICE_ROLE_KEY", "M3A_CONTRIBUTOR_KEY", "M3A_CONTRIBUTOR_TOKEN", "M3A_CONTRIBUTOR"];
+const HOSTED = ["M3A_INTAKE_URL", "M3A_INTAKE_CHECKER_TOKEN", "M3A_CONTRIBUTOR_KEY", "M3A_CONTRIBUTOR"];
 
 let opened: Promise<Checker> | undefined;
 /** The checker on the repository's library with the reference rigs bound, opened once a process. */

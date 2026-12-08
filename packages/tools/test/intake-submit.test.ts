@@ -1,13 +1,15 @@
-// The submit function (services/intake/functions/submit, WP-8.2a) with its store injected, no network: a contributor
-// key checked by its hash (missing, unknown and revoked refused), the size and rate limits, the insert and its id and
-// content hash (hash.ts's), a repeat answered with the row already there, and a failing store answered 500 naming no
-// secret. Then the `supabase` IntakeStore's client against that handler and a fake PostgREST: what it sends, and the
-// SQL's "E_CODE: message" refusals and HTTP statuses read back as IntakeErrors.
+// The intake Worker's submit handler (services/intake/src/handler.ts, WP-8.2a, D156) with its store injected, no
+// network: a contributor key checked by its hash (missing, unknown and revoked refused), the size and rate limits, the
+// insert and its id and content hash (hash.ts's), a repeat answered with the row already there, and a failing store
+// answered 500 naming no secret; then on its D1 store (./intake-d1.ts's stand-in). Then the `hosted` IntakeStore's
+// client: what it sends, and the Worker's "E_CODE: message" refusals and HTTP statuses read back as IntakeErrors.
 import { describe, expect, it } from "vitest";
-import { handle, MAX_BYTES as FN_MAX_BYTES, PER_DAY, restStore, sha256, type SubmissionRow, type SubmitDeps, type SubmitStore } from "../../../services/intake/functions/submit/handler.ts";
-import { contentHash, IntakeError, MAX_BYTES, submissionId, supabaseStore } from "../src/intake/index.ts";
+import { handle, MAX_BYTES as FN_MAX_BYTES, PER_DAY, sha256, type SubmissionRow, type SubmitDeps, type SubmitStore } from "../../../services/intake/src/handler.ts";
+import { d1SubmitStore } from "../../../services/intake/src/store.ts";
+import { contentHash, hostedOwner, hostedStore, IntakeError, MAX_BYTES, motionOfText, submissionId } from "../src/intake/index.ts";
+import { seedKey, testEnv } from "./intake-d1.ts";
 
-const UID = "6f1c2a7e-3b9d-4c2e-9a51-0d4e8b7f1a23", KEY = "m3a_test_key_alice", OLD = "m3a_test_key_alice_revoked";
+const UID = "github:1001", KEY = "m3a_test_key_alice", OLD = "m3a_test_key_alice_revoked";
 const NOW = new Date("2026-10-19T12:00:00Z");
 
 /** A store in memory: one live key and one revoked (their hashes), the rows, and how many a contributor sent today. */
@@ -26,7 +28,7 @@ async function memory(sentToday = 0) {
   };
   return { store, rows, seen, keys };
 }
-const post = (body: unknown, key: string | null = KEY) => new Request("https://x.supabase.co/functions/v1/submit", { method: "POST", headers: { "content-type": "application/json", ...(key ? { "x-m3a-key": key } : {}) }, body: typeof body === "string" ? body : JSON.stringify(body) });
+const post = (body: unknown, key: string | null = KEY) => new Request("https://intake.test/submit", { method: "POST", headers: { "content-type": "application/json", ...(key ? { "x-m3a-key": key } : {}) }, body: typeof body === "string" ? body : JSON.stringify(body) });
 const answer = async (res: Response) => [res.status, (await res.json()) as Record<string, unknown>] as const;
 const TEXT = '{"format":"2.0","id":"INTAKE/Walk","keys":[]}';
 
@@ -54,7 +56,7 @@ describe("the submit function", () => {
       [post({ kind: "glb", text: TEXT }), deps, 400, /^E_INPUT: kind is/],
       [post({ ...ok, improves: "walk" }), deps, 400, /^E_INPUT: improves names a library clip/],
       [post({ ...ok, motion: "abc" }), deps, 400, /^E_INPUT: motion is the clip's motion hash/],
-      [new Request("https://x.supabase.co/functions/v1/submit"), deps, 405, /^E_INPUT: POST a submission/],
+      [new Request("https://intake.test/submit"), deps, 405, /^E_INPUT: POST a submission/],
     ];
     for (const [req, d, status, error] of cases) {
       const [s, body] = await answer(await handle(req, d));
@@ -76,7 +78,7 @@ describe("the submit function", () => {
         c.enqueue(chunk);
       },
     });
-    const req = new Request("https://x.supabase.co/functions/v1/submit", { method: "POST", headers: { "x-m3a-key": KEY }, body, duplex: "half" } as RequestInit);
+    const req = new Request("https://intake.test/submit", { method: "POST", headers: { "x-m3a-key": KEY }, body, duplex: "half" } as RequestInit);
     expect(req.headers.get("content-length")).toBeNull();
     const [status, out] = await answer(await handle(req, { store: (await memory()).store, now: () => NOW }));
     expect([status, out.error]).toEqual([413, `E_SIZE: the request is over ${2 * MAX_BYTES + 4096} bytes; a submission's text takes at most ${MAX_BYTES}`]);
@@ -91,82 +93,65 @@ describe("the submit function", () => {
     expect(m.rows.size).toBe(1);
   });
 
-  it("runs on the deployed store against PostgREST: the key looked up live, the day counted, the database's rate kept", async () => {
-    // a fake PostgREST over one table each, answering only the filters restStore sends (a revoked key is filtered out)
-    const keys = [{ hash: await sha256(KEY), uid: UID, revoked_at: null }, { hash: await sha256(OLD), uid: UID, revoked_at: "2026-10-18T00:00:00Z" }];
-    const rows: (SubmissionRow & { created_at: string })[] = [], asked: string[] = [];
-    let trigger = false; // the rate trigger: raise E_RATE as the database would for a request that raced past the count
-    const f = (async (input: string | URL | Request, init: RequestInit = {}) => {
-      const url = new URL(String(input)), q = url.searchParams, ok = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-      asked.push(`${init.method ?? "GET"} ${url.pathname}?${q}`);
-      expect(init.headers).toMatchObject({ apikey: "service-key", authorization: "Bearer service-key" });
-      if (url.pathname === "/rest/v1/contributor_keys") return ok(keys.filter((k) => `eq.${k.hash}` === q.get("hash") && (q.get("revoked_at") !== "is.null" || k.revoked_at === null)).map(({ uid }) => ({ uid })));
-      if (url.pathname === "/rest/v1/submissions" && init.method === "POST") {
-        if (trigger) return ok({ code: "P0001", message: "E_RATE: 20 submissions in the last 24 hours, the most a contributor sends; send again tomorrow" }, 400);
-        const row = JSON.parse(String(init.body)) as SubmissionRow;
-        if (rows.some((r) => r.id === row.id)) return ok([], 201);
-        rows.push({ ...row, created_at: NOW.toISOString() });
-        return ok([row], 201);
-      }
-      if (url.pathname === "/rest/v1/submissions") return ok(rows.filter((r) => (!q.get("contributor") || q.get("contributor") === `eq.${r.contributor}`) && (!q.get("created_at") || r.created_at >= q.get("created_at")!.slice(4)) && (!q.get("id") || q.get("id") === `eq.${r.id}`)));
-      return ok({ message: "no such path" }, 404);
-    }) as typeof fetch;
-    const deps: SubmitDeps = { store: restStore("https://x.supabase.co/", "service-key", f), now: () => NOW }, ok = { kind: "clip", text: TEXT };
+  it("runs on D1: the key looked up live, a revoked one refused, the day counted by the insert itself", async () => {
+    const env = testEnv(), deps: SubmitDeps = { store: d1SubmitStore(env.DB, () => NOW), now: () => NOW }, ok = { kind: "clip", text: TEXT };
+    seedKey(env, UID, await sha256(KEY));
+    seedKey(env, UID, await sha256(OLD));
+    env.DB.sql.prepare("update contributor_keys set revoked_at = 1 where hash = ?").run(await sha256(OLD));
     expect((await answer(await handle(post(ok), deps)))[0]).toBe(201);
     expect((await answer(await handle(post(ok), deps)))[0]).toBe(200); // the same text: the row already there
     expect(await answer(await handle(post(ok, OLD), deps))).toEqual([401, { error: expect.stringMatching(/^E_KEY: no such contributor key, or it was revoked/) }]);
-    expect(asked).toContain(`GET /rest/v1/submissions?contributor=eq.${UID}&created_at=gte.2026-10-18T12%3A00%3A00.000Z&select=id&limit=${PER_DAY + 1}`);
-    // at the day's limit: the same text again is still its row (200), a new one refused by the count (429)
-    for (let i = 1; i < PER_DAY; i++) rows.push({ ...rows[0]!, id: `s-${i.toString(16).padStart(16, "0")}` });
+    // at the day's limit: the same text again is still its row (200), a new one refused (429), by the count or by the
+    // insert when a request raced past the count (the handler's count says 0 here, the insert still refuses)
+    const insert = env.DB.sql.prepare("insert into submissions (id, contributor, kind, body, content, state, submitted_on, created_at, updated_at) values (?, ?, 'clip', '{}', ?, 'submitted', '2026-10-19', ?, ?)");
+    for (let i = 1; i < PER_DAY; i++) insert.run(`s-${i.toString(16).padStart(16, "0")}`, UID, "0".repeat(64), NOW.getTime(), NOW.getTime());
     expect(await answer(await handle(post(ok), deps))).toEqual([200, { submission: expect.objectContaining({ id: submissionId(UID, contentHash(TEXT)) }) }]);
     expect((await answer(await handle(post({ kind: "clip", text: `${TEXT}\n` }), deps)))[0]).toBe(429);
-    rows.splice(1);
-    trigger = true;
-    expect(await answer(await handle(post({ kind: "clip", text: `${TEXT} ` }), deps))).toEqual([429, { error: "E_RATE: 20 submissions in the last 24 hours, the most a contributor sends; send again tomorrow" }]);
-    expect(rows).toHaveLength(1);
+    const blind: SubmitStore = { ...deps.store, count: async () => 0 };
+    expect(await answer(await handle(post({ kind: "clip", text: `${TEXT} ` }), { store: blind, now: () => NOW }))).toEqual([429, { error: "E_RATE: 20 submissions in the last 24 hours, the most a contributor sends; send again tomorrow" }]);
+    expect(env.DB.sql.prepare("select count(*) as n from submissions").get()).toEqual({ n: PER_DAY });
   });
 });
 
-describe("the supabase IntakeStore's client", () => {
-  /** A fake project: the submit function served by the handler, PostgREST answering `rest` per path. */
-  const project = async (rest: (url: URL, init: RequestInit) => Response) => {
-    const m = await memory(), sent: { url: string; init: RequestInit }[] = [];
-    const f = (async (input: string | URL | Request, init: RequestInit = {}) => {
-      const url = new URL(String(input));
-      sent.push({ url: String(input), init });
-      return url.pathname === "/functions/v1/submit" ? handle(new Request(url, init), { store: m.store, now: () => NOW }) : rest(url, init);
-    }) as typeof fetch;
-    return { sent, as: (o: { token?: string; key?: string }) => supabaseStore({ url: "https://x.supabase.co/", apikey: "anon-key", fetch: f, ...o }) };
+describe("the hosted IntakeStore's client", () => {
+  /** A fake Worker answering `reply` per request, and what was sent to it. */
+  const worker = (reply: (url: URL, init: RequestInit) => Response) => {
+    const sent: { url: string; init: RequestInit }[] = [];
+    const f = (async (input: string | URL | Request, init: RequestInit = {}) => (sent.push({ url: String(input), init }), reply(new URL(String(input)), init))) as typeof fetch;
+    return { sent, as: (o: { token?: string; key?: string }) => hostedStore({ url: "https://intake.test/", fetch: f, ...o }) };
   };
-  const pg = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  const res = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  const SUB = { id: "s-0123456789abcdef", contributor: UID, kind: "clip", text: TEXT, improves: null, content: contentHash(TEXT), motion: null, state: "adopted", reason: null, report: null, decision: { as: "adopt", hash: contentHash(TEXT), note: "then", by: "github:1000", date: "2026-10-19" }, date: "2026-10-19" };
 
-  it("submits through the function with the key, and reads rows with the caller's token, their latest decision kept", async () => {
-    const row = { id: "s-0123456789abcdef", contributor: UID, kind: "clip", body: TEXT, improves: null, content: contentHash(TEXT), motion: null, state: "adopted", reason: null, report: null, submitted_on: "2026-10-19", decisions: [{ verdict: "archive", hash: contentHash(TEXT), note: "first", decided_by: "o", decided_on: "2026-10-18", decided_at: "2026-10-18T09:00:00Z" }, { verdict: "adopt", hash: contentHash(TEXT), note: "then", decided_by: "o", decided_on: "2026-10-19", decided_at: "2026-10-19T09:00:00Z" }] };
-    const p = await project(() => pg(200, [row]));
-    const made = await p.as({ token: "alice-jwt", key: KEY }).submit({ kind: "clip", text: TEXT });
-    expect(made).toMatchObject({ id: submissionId(UID, contentHash(TEXT)), state: "submitted", reason: null, decision: null });
-    expect(p.sent[0]!.init.headers).toMatchObject({ "x-m3a-key": KEY, apikey: "anon-key" });
-    expect(await p.as({ token: "owner-jwt" }).get(row.id)).toMatchObject({ state: "adopted", decision: { as: "adopt", note: "then", date: "2026-10-19" } });
-    expect(p.sent[1]!.url).toBe(`https://x.supabase.co/rest/v1/submissions?select=${encodeURIComponent("*,decisions(verdict,hash,note,decided_by,decided_on,decided_at)")}&id=eq.s-0123456789abcdef&order=id`);
-    expect(p.sent[1]!.init.headers).toMatchObject({ authorization: "Bearer owner-jwt" });
-    expect(await p.as({ token: "x" }).list({ state: "awaiting review" })).toHaveLength(1);
-    expect(p.sent[2]!.url).toContain("&state=eq.awaiting%20review&order=id");
-    // an agent holds its key alone (§5.9): it submits with no token (the function is deployed with --no-verify-jwt:
-    // services/intake/functions/submit/index.ts), its key the check
-    expect(await p.as({ key: KEY }).submit({ kind: "clip", text: `${TEXT}\n` })).toMatchObject({ state: "submitted" });
-    expect(Object.keys(p.sent.at(-1)!.init.headers as object).map((h) => h.toLowerCase())).not.toContain("authorization");
+  it("submits and reads with the contributor's key, moves and decides with a token, each at its route", async () => {
+    const w = worker((url) => res(200, url.pathname === "/owner" ? { owner: "github:1000" } : url.pathname === "/submissions" ? { submissions: [SUB] } : url.pathname.endsWith("/decide") ? { submission: SUB, applied: true } : { submission: SUB }));
+    expect(await w.as({ key: KEY }).submit({ kind: "clip", text: TEXT, improves: "QUATERNIUS_3D2DGE/Walk_Loop" })).toEqual(SUB);
+    expect([w.sent[0]!.url, w.sent[0]!.init.method, w.sent[0]!.init.headers, JSON.parse(String(w.sent[0]!.init.body))]).toEqual(["https://intake.test/submit", "POST", { "content-type": "application/json", "x-m3a-key": KEY }, { kind: "clip", text: TEXT, improves: "QUATERNIUS_3D2DGE/Walk_Loop", motion: motionOfText("clip", TEXT) }]);
+    expect(await w.as({ key: KEY }).list({ state: "awaiting review", contributor: UID })).toEqual([SUB]);
+    expect(w.sent[1]!.url).toBe("https://intake.test/submissions?state=awaiting+review&contributor=github%3A1001");
+    expect(await w.as({ token: "checker" }).advance(SUB.id, "bounced", { reason: "a foot slides", report: { gates: "fail" } })).toEqual(SUB);
+    expect([w.sent[2]!.url, w.sent[2]!.init.headers, JSON.parse(String(w.sent[2]!.init.body))]).toEqual([`https://intake.test/submissions/${SUB.id}/advance`, { "content-type": "application/json", authorization: "Bearer checker" }, { to: "bounced", reason: "a foot slides", report: { gates: "fail" } }]);
+    expect((await w.as({ token: "owner" }).decide(SUB.id, { as: "adopt", hash: SUB.content, note: "then", date: "2026-10-19" })).applied).toBe(true);
+    expect(w.sent[3]!.url).toBe(`https://intake.test/submissions/${SUB.id}/decide`);
+    expect(await hostedOwner({ url: "https://intake.test", token: "checker", fetch: (i, init) => (w.sent.push({ url: String(i), init: init ?? {} }), Promise.resolve(res(200, { owner: "github:1000" }))) })).toBe("github:1000");
   });
 
-  it("reads the SQL's coded refusals and the API's statuses back as IntakeErrors", async () => {
+  it("reads the Worker's coded refusals and its statuses back as IntakeErrors; a submission it won't show is none", async () => {
     const answers: Record<string, Response> = {
-      "/rest/v1/rpc/decide": pg(400, { code: "P0001", message: "E_STALE: s-0123456789abcdef changed since the decision was made" }),
-      "/rest/v1/submissions": pg(401, { code: "42501", message: "permission denied for table submissions" }),
+      "/submissions/s-0123456789abcdef/decide": res(409, { error: "E_STALE: s-0123456789abcdef changed since the decision was made" }),
+      "/submissions": res(401, { error: "E_ROLE: anonymous gets nothing from the intake store" }),
+      "/submissions/s-0123456789abcdef": res(404, { error: "E_NO_SUBMISSION: no submission this role may read" }),
+      "/submit": res(502, "bad gateway"),
+      "/owner": res(403, "forbidden"),
     };
-    const p = await project((url) => answers[url.pathname]!.clone());
+    const w = worker((url) => answers[url.pathname]!.clone());
     const code = (q: Promise<unknown>) => q.then(() => "resolved", (e: IntakeError) => `${e.code}: ${e.message}`);
-    expect(await code(p.as({ token: "owner" }).decide("s-0123456789abcdef", { as: "adopt", hash: "0".repeat(64), note: "", date: "2026-10-19" }))).toBe("E_STALE: s-0123456789abcdef changed since the decision was made");
-    expect(await code(p.as({}).list())).toMatch(/^E_ROLE: the hosted store refused this role \(permission denied/);
-    expect(await code(p.as({ token: "alice" }).submit({ kind: "clip", text: TEXT }))).toMatch(/^E_KEY: submitting takes a contributor key/);
-    expect(await code(p.as({ key: "revoked" }).submit({ kind: "clip", text: TEXT }))).toMatch(/^E_KEY: no such contributor key/);
+    expect(await code(w.as({ token: "owner" }).decide("s-0123456789abcdef", { as: "adopt", hash: "0".repeat(64), note: "", date: "2026-10-19" }))).toBe("E_STALE: s-0123456789abcdef changed since the decision was made");
+    expect(await code(w.as({}).list())).toBe("E_ROLE: anonymous gets nothing from the intake store");
+    expect(await w.as({ key: KEY }).get("s-0123456789abcdef")).toBeNull();
+    expect(await code(w.as({ key: KEY }).submit({ kind: "clip", text: TEXT }))).toBe("E_STORE: the hosted store answered 502: \"bad gateway\"");
+    expect(await code(hostedOwner({ url: "https://intake.test", token: "x", fetch: (i) => Promise.resolve(answers[new URL(String(i)).pathname]!.clone()) }))).toMatch(/^E_ROLE: the hosted store refused this role/);
+    expect(await code(w.as({ token: "alice" }).submit({ kind: "clip", text: TEXT }))).toMatch(/^E_KEY: submitting takes a contributor key/);
+    expect(await code(hostedStore({ url: "https://intake.test", key: KEY, fetch: () => Promise.reject(new Error("getaddrinfo ENOTFOUND")) }).list())).toMatch(/^E_STORE: the hosted store can't be reached \(getaddrinfo ENOTFOUND\); check M3A_INTAKE_URL/);
   });
 });

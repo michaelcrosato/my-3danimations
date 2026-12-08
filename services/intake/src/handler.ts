@@ -1,13 +1,14 @@
-// The submit function's handler (PLAN.md §5.9, WP-8.2a), a Supabase Edge Function in plain fetch-API TypeScript
-// (Deno runs it; Node's tests call it): POST a submission `{ kind, text, improves?, motion? }` with a contributor key
-// in `x-m3a-key`. It looks the key up by its SHA-256 (keys are stored hashed; a revoked one is refused), refuses a
-// body over the size limit (413; read as a stream and counted, never buffered past it) and a new submission past the
-// contributor's rate (429, a day's count; the database's rate trigger holds it against requests that race past the
-// count), then inserts the submission as `submitted` with its content hash and id (packages/tools/src/intake/hash.ts
-// makes the same) and answers 201, or 200 with the one already there for the same text, at the rate's limit too (a
-// retry is no new submission). `motion` is the client's motion hash, which the checker recomputes.
-// The store is injected: the deployed function's talks to PostgREST with the service role key (restStore); tests
-// give one in memory. Errors answer `{ error: "E_CODE: message" }`, as the IntakeStore reads them.
+// The intake Worker's submit handler (PLAN.md §5.9, WP-8.2a, D156), in plain fetch-API TypeScript (the Worker,
+// services/intake/src/worker.ts, serves it at POST /submit; Node's tests call it): POST a submission
+// `{ kind, text, improves?, motion? }` with a contributor key in `x-m3a-key`. It looks the key up by its SHA-256 (keys
+// are stored hashed; a revoked one is refused), refuses a body over the size limit (413; read as a stream and counted,
+// never buffered past it) and a new submission past the contributor's rate (429, a day's count; the store's insert
+// holds it against requests that race past the count, in one statement), then inserts the submission as `submitted`
+// with its content hash and id (packages/tools/src/intake/hash.ts makes the same) and answers 201, or 200 with the one
+// already there for the same text, at the rate's limit too (a retry is no new submission). `motion` is the client's
+// motion hash, which the checker recomputes.
+// The store is injected: the Worker's is D1 (./store.ts, d1SubmitStore); tests give one in memory. Errors answer
+// `{ error: "E_CODE: message" }`, as the IntakeStore reads them.
 
 /** The most bytes a submission's text may take, as MAX_BYTES in packages/tools/src/intake/types.ts. */
 export const MAX_BYTES = 262_144;
@@ -44,7 +45,7 @@ export interface SubmitDeps {
   limits?: { bytes: number; perDay: number };
 }
 
-/** The SHA-256 of a text's UTF-8 bytes, in hex (WebCrypto, in Deno and Node alike). */
+/** The SHA-256 of a text's UTF-8 bytes, in hex (WebCrypto, in Workers and Node alike). */
 export async function sha256(text: string): Promise<string> {
   const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
   return [...d].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -56,7 +57,7 @@ const HEX64 = /^[0-9a-f]{64}$/, CLIP_ID = /^[A-Z][A-Z0-9_]*\/[A-Za-z0-9_-]+$/;
 
 /** The request's body as text, read as a stream and counted, so a body that declares no length (or a false one) is
  *  never buffered whole: null once it passes `cap` bytes, the rest left unread. */
-async function cappedBody(req: Request, cap: number): Promise<string | null> {
+export async function cappedBody(req: Request, cap: number): Promise<string | null> {
   if (!req.body) return "";
   const reader = req.body.getReader(), utf8 = new TextDecoder();
   let n = 0, text = "";
@@ -116,38 +117,11 @@ async function answer(req: Request, deps: SubmitDeps): Promise<Response> {
   try {
     done = await deps.store.insert(row);
   } catch (err) {
-    // the database holds the rate too (its rate trigger, under a lock): a request racing past the count lands here
+    // the store holds the rate too (its insert counts the day in the same statement): a request racing past the count
+    // lands here
     const rate = /E_RATE: ([^"\\]*)/.exec(String((err as Error).message));
     if (rate) return refuse(429, "E_RATE", rate[1]!);
     throw err;
   }
   return json(done.created ? 201 : 200, { submission: done.row });
-}
-
-/** The deployed function's store: PostgREST at `url` with the service role key (which bypasses row-level security,
- *  so the function itself is the check). */
-export function restStore(url: string, serviceKey: string, f: typeof fetch = fetch): SubmitStore {
-  const base = `${url.replace(/\/+$/, "")}/rest/v1`, headers = { apikey: serviceKey, authorization: `Bearer ${serviceKey}`, "content-type": "application/json" };
-  const get = async <T>(path: string): Promise<T> => {
-    const res = await f(`${base}${path}`, { headers });
-    if (!res.ok) throw new Error(`E_STORE: ${res.status} ${await res.text()}`);
-    return (await res.json()) as T;
-  };
-  const one = async (id: string) => (await get<SubmissionRow[]>(`/submissions?id=eq.${id}`))[0] ?? null;
-  return {
-    async contributor(hash) {
-      const rows = await get<{ uid: string }[]>(`/contributor_keys?hash=eq.${hash}&revoked_at=is.null&select=uid`);
-      return rows[0]?.uid ?? null;
-    },
-    async count(uid, since) {
-      return (await get<unknown[]>(`/submissions?contributor=eq.${uid}&created_at=gte.${encodeURIComponent(since)}&select=id&limit=${PER_DAY + 1}`)).length;
-    },
-    get: one,
-    async insert(row) {
-      const res = await f(`${base}/submissions?on_conflict=id`, { method: "POST", headers: { ...headers, prefer: "return=representation,resolution=ignore-duplicates" }, body: JSON.stringify(row) });
-      if (!res.ok) throw new Error(`E_STORE: ${res.status} ${await res.text()}`);
-      const made = (await res.json()) as SubmissionRow[];
-      return made.length ? { row: made[0]!, created: true } : { row: (await one(row.id))!, created: false };
-    },
-  };
 }

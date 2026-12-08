@@ -1,11 +1,12 @@
 // The intake's workflows (PLAN.md WP-9.1a): intake.yml runs the checker every 15 minutes and on demand, then the adopt
-// bot, and with no hosted store linked (M3A_SUPABASE_URL or M3A_SUPABASE_SERVICE_ROLE_KEY unset) does nothing and says
-// so: its first step, run here with each unset, and every other step conditioned on it. The service role key reaches
+// bot, and with no hosted store linked (M3A_INTAKE_URL or M3A_INTAKE_CHECKER_TOKEN unset, D156) does nothing and says
+// so: its first step, run here with each unset, and every other step conditioned on it. The checker's token reaches
 // only the steps that use it, the checkout keeps no token, the install runs no package's scripts, and the workflow's
-// token reaches only the adopt bot.
+// token reaches only the adopt bot. intake-deploy.yml deploys the intake Worker by manual dispatch alone, migrations
+// first, with a pinned wrangler, its Cloudflare secrets on those two steps alone.
 // library-gates.yml runs every set's license check, then `npm run gate -- library-pr`, on every pull request that
 // touches library/sets/. ci.yml's intake-contract job, by manual dispatch alone, runs the contract suite against O8's
-// project, its secret on that step; its gate job fetches the held-out rigs as T1 and T2 do, each dispatched gate has a
+// deployed Worker, its secret on that step; its gate job fetches the held-out rigs as T1 and T2 do, each dispatched gate has a
 // concurrency group of its own, and the dispatch input names the gates that run there (none that runs benchmark agents);
 // its rates job sweeps the rates in full beside T2 on every pull request, neither waiting on the other, no step of it
 // skipped or let fail (D126); its T1 runs as two jobs side by side, each half of T1's files, T0 in the first (D148);
@@ -29,8 +30,8 @@ describe("intake.yml", () => {
     const runs = steps(text).map((s) => /run: (?:gh auth setup-git && )?(npm run .+)/.exec(s)?.[1]).filter(Boolean);
     expect(runs).toEqual(["npm run fixtures -- fetch", "npm run intake -- check --json", "npm run intake -- adopt --json"]);
   });
-  it("gives the service role key only to the steps that use it, and the workflow's token only to the adopt bot; the checkout keeps none", () => {
-    const all = steps(text), secret = /\$\{\{ secrets\.M3A_SUPABASE_SERVICE_ROLE_KEY \}\}/, using = (re: RegExp) => all.filter((s) => re.test(s)).map((s) => /id: (\w+)|run: (.+)/.exec(s)?.slice(1).find(Boolean));
+  it("gives the checker's token only to the steps that use it, and the workflow's token only to the adopt bot; the checkout keeps none", () => {
+    const all = steps(text), secret = /\$\{\{ secrets\.M3A_INTAKE_CHECKER_TOKEN \}\}/, using = (re: RegExp) => all.filter((s) => re.test(s)).map((s) => /id: (\w+)|run: (.+)/.exec(s)?.slice(1).find(Boolean));
     expect(text.slice(0, text.indexOf("    steps:\n"))).not.toMatch(/secrets\.|GH_TOKEN/);
     expect(using(secret)).toEqual(["store", "npm run intake -- check --json", "gh auth setup-git && npm run intake -- adopt --json"]);
     expect(using(/GH_TOKEN: \$\{\{ github\.token \}\}/)).toEqual(["gh auth setup-git && npm run intake -- adopt --json"]);
@@ -45,9 +46,9 @@ describe("intake.yml", () => {
       return [readFileSync(out, "utf8"), said];
     };
     try {
-      expect(run({})).toEqual(["linked=false\n", expect.stringMatching(/^::notice title=intake::No hosted store is linked \(O8: M3A_SUPABASE_URL and M3A_SUPABASE_SERVICE_ROLE_KEY unset among the repository's Actions secrets\): nothing to check or adopt/)]);
-      expect(run({ M3A_SUPABASE_URL: "https://x.supabase.co" })).toEqual(["linked=false\n", expect.stringMatching(/\(O8: M3A_SUPABASE_SERVICE_ROLE_KEY unset among/)]);
-      expect(run({ M3A_SUPABASE_URL: "https://x.supabase.co", M3A_SUPABASE_SERVICE_ROLE_KEY: "s" })).toEqual(["linked=true\n", ""]);
+      expect(run({})).toEqual(["linked=false\n", expect.stringMatching(/^::notice title=intake::No hosted store is linked \(O8: M3A_INTAKE_URL and M3A_INTAKE_CHECKER_TOKEN unset among the repository's Actions secrets\): nothing to check or adopt/)]);
+      expect(run({ M3A_INTAKE_URL: "https://intake.example" })).toEqual(["linked=false\n", expect.stringMatching(/\(O8: M3A_INTAKE_CHECKER_TOKEN unset among/)]);
+      expect(run({ M3A_INTAKE_URL: "https://intake.example", M3A_INTAKE_CHECKER_TOKEN: "s" })).toEqual(["linked=true\n", ""]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -63,6 +64,23 @@ describe("library-gates.yml", () => {
   });
 });
 
+describe("intake-deploy.yml", () => {
+  const text = workflow("intake-deploy.yml"), all = steps(text);
+  it("deploys by manual dispatch alone: the D1 migrations, then the Worker, with a pinned wrangler and no install scripts", () => {
+    expect(text).toMatch(/\non:\n {2}workflow_dispatch:\n\n/);
+    expect(text).toMatch(/\npermissions:\n {2}contents: read\n/);
+    expect(text).toMatch(/\n {2}npm_config_ignore_scripts: "true"\n/);
+    const wrangler = all.map((s) => /npx --yes (wrangler@\S+) (.+?) --(?:remote|config)/.exec(s)?.slice(1).join(" ")).filter(Boolean);
+    expect(wrangler).toEqual(["wrangler@4.151.2 d1 migrations apply m3a-intake", "wrangler@4.151.2 deploy"]);
+    expect(all.find((s) => s.includes("actions/checkout@"))!).toMatch(/\n {10}persist-credentials: false/);
+  });
+  it("gives the Cloudflare secrets to the two wrangler steps alone, and fails saying what to set when they are unset", () => {
+    expect(text.slice(0, text.indexOf("    steps:\n"))).not.toMatch(/secrets\./);
+    expect(all.filter((s) => s.includes("secrets.")).map((s) => /name: (.+)/.exec(s)?.[1])).toEqual(["Apply the D1 migrations", "Deploy the Worker"]);
+    expect(all[2]).toMatch(/\[ -n "\$CLOUDFLARE_API_TOKEN" \] && \[ -n "\$CLOUDFLARE_ACCOUNT_ID" \] \|\| \{ echo "::error::[^"]+"; exit 1; \}/);
+  });
+});
+
 describe("ci.yml's hosted contract", () => {
   const text = workflow("ci.yml"), job = text.slice(text.indexOf("\n  intake-contract:\n"));
   it("runs only by manual dispatch with the gate intake-contract, failing unset, its secret on the step that runs the suite alone", () => {
@@ -70,7 +88,7 @@ describe("ci.yml's hosted contract", () => {
     expect(text).toMatch(/\n {4}if: github\.event_name == 'workflow_dispatch' && inputs\.gate != 'intake-contract'\n/);
     const all = steps(job), secret = all.filter((s) => s.includes("secrets."));
     expect([secret.length, secret[0]].map(String)).toEqual(["1", expect.stringContaining("npx vitest run packages/tools/test/intake-contract.test.ts")]);
-    expect(secret[0]).toMatch(/\[ -n "\$M3A_INTAKE_SUPABASE" \] \|\| \{ echo "::error::[^"]+"; exit 1; \}/);
+    expect(secret[0]).toMatch(/\[ -n "\$M3A_INTAKE_HOSTED" \] \|\| \{ echo "::error::[^"]+"; exit 1; \}/);
     expect([all.find((s) => s.includes("actions/checkout@"))!, all.some((s) => /run: npm ci --ignore-scripts\n/.test(`${s}\n`))]).toEqual([expect.stringMatching(/\n {10}persist-credentials: false/), true]);
     expect(text.slice(0, text.indexOf("\njobs:"))).not.toMatch(/secrets\./);
   });

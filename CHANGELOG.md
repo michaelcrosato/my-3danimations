@@ -4,6 +4,42 @@ One version for every `@m3a` package and the spec (`node tools/version.ts`). Whi
 features, patch for fixes. One line per change, under the part it touched (**Spec**, **Core**, **Sensors**, **IO**,
 **Library**, **Three**, **Tools**, **Repo**, **Docs**).
 
+## 0.66.0 · 2026-12-08
+
+The hosted intake moves to Cloudflare (the owner's word of 2026-12-08, "we now centralized everything with
+cloudflare"): WP-F.28 (D156). Nothing is deployed; the owner's account, GitHub OAuth app and secrets decide when.
+
+### Tools
+- The hosted intake store is `hosted`: the intake Worker over plain `fetch` (`hostedStore`, `hostedOwner`), in place
+  of the Supabase client. `m3a library submit` and `status` use it when `M3A_INTAKE_URL` and `M3A_CONTRIBUTOR_KEY` are
+  both set (one without the other is `E_KEY`); the key alone reads the contributor's own submissions, so status needs
+  no second token. The queue's and review's `store` is `local` or `hosted`.
+- The checker (`npm run intake -- check`, intake.yml) reaches the Worker with `M3A_INTAKE_URL` and
+  `M3A_INTAKE_CHECKER_TOKEN`, and reads the owner's GitHub id from it.
+
+### Repo
+- `services/intake/` is a Cloudflare Worker and its D1 schema: GitHub sign-in through the Worker with no cookie (a
+  verifier and challenge, a one-time grant, an hour's session, all stored hashed); contributor keys stored as SHA-256,
+  revocable, 20 live at most; the checker's and owner's tokens as Worker secrets (32 characters or more, or unset); the
+  owner a GitHub id; the day's limit in one conditional insert; a decision in one D1 batch; triggers that refuse a
+  changed text, a move outside the table, a revived key and a changed decision; CORS for the gallery's pages only. Its
+  entry exports its handler alone, on a compatibility date the pinned wrangler's workerd runs.
+- The Supabase schema, edge function, SQL test and its Postgres stub are gone, and the doctrine no longer allows a
+  store client in `@m3a/tools`.
+- The gallery's contributor page signs in with GitHub through the Worker and adds and revokes keys (built with
+  `VITE_M3A_INTAKE_URL` alone; it holds no key).
+- `intake-deploy.yml` applies the D1 migrations and deploys the Worker, by manual dispatch only, with wrangler pinned
+  (4.151.2) through npx; intake.yml's and ci.yml's intake jobs read the Worker's secrets.
+- Tests: Node's SQLite stands in for D1, so the contract suite runs on `hosted` (the Worker in-process), and the
+  Worker's own suite covers sign-in, keys, the owner by id, 26 racing submits (20 accepted), the triggers, D1's error
+  words, CORS and the entry workerd starts; the contributor page's sign-in, key and revoke run in Chromium.
+- The pack ships only declarations whose source exists (a renamed source's stale `.d.ts` stayed in `dist/types/`).
+
+### Docs
+- `services/intake/README.md` is the Cloudflare runbook (the database, the owner's id, the OAuth app, the secrets, the
+  free plan's limits, running it on workerd here); CONTRIBUTING, README, AGENTS, TESTING, HANDOFF, FEASIBILITY and
+  PLAN (§5.9, O3, O8, WP-F.28) say Cloudflare.
+
 ## 0.65.0 · 2026-12-08
 
 Ready for testers (the owner's ask of 2026-12-08): WP-F.23 (D150) and F.25 (D152), the MCP server that waits for a

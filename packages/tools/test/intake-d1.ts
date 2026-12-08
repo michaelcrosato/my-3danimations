@@ -1,0 +1,61 @@
+// A stand-in for Cloudflare's D1 over node:sqlite (D156), for the tests of the intake Worker
+// (services/intake/src/worker.ts): a fresh in-memory database with every migration in services/intake/migrations
+// applied in order, statements bound by position, a batch run as one transaction, and the Worker's environment around
+// it (the owner, the checker's and the owner's tokens, the sign-in's GitHub app and the pages that may sign in).
+// SQLite is what D1 runs, so the schema's checks and triggers act here as they do there.
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import type { D1Database, D1PreparedStatement, D1Result } from "../../../services/intake/src/d1.ts";
+import { serve, type Deps, type Env } from "../../../services/intake/src/worker.ts";
+
+const MIGRATIONS = join(import.meta.dirname, "../../../services/intake/migrations");
+
+/** A D1Database over a fresh in-memory SQLite with the intake's migrations applied; `sql` is the database itself. */
+export function sqliteD1(): D1Database & { sql: DatabaseSync } {
+  const sql = new DatabaseSync(":memory:");
+  for (const f of readdirSync(MIGRATIONS).filter((n) => n.endsWith(".sql")).sort()) sql.exec(readFileSync(join(MIGRATIONS, f), "utf8"));
+  const runNow = (q: string, values: SQLInputValue[]): D1Result => ({ results: [], meta: { changes: Number(sql.prepare(q).run(...values).changes) } });
+  const statement = (q: string, values: SQLInputValue[] = []): D1PreparedStatement & { now(): D1Result } => ({
+    bind: (...v) => statement(q, v),
+    first: async <T,>() => (sql.prepare(q).get(...values) ?? null) as T | null,
+    all: async <T,>() => ({ results: sql.prepare(q).all(...values) as T[], meta: { changes: 0 } }),
+    run: async () => runNow(q, values),
+    now: () => runNow(q, values),
+  });
+  return {
+    sql,
+    prepare: (q) => statement(q),
+    async batch(list) {
+      sql.exec("begin");
+      try {
+        const out = list.map((s) => (s as ReturnType<typeof statement>).now());
+        sql.exec("commit");
+        return out;
+      } catch (err) {
+        sql.exec("rollback");
+        throw err;
+      }
+    },
+  };
+}
+
+/** The owner's account, and the checker's and owner's tokens, as the tests' Worker has them. */
+export const TEST_OWNER = "github:1000", CHECKER = "checker-token-0123456789abcdef0123456789", OWNER = "owner-token-0123456789abcdef0123456789ab";
+
+/** A Worker environment on a fresh stand-in database, with `more` over the defaults. */
+export function testEnv(more: Partial<Env> = {}): Env & { DB: ReturnType<typeof sqliteD1> } {
+  return { DB: sqliteD1(), OWNER: TEST_OWNER, CHECKER_TOKEN: CHECKER, OWNER_TOKEN: OWNER, GITHUB_CLIENT_ID: "test-client", GITHUB_CLIENT_SECRET: "test-secret", PAGE_ORIGINS: "http://localhost:4177", ...more } as Env & { DB: ReturnType<typeof sqliteD1> };
+}
+
+/** A fetch that answers from the Worker on `env` in this process (at https://intake.test), dated by `now`; `github`
+ *  answers the Worker's own calls to GitHub at sign-in (none by default). */
+export function workerFetch(env: Env, now: () => Date, github: typeof fetch = () => Promise.reject(new Error("no GitHub in this test"))): typeof fetch {
+  const deps: Deps = { fetch: github, now };
+  return ((input: string | URL | Request, init?: RequestInit) => serve(new Request(input, init), env, deps)) as typeof fetch;
+}
+
+/** Adds a contributor key's hash for `uid` straight to the database, as signing in and adding it would. */
+export function seedKey(env: Env & { DB: ReturnType<typeof sqliteD1> }, uid: string, keyHash: string, at = 0): void {
+  env.DB.sql.prepare("insert into contributor_keys (hash, uid, label, created_at) values (?, ?, ?, ?)").run(keyHash, uid, "test", at);
+}

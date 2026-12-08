@@ -102,7 +102,7 @@ function reach(suite: string): { files: Set<string>; packages: Set<string> } {
 const READS: [RegExp, (m: RegExpExecArray) => string[], string][] = [
   [/^bench\/(briefs|quiz)\//, () => ["bench/runner"], "the runner's tests read the briefs and the quiz"],
   [/^bench\/starters\/(B\d+)/, (m) => [`bench/graders/${m[1]}`], "its grader's tests grade the starter"],
-  [/^services\/intake\//, () => ["packages/tools/test"], "the intake tests run its function, its SQL and its schemas"],
+  [/^services\/intake\//, () => ["packages/tools/test"], "the intake tests run its Worker, its migrations and its schemas"],
   [/^\.github\/workflows\//, () => ["tools/intake", "tools/release"], "their tests read the workflows"],
   [/^(skills\/|\.claude\/skills\/|llms\.txt$)/, () => ["tools/skill"], "the skill tests read the skills and llms.txt"],
   [/^(\.mcp\.json$|tools\/session\/mcp\.ts$)/, () => ["tools/skill", "tools/session"], "the skill test runs .mcp.json's server through its launcher (D150)"],

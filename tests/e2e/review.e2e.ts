@@ -21,9 +21,9 @@
 // script runs; each card says what its clip should show, its description its file's, loop or once and its length, its
 // travel its facts' (a submission's measured on the page) (G8's batch too, screenshot check-output/review/guide.png:
 // the guide and the first card), deciding nothing.
-// The contributor page says the hosted store isn't linked, reaches no other origin and carries no secret, and a build given a secret
-// key fails; built linked to a stub project, it signs in, adds a key's SHA-256 and revokes it. Screenshots go to
-// check-output/review/, never committed.
+// The contributor page says the hosted intake isn't open, reaches no other origin and carries no secret; built linked
+// to the intake Worker (run in this process on a stand-in D1, at an origin of its own, GitHub's sign-in stood in for,
+// D156), it signs in, adds a key's SHA-256 and revokes it. Screenshots go to check-output/review/, never committed.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
@@ -33,6 +33,8 @@ import { serialize, type Clip } from "../../packages/core/src/index.ts";
 import { mps } from "../../packages/library/src/index.ts";
 import type { Queue, ReviewFile } from "../../packages/tools/src/intake/index.ts";
 import { nodeReviewHost } from "../../packages/tools/src/node/intake.ts";
+import { testEnv } from "../../packages/tools/test/intake-d1.ts";
+import { serve as serveWorker } from "../../services/intake/src/worker.ts";
 import { Registry } from "../../packages/tools/src/registry/index.ts";
 import { REVIEW } from "../../packages/tools/src/tools/index.ts";
 import { QUEUE_FILE } from "../../packages/tools/src/tools/review.ts";
@@ -480,64 +482,69 @@ test("bundled: a build carries a queue only when M3A_REVIEW_QUEUE asks, and the 
   await page.screenshot({ path: join(OUT, "guide.png"), fullPage: true, clip: { x: 0, y: 0, width: 390, height: Math.ceil(first.y + top + first.height + 8) }, style: "#bar { display: none; }" });
 });
 
-test("contributors: unlinked, it says so, reaches no other origin and carries no secret; linked to a stub, a key is added and revoked", async ({ page }) => {
+test("contributors: unlinked, it says so, reaches no other origin and carries no secret; linked to the Worker, a human signs in, adds a key and revokes it", async ({ page }) => {
   test.setTimeout(120_000);
   const asked: string[] = [];
   page.on("request", (r) => asked.push(r.url()));
   await serve(page, SITE);
   await visit(page, CONTRIBUTORS);
-  await expect(page.locator("#state")).toContainText("The hosted intake store isn't linked yet (O8)");
+  await expect(page.locator("#state")).toContainText("The hosted intake isn't open yet (O8)");
   await expect(page.locator("#state")).toContainText("intake.localStore");
   expect([await page.locator("#sign-in").count(), asked.filter((u) => !u.startsWith(ORIGIN))]).toEqual([0, []]);
   await page.screenshot({ path: join(OUT, "contributors-phone.png"), fullPage: true });
-  // no secret anywhere in the built site: no secret key, no JWT, no value of a secret in this environment
-  const secrets = Object.entries(process.env).filter(([k, v]) => /SECRET|SERVICE_ROLE|TOKEN|PASSWORD|_KEY$/.test(k) && (v ?? "").length >= 12).map(([, v]) => v!);
+  // no secret anywhere in the built site: no JWT, no value of a secret in this environment
+  const secrets = Object.entries(process.env).filter(([k, v]) => /SECRET|TOKEN|PASSWORD|_KEY$/.test(k) && (v ?? "").length >= 12).map(([, v]) => v!);
   const text = readdirSync(SITE, { recursive: true }).map(String).filter((f) => /\.(js|html)$/.test(f)).map((f) => readFileSync(join(SITE, f), "utf8")).join("\n");
-  expect([/sb_secret_\w+/.exec(text)?.[0], /eyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]+/.exec(text)?.[0], secrets.filter((v) => text.includes(v)).length]).toEqual([undefined, undefined, 0]);
+  expect([/eyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]+/.exec(text)?.[0], secrets.filter((v) => text.includes(v)).length]).toEqual([undefined, 0]);
 
-  // a build given a secret key fails, before any page could carry it: Supabase's sb_secret_ keys and service_role JWTs
-  const jwt = (role: string) => ["e30", Buffer.from(JSON.stringify({ role })).toString("base64url"), "sig"].join(".");
-  for (const key of ["sb_secret_PROBEVALUE0123456789", jwt("service_role")]) {
-    process.env.VITE_M3A_INTAKE_KEY = key;
-    try {
-      await expect(build({ configFile: join(ROOT, "apps/gallery/vite.config.ts"), build: { outDir: join(ROOT, ".cache/review-site-secret"), emptyOutDir: true }, logLevel: "silent" })).rejects.toThrow(/VITE_M3A_INTAKE_KEY is a secret key/);
-    } finally {
-      delete process.env.VITE_M3A_INTAKE_KEY;
-    }
-  }
-
-  // built linked: sign in (the stub's GitHub sign-in sends a token back in the link, as Supabase Auth's redirect does), add a key's SHA-256, revoke it
-  process.env.VITE_M3A_INTAKE_URL = `${ORIGIN}/stub`;
-  process.env.VITE_M3A_INTAKE_KEY = "sb_publishable_stub";
+  // built linked to the intake Worker at an origin of its own (CORS), in this process on a stand-in D1; GitHub's
+  // authorize page sends the browser back to the Worker's callback, and its two server-side calls are stood in for. A
+  // redirect is handed to the browser as a page that goes where its Location says (a routed request's redirect isn't
+  // followed)
+  const WORKER = "http://localhost:4179", GITHUB = "http://localhost:4180";
+  process.env.VITE_M3A_INTAKE_URL = WORKER;
   try {
     await build({ configFile: join(ROOT, "apps/gallery/vite.config.ts"), build: { outDir: LINKED, emptyOutDir: true, rollupOptions: { input: join(ROOT, "apps/gallery/src/contributors/index.html") } }, logLevel: "error" });
   } finally {
     delete process.env.VITE_M3A_INTAKE_URL;
-    delete process.env.VITE_M3A_INTAKE_KEY;
   }
-  const keys: { hash: string; label: string; created_at: string; revoked_at: string | null; uid: string }[] = [], hash = createHash("sha256").update("a test key").digest("hex");
+  const env = testEnv({ PAGE_ORIGINS: ORIGIN, GITHUB_WEB: GITHUB, GITHUB_API: `${GITHUB}/api` }), hash = createHash("sha256").update("a test key").digest("hex");
+  const github = (async (input: string | URL | Request) => {
+    const url = String(input);
+    if (url === `${GITHUB}/login/oauth/access_token`) return Response.json({ access_token: "gh-token" });
+    if (url === `${GITHUB}/api/user`) return Response.json({ id: 1001, login: "alice" });
+    throw new Error(`no stand-in for ${url}`);
+  }) as typeof fetch;
   await page.unrouteAll();
-  await serve(page, LINKED, (path, method, body, headers) => {
-    if (!path.startsWith("/auth/v1/authorize") && (headers.apikey !== "sb_publishable_stub" || headers.authorization !== "Bearer stub-token")) return { status: 401, json: { message: "no session" } };
-    if (path.startsWith("/auth/v1/authorize?provider=github&redirect_to=")) return { status: 200, html: `<script>location.replace(${JSON.stringify(`${decodeURIComponent(path.split("redirect_to=")[1]!)}#access_token=stub-token&token_type=bearer`)})</script>` };
-    if (path === "/auth/v1/user") return { status: 200, json: { id: "u-alice", user_metadata: { user_name: "alice" } } };
-    if (path.startsWith("/rest/v1/contributor_keys") && method === "GET") return { status: 200, json: keys.map(({ uid: _, ...k }) => k) };
-    if (method === "POST") keys.push({ ...(JSON.parse(body) as { hash: string; label: string; uid: string }), created_at: "2026-10-19T10:00:00Z", revoked_at: null });
-    else if (method === "PATCH") keys.find((k) => path.includes(`hash=eq.${k.hash}`))!.revoked_at = (JSON.parse(body) as { revoked_at: string }).revoked_at;
-    else return { status: 404 };
-    return { status: method === "POST" ? 201 : 204 };
+  await serve(page, LINKED);
+  const go = (to: string) => ({ status: 200, contentType: "text/html", body: `<script>location.replace(${JSON.stringify(to)})</script>` });
+  await page.route(`${GITHUB}/**`, (route) => {
+    const q = new URL(route.request().url()).searchParams;
+    return route.fulfill(go(`${q.get("redirect_uri")}?${new URLSearchParams({ code: "stub-code", state: q.get("state")! })}`));
+  });
+  await page.route(`${WORKER}/**`, async (route) => {
+    const r = route.request(), body = r.postDataBuffer();
+    const res = await serveWorker(new Request(r.url(), { method: r.method(), headers: r.headers(), ...(body && r.method() !== "GET" ? { body: new Uint8Array(body) } : {}) }), env, { fetch: github, now: () => new Date() });
+    if (res.status === 302) return route.fulfill(go(res.headers.get("location")!));
+    const headers: Record<string, string> = {};
+    res.headers.forEach((v, k) => (headers[k] = v));
+    return route.fulfill({ status: res.status, headers, body: Buffer.from(await res.arrayBuffer()) });
   });
   await visit(page, CONTRIBUTORS);
-  await expect(page.locator("#state")).toContainText("is linked");
+  await expect(page.locator("#state")).toContainText("The hosted intake is open");
   await page.locator("#sign-in").tap();
   await expect(page.locator("#session")).toContainText("Signed in as alice");
-  expect(new URL(page.url()).hash).toBe(""); // the token is out of the link at once
+  // the grant is out of the link at once, and the verifier spent
+  expect([new URL(page.url()).hash, await page.evaluate(() => sessionStorage.length)]).toEqual(["", 0]);
   await page.locator('input[name="hash"]').fill(hash);
   await page.locator('input[name="label"]').fill("the test agent");
   await page.locator('#add button[type="submit"]').tap();
   await expect(page.locator(`[data-key="${hash}"]`)).toContainText("the test agent");
-  expect(keys.map((k) => [k.uid, k.hash])).toEqual([["u-alice", hash]]);
+  expect(env.DB.sql.prepare("select uid, hash from contributor_keys").all().map((k) => [k.uid, k.hash])).toEqual([["github:1001", hash]]);
   await page.locator(`[data-revoke="${hash}"]`).tap();
   await expect(page.locator(`[data-key="${hash}"]`)).toContainText("revoked");
-  expect([keys[0]!.revoked_at === null, await page.locator("[data-revoke]").count()]).toEqual([false, 0]);
+  expect([env.DB.sql.prepare("select revoked_at from contributor_keys").get()?.revoked_at === null, await page.locator("[data-revoke]").count()]).toEqual([false, 0]);
+  await page.locator("#sign-out").tap();
+  await expect(page.locator("#session")).toContainText("signed out");
+  expect(env.DB.sql.prepare("select count(*) as n from sessions").get()?.n).toBe(0);
 });
