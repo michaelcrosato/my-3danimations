@@ -5,7 +5,9 @@
 # secrets CLOUDFLARE_API_TOKEN (a token scoped to Workers Scripts and D1 edit on the one account) and
 # CLOUDFLARE_ACCOUNT_ID, which reach these two steps alone. The Worker's own secrets (GITHUB_CLIENT_SECRET,
 # CHECKER_TOKEN, OWNER_TOKEN) are set once with `wrangler secret put`, never here. Unset, the run fails and says what
-# to set. Actions are pinned by commit SHA (principle 9); the comment names the release.
+# to set; so does a wrangler.jsonc whose OWNER, GITHUB_CLIENT_ID, PAGE_ORIGINS or database_id isn't committed filled
+# in, since a deploy sets the Worker's vars to the committed ones. Actions are pinned by commit SHA (principle 9); the
+# comment names the release.
 name: intake-deploy
 
 on:
@@ -34,6 +36,16 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.21.0
+      # a deploy replaces the Worker's vars with the committed ones, so a config not yet filled in would wipe those set by
+      # hand: refuse it, naming what to commit (the file's comments are whole lines; a value can hold "//")
+      - name: Refuse a wrangler.jsonc not filled in
+        run: |
+          node -e '
+            const c = JSON.parse(require("fs").readFileSync("services/intake/wrangler.jsonc", "utf8").replace(/^\s*\/\/.*$/gm, ""));
+            const v = c.vars ?? {}, db = c.d1_databases?.[0]?.database_id ?? "";
+            const gaps = [!/^github:\d+$/.test(v.OWNER ?? "") && "OWNER (github:<id>)", !v.GITHUB_CLIENT_ID && "GITHUB_CLIENT_ID", !v.PAGE_ORIGINS && "PAGE_ORIGINS", !/^[0-9a-f-]{36}$/.test(db) || /^[0-]+$/.test(db) ? "database_id" : ""].filter(Boolean);
+            if (gaps.length) console.log(`::error::commit services/intake/wrangler.jsonc with ${gaps.join(", ")} filled in first: a deploy sets the Worker vars to the committed ones (services/intake/README.md)`), process.exit(1);
+          '
       - name: Apply the D1 migrations
         run: |
           [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || { echo "::error::set the Actions secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID first (services/intake/README.md)"; exit 1; }

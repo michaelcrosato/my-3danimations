@@ -21,8 +21,11 @@ export class Refusal extends Error {
 const DAY = 86_400_000, DATE = /^\d{4}-\d{2}-\d{2}$/;
 /** The most characters a bounce's or return's reason takes, and a decision's note (the schema's checks). */
 export const REASON_MAX = 2000, NOTE_MAX = 4000;
-/** The most bytes a check report takes, as JSON. */
-export const REPORT_MAX = 65_536;
+/** The most bytes a check report takes, as JSON (a move's whole body is at most 256 KiB, the Worker's cap). */
+export const REPORT_MAX = 200_000;
+/** How much one page of a list carries: at most this many submissions, and past the first, at most this many
+ *  characters of text and report together, so no answer makes the Worker parse and send more than about half a MiB. */
+export const PAGE_ROWS = 100, PAGE_CHARS = 524_288;
 
 /** A submissions row with its latest decision joined, as SELECT reads it. */
 interface Row {
@@ -63,21 +66,32 @@ export async function read(db: D1Database, id: string): Promise<Submission | nul
   return r ? submissionOf(r) : null;
 }
 
-/** The submissions matching `f`, by id; `only` narrows them to one contributor's (a contributor reads its own). */
-export async function list(db: D1Database, f: ListFilter, only: string | null): Promise<Submission[]> {
+/** One page of the submissions matching `f`, by id, from after the id `after`; `only` narrows them to one
+ *  contributor's (a contributor reads its own). `next` is the id to ask after for the next page, or null at the end.
+ *  The page is sized by what its rows hold (PAGE_ROWS, PAGE_CHARS), read first without the text, so a list never reads
+ *  every submission's text at once. */
+export async function list(db: D1Database, f: ListFilter, only: string | null, after: string | null = null): Promise<{ submissions: Submission[]; next: string | null }> {
   if (f.state !== undefined && !STATES.includes(f.state)) throw new Refusal(400, "E_INPUT", `state is one of ${STATES.join(", ")}`);
-  if (only !== null && f.contributor !== undefined && f.contributor !== only) return [];
+  if (after !== null && !isSubmissionId(after)) throw new Refusal(400, "E_INPUT", "after is a submission's id, the `next` of the page before");
+  if (only !== null && f.contributor !== undefined && f.contributor !== only) return { submissions: [], next: null };
   const where: string[] = [], values: string[] = [];
-  const add = (col: string, v: string | undefined) => {
-    if (v === undefined) return;
+  const add = (sql: string, v: string | undefined | null) => {
+    if (v === undefined || v === null) return;
     values.push(v);
-    where.push(`s.${col} = ?${values.length}`);
+    where.push(`${sql} ?${values.length}`);
   };
-  add("state", f.state);
-  add("contributor", only ?? f.contributor);
-  add("motion", f.motion);
-  const { results } = await db.prepare(`${SELECT}${where.length ? ` where ${where.join(" and ")}` : ""} order by s.id`).bind(...values).all<Row>();
-  return results.map(submissionOf);
+  add("s.state =", f.state);
+  add("s.contributor =", only ?? f.contributor);
+  add("s.motion =", f.motion);
+  add("s.id >", after);
+  const filter = where.length ? ` where ${where.join(" and ")}` : "";
+  const { results: sizes } = await db.prepare(`select s.id, length(s.body) + coalesce(length(s.report), 0) as n from submissions s${filter} order by s.id limit ${PAGE_ROWS + 1}`).bind(...values).all<{ id: string; n: number }>();
+  let take = 0, chars = 0;
+  while (take < Math.min(sizes.length, PAGE_ROWS) && (take === 0 || chars + sizes[take]!.n <= PAGE_CHARS)) chars += sizes[take++]!.n;
+  if (!take) return { submissions: [], next: null };
+  const last = sizes[take - 1]!.id, from = values.length + 1;
+  const { results } = await db.prepare(`${SELECT}${filter ? `${filter} and` : " where"} s.id <= ?${from} order by s.id`).bind(...values, last).all<Row>();
+  return { submissions: results.map(submissionOf), next: take < sizes.length ? last : null };
 }
 
 /** The submit handler's store on D1, dated by `now`: the insert counts the contributor's day in the same statement, so
@@ -154,7 +168,12 @@ export async function decide(db: D1Database, id: string, d: Omit<Decision, "by">
       .bind(id, d.as, d.hash, note, by, d.date, t),
     db.prepare(`update submissions set state = ?1, updated_at = ?2 where id = ?3 and state = 'awaiting review' and content = ?4`).bind(VERDICTS[d.as], t, id, d.hash),
   ]);
-  if (!moved!.meta.changes) throw new Refusal(409, "E_STATE", `${id} moved while the decision was made; review it again`);
+  if (!moved!.meta.changes) {
+    // a request that raced this one may have made the same decision: that is no change, as it is when they don't race
+    const was = (await read(db, id))!;
+    if (was.state === VERDICTS[d.as] && was.decision?.as === d.as && was.decision.hash === d.hash) return { submission: was, applied: false };
+    throw new Refusal(409, "E_STATE", `${id} moved while the decision was made; review it again`);
+  }
   return { submission: (await read(db, id))!, applied: true };
 }
 
@@ -164,21 +183,57 @@ export async function keysOf(db: D1Database, uid: string): Promise<{ hash: strin
   return results.map((k) => ({ hash: k.hash, label: k.label, created_at: new Date(k.created_at).toISOString(), revoked_at: k.revoked_at === null ? null : new Date(k.revoked_at).toISOString() }));
 }
 
-/** The most live keys a contributor holds at once. */
-export const LIVE_KEYS = 20;
+/** The most live keys a contributor holds at once, and keys being added at once. */
+export const LIVE_KEYS = 20, PAIRINGS = 5;
+/** How long a pairing code lasts (ms). */
+export const PAIRING_MS = 600_000;
+const CODE = /^[0-9a-f]{32}$/;
 
-/** Adds the SHA-256 of a contributor's key, with its label; a hash already added (by anyone) is refused. */
-export async function addKey(db: D1Database, uid: string, hash: unknown, label: unknown, t: number): Promise<void> {
-  if (!isHash(hash)) throw new Refusal(400, "E_INPUT", "give the key's SHA-256: 64 lower-case hex digits (printf %s \"$KEY\" | sha256sum)");
+/** Starts adding a key to `uid`'s account, with its label: a one-time pairing code (32 hex digits, ten minutes) for
+ *  the page to show its human, who gives it to the agent; the agent sends it with its key (pairKey). Only the code's
+ *  SHA-256 is kept. */
+export async function addPairing(db: D1Database, uid: string, label: unknown, t: number): Promise<{ code: string; expires: string }> {
   const l = label ?? "";
   if (typeof l !== "string" || l.length > 80) throw new Refusal(400, "E_INPUT", "a label is text of at most 80 characters");
-  const done = await db
-    .prepare(`insert into contributor_keys (hash, uid, label, created_at) select ?1, ?2, ?3, ?4 where (select count(*) from contributor_keys where uid = ?2 and revoked_at is null) < ?5 on conflict (hash) do nothing`)
-    .bind(hash, uid, l, t, LIVE_KEYS)
-    .run();
-  if (done.meta.changes) return;
-  const there = await db.prepare("select 1 as x from contributor_keys where hash = ?1").bind(hash).first();
-  throw there ? new Refusal(409, "E_INPUT", "that key is added already; make a new key for a new agent") : new Refusal(400, "E_INPUT", `${LIVE_KEYS} live keys is the most a contributor holds; revoke one first`);
+  const code = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join(""), cut = t - PAIRING_MS;
+  const [, made] = await db.batch([
+    db.prepare("delete from pairings where created_at < ?1").bind(cut),
+    db
+      .prepare(
+        `insert into pairings (code, uid, label, created_at) select ?1, ?2, ?3, ?4
+         where (select count(*) from pairings where uid = ?2) < ?5 and (select count(*) from contributor_keys where uid = ?2 and revoked_at is null) < ?6`,
+      )
+      .bind(await sha256(code), uid, l, t, PAIRINGS, LIVE_KEYS),
+  ]);
+  if (made!.meta.changes) return { code, expires: new Date(t + PAIRING_MS).toISOString() };
+  const live = (await db.prepare("select count(*) as n from contributor_keys where uid = ?1 and revoked_at is null").bind(uid).first<{ n: number }>())?.n ?? 0;
+  throw live >= LIVE_KEYS ? new Refusal(400, "E_INPUT", `${LIVE_KEYS} live keys is the most a contributor holds; revoke one first`) : new Refusal(429, "E_RATE", `${PAIRINGS} keys being added at once is the most; use a code, or wait ten minutes`);
+}
+
+/** Adds the key `key` (an agent sends it with the pairing code its human was shown) to the account the code was made
+ *  for, kept as its SHA-256; the code is used up with it. A key added already, or the account's twentieth, is refused. */
+export async function pairKey(db: D1Database, key: string, code: unknown, t: number): Promise<{ id: string; login: string; label: string }> {
+  if (typeof code !== "string" || !CODE.test(code.trim().toLowerCase())) throw new Refusal(400, "E_INPUT", "send { code }: the pairing code the contributor page showed, 32 hex digits");
+  const c = await sha256(code.trim().toLowerCase()), h = await sha256(key), cut = t - PAIRING_MS;
+  const [added] = await db.batch([
+    db
+      .prepare(
+        `insert into contributor_keys (hash, uid, label, created_at, code) select ?1, p.uid, p.label, ?3, ?2 from pairings p
+         where p.code = ?2 and p.created_at >= ?4 and not exists (select 1 from contributor_keys where hash = ?1)
+           and (select count(*) from contributor_keys k where k.uid = p.uid and k.revoked_at is null) < ?5`,
+      )
+      .bind(h, c, t, cut, LIVE_KEYS),
+    // the code goes with the key it added, in the same transaction, so two agents can't both use one
+    db.prepare("delete from pairings where code = ?2 and exists (select 1 from contributor_keys k where k.hash = ?1 and k.code = ?2)").bind(h, c),
+  ]);
+  if (added!.meta.changes) {
+    const who = (await db.prepare("select k.uid as id, coalesce(c.login, '') as login, k.label from contributor_keys k left join contributors c on c.id = k.uid where k.hash = ?1").bind(h).first<{ id: string; login: string; label: string }>())!;
+    return who;
+  }
+  const p = await db.prepare("select uid from pairings where code = ?1 and created_at >= ?2").bind(c, cut).first<{ uid: string }>();
+  if (!p) throw new Refusal(401, "E_KEY", "no such pairing code, or it expired (ten minutes) or was used; add the key again on the gallery's contributor page");
+  if (await db.prepare("select 1 as x from contributor_keys where hash = ?1").bind(h).first()) throw new Refusal(409, "E_INPUT", "this key is added already; make a new key (openssl rand -hex 32) for a new pairing");
+  throw new Refusal(400, "E_INPUT", `${LIVE_KEYS} live keys is the most a contributor holds; revoke one first`);
 }
 
 /** Revokes a contributor's own live key, for good. */

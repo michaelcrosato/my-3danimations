@@ -18,8 +18,9 @@ and wrote the goal below; the owner started it: WP-F.22 (npm 12's pack) on micha
 F.15's third round (CI's T1 as two jobs, D148) on michaelcrosato/my-3danimations#37. On 2026-12-08 a cloud session
 readied it for testers (WP-F.23 to F.27, D150 to D154, 0.65.0), merged as michaelcrosato/my-3danimations#39, and
 then, at the owner's word that everything is on Cloudflare now, moved the hosted intake from Supabase to a Cloudflare
-Worker and D1 (WP-F.28, D156, 0.66.0) on the branch `claude/wonderful-sagan-zsfxgc`. This file is what the next
-session needs.
+Worker and D1 (WP-F.28, D156, 0.66.0) on the branch `claude/wonderful-sagan-zsfxgc`, and fixed the 21 findings an
+adversarial review of it confirmed (pairing codes, a stateless sign-in start, paging, deciding from a terminal). This
+file is what the next session needs.
 
 ## The standing goal (the owner's)
 

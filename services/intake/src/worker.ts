@@ -5,17 +5,19 @@
 // - `authorization: Bearer <token>`: the checker's token (CHECKER_TOKEN, intake.yml's) moves states up to `awaiting
 //   review` and reads every submission; the owner's (OWNER_TOKEN) decides and reads every one; a session token from
 //   signing in (./signin.ts) is the owner's when its GitHub id is OWNER, else a contributor's, who adds and revokes its
-//   keys (the gallery's contributor page);
-// - nothing: anonymous, which gets nothing.
+//   keys (the gallery's contributor page): adding one gets a pairing code, which the agent sends with its key to
+//   POST /keys/pair, so only who holds a key adds it, and the page never sees it;
+// - nothing: anonymous, which gets nothing (but GitHub sign-in's start, which touches no database).
+// A list answers a page at a time (`next`, then `?after=`), so no request reads every submission's text.
 // The owner is a GitHub numeric id (`github:<id>`), never a login or a name. Routes answer JSON; a refusal is
 // `{ error: "E_CODE: message" }`, as packages/tools/src/intake/hosted.ts reads it. Only PAGE_ORIGINS get CORS, and
 // nothing uses cookies. Secrets (CHECKER_TOKEN, OWNER_TOKEN, GITHUB_CLIENT_SECRET) are Worker secrets; a token
 // under 32 characters counts as unset, so a weak one fails closed.
 import { STATES, type ListFilter, type State, type Verdict } from "../../../packages/tools/src/intake/types.ts";
 import type { D1Database } from "./d1.ts";
-import { cappedBody, handle, sha256 } from "./handler.ts";
+import { KEY_MIN, cappedBody, handle, sha256 } from "./handler.ts";
 import { callback, pageOrigins, session, sessionOf, signOut, start, type SigninEnv } from "./signin.ts";
-import { Refusal, addKey, advance, d1SubmitStore, decide, keysOf, list, read, revokeKey } from "./store.ts";
+import { Refusal, addPairing, advance, d1SubmitStore, decide, keysOf, list, pairKey, read, revokeKey } from "./store.ts";
 
 /** The Worker's bindings, vars and secrets (wrangler.jsonc; services/intake/README.md sets them). */
 export interface Env extends SigninEnv {
@@ -49,6 +51,7 @@ async function whoIs(req: Request, env: Env, now: number): Promise<Who> {
   const bearer = auth && /^Bearer\s+(\S+)$/i.exec(auth)?.[1];
   if (key && auth) throw new Refusal(400, "E_INPUT", "send a contributor key or a token, not both");
   if (key) {
+    if (key.length < KEY_MIN) throw new Refusal(401, "E_KEY", `a contributor key is ${KEY_MIN} characters or more; make one with openssl rand -hex 32 and add it on the gallery's contributor page`);
     const uid = await d1SubmitStore(env.DB, () => new Date(now)).contributor(await sha256(key));
     if (!uid) throw new Refusal(401, "E_KEY", "no such contributor key, or it was revoked; get a new one on the gallery's contributor page");
     return { role: "contributor", id: uid, login: null };
@@ -125,6 +128,14 @@ async function route(req: Request, env: Env, deps: Deps): Promise<Response> {
     const { submission } = (await res.json()) as { submission: { id: string } };
     return json(res.status, { submission: await read(env.DB, submission.id) });
   }
+  // an agent adds its key with the pairing code its human was shown (the key alone; it isn't anyone's yet)
+  if (m === "POST" && path === "/keys/pair") {
+    const key = req.headers.get("x-m3a-key");
+    if (req.headers.get("authorization")) throw new Refusal(400, "E_INPUT", "pair with the contributor key alone (x-m3a-key), no token");
+    if (!key || key.length < KEY_MIN) throw new Refusal(401, "E_KEY", `send the agent's contributor key in x-m3a-key, ${KEY_MIN} characters or more (openssl rand -hex 32)`);
+    const b = await body<{ code?: unknown }>(req, 4096);
+    return json(201, { key: await pairKey(env.DB, key, b.code, now) });
+  }
   const who = await whoIs(req, env, now);
   if (m === "POST" && path === "/auth/signout") {
     only(who, ["contributor", "owner"], "signs out");
@@ -137,15 +148,15 @@ async function route(req: Request, env: Env, deps: Deps): Promise<Response> {
     const s = await sessionOf(env, /^Bearer\s+(\S+)$/i.exec(req.headers.get("authorization") ?? "")?.[1] ?? "", now);
     return json(200, { id: who.id, login: s?.login ?? (who.role === "contributor" ? who.login : null), owner: who.role === "owner" });
   }
-  // keys: a signed-in human's own (a key alone can't add another key)
+  // keys: a signed-in human's own (a key alone can't add another key): a pairing code for its agent, the list, revoking
   if (path === "/keys" || path.startsWith("/keys/")) {
     const s = await sessionOf(env, /^Bearer\s+(\S+)$/i.exec(req.headers.get("authorization") ?? "")?.[1] ?? "", now);
     if (!s) throw new Refusal(401, "E_ROLE", "keys are added and revoked signed in, on the gallery's contributor page");
     if (m === "GET" && path === "/keys") return json(200, { keys: await keysOf(env.DB, s.uid) });
     if (m === "POST" && path === "/keys") {
-      const b = await body<{ hash?: unknown; label?: unknown }>(req, 4096);
-      await addKey(env.DB, s.uid, typeof b.hash === "string" ? b.hash.trim().toLowerCase() : b.hash, typeof b.label === "string" ? b.label.trim() : b.label, now);
-      return json(201, { keys: await keysOf(env.DB, s.uid) });
+      const b = await body<{ label?: unknown }>(req, 4096);
+      const p = await addPairing(env.DB, s.uid, typeof b.label === "string" ? b.label.trim() : b.label, now);
+      return json(201, { ...p, pair: `${url.origin}/keys/pair` });
     }
     const revoke = at(/^\/keys\/([^/]+)\/revoke$/);
     if (m === "POST" && revoke && HASH.test(revoke[1]!)) {
@@ -166,7 +177,7 @@ async function route(req: Request, env: Env, deps: Deps): Promise<Response> {
     if (q.has("state")) f.state = q.get("state") as State;
     if (q.has("contributor")) f.contributor = q.get("contributor")!;
     if (q.has("motion")) f.motion = q.get("motion")!;
-    return json(200, { submissions: await list(env.DB, f, who.role === "contributor" ? who.id : null) });
+    return json(200, await list(env.DB, f, who.role === "contributor" ? who.id : null, q.get("after")));
   }
   const one = at(/^\/submissions\/([^/]+)$/), move = at(/^\/submissions\/([^/]+)\/(advance|decide)$/);
   if (m === "GET" && one) {

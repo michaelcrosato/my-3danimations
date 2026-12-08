@@ -8,7 +8,7 @@
 // submission stays on this machine (its data's sent false) and how it reaches the owner today (an issue; the hosted
 // queue by its URL, not open yet), the hosted one's that it was sent, status on an empty store saying which; no warning
 // of an opt-in pack a submission doesn't touch; status listing the contributor's own; the contributor the Node entry
-// opens (the local store with no hosted setting, the hosted one with all three, E_KEY when half linked); and what the
+// opens (the local store with no hosted setting, the hosted one with both, E_KEY when half linked); and what the
 // tool costs a model to see.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

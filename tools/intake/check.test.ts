@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { procedural, recipe, serialize, sources, type Clip, type Rest } from "@m3a/core";
 import { runCli } from "../../packages/tools/src/cli.ts";
-import { localStore, motionHash, type IntakeStore } from "../../packages/tools/src/intake/index.ts";
+import { hostedStore, localStore, motionHash, type IntakeStore } from "../../packages/tools/src/intake/index.ts";
 import { nodeHost } from "../../packages/tools/src/node.ts";
 import { intakeFiles, nodeReviewHost } from "../../packages/tools/src/node/intake.ts";
 import { deliver, intakeSubmit } from "../../packages/tools/src/sources/deliver.ts";
@@ -25,7 +25,9 @@ import type { DedupIndex } from "@m3a/library";
 import { census } from "../qa/census.ts";
 import { check, censusClips, openChecker, type Checked, type Checker } from "./check.ts";
 import { fixtures, type Fixture } from "./fixtures.ts";
-import { checkerStore, hostedEnv, LOCAL_OWNER } from "./host.ts";
+import { CHECKER, seedKey, testEnv, workerFetch } from "../../packages/tools/test/intake-d1.ts";
+import { sha256 } from "../../services/intake/src/handler.ts";
+import { checkerStore, dryStore, hostedEnv, LOCAL_OWNER } from "./host.ts";
 import { asExpected } from "./main.ts";
 import { scratchCheckout } from "./write.ts";
 
@@ -221,5 +223,32 @@ describe("the hosted store", () => {
     }) as typeof fetch;
     const o = checkerStore({ env, fetch: fake });
     expect([o.store.backend, await o.owner(), asked, await checkerStore({ env: {}, dir: join(D, "x") }).owner()]).toEqual(["hosted", "github:1000", ["https://intake.example/owner Bearer s"], LOCAL_OWNER]);
+  });
+
+  it("keeps a bounce's own reason when the hosted store won't hold its whole report: each gate's reasons cut short", async () => {
+    // every pose value written with a fraction: thousands of schema problems, a report far past the Worker's cap
+    const src = JSON.parse(readFileSync(join(D, "library/sets/CMU_CURATED/Ballet_Grand_Jete.json"), "utf8")) as Clip & { keys: Record<string, unknown>[] };
+    const frac = (k: Record<string, unknown>) => Object.fromEntries(Object.entries(k).map(([n, v]) => [n, n !== "t" && Array.isArray(v) ? (v as number[]).map((x) => x + 0.5) : v]));
+    const text = serialize({ ...src, id: "INTAKE/Jete", keys: src.keys.map(frac) } as unknown as Clip), key = "frac-key-0123456789abcdef0123456789";
+    const env = testEnv(), f = workerFetch(env, () => new Date(`${TODAY}T12:00:00Z`));
+    seedKey(env, "github:1001", await sha256(key));
+    const sent = await hostedStore({ url: "https://intake.test", key, fetch: f }).submit({ kind: "clip", text });
+    await check(hostedStore({ url: "https://intake.test", token: CHECKER, fetch: f }), c);
+    const got = (await hostedStore({ url: "https://intake.test", key, fetch: f }).get(sent.id))!, why = (got.report as { gates: Gate[] }).gates[0]!.why;
+    expect([got.state, got.reason, why.length, why.at(-1)]).toEqual(["bounced", expect.stringMatching(/^schema: M2-E007 .*whole number.*\(and \d+ more problems: schema\)$/), 21, expect.stringMatching(/^\(and \d+ more\)$/)]);
+  }, 60_000);
+
+  it("runs the adopt bot's dry run on a store that says its moves and makes none", async () => {
+    const said: string[] = [], raw = store("checker"), x = (await store("contributor", "dora").submit({ kind: "clip", text: fx.find((f) => f.name === "clean")!.text.replace('"desc":"', '"desc":"dry ') })).id;
+    const dry = dryStore(raw, (l) => void said.push(l));
+    expect((await dry.advance(x, "checking")).state).toBe("checking");
+    expect([(await raw.get(x))!.state, said]).toEqual(["submitted", [`dry run: would move ${x} from submitted to checking`]]);
+    await expect(dry.decide(x, { as: "adopt", hash: "0".repeat(64), note: "", date: TODAY })).rejects.toThrow(/a dry run decides nothing/);
+  });
+
+  it("opens m3a review on the hosted store as its owner when both settings are set, else the local one", () => {
+    const H = { M3A_INTAKE_URL: "https://intake.example", M3A_INTAKE_OWNER_TOKEN: "o".repeat(40) };
+    expect([nodeReviewHost(D, { today, env: H }).store.backend, nodeReviewHost(D, { today, env: { M3A_INTAKE_URL: H.M3A_INTAKE_URL } }).store.backend, nodeReviewHost(D, { today, env: {} }).store.backend]).toEqual(["hosted", "local", "local"]);
+    expect(() => nodeReviewHost(D, { today, env: { M3A_INTAKE_OWNER_TOKEN: H.M3A_INTAKE_OWNER_TOKEN } })).toThrow(/half linked for the owner: M3A_INTAKE_URL missing/);
   });
 });

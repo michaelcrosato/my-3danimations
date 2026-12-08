@@ -23,7 +23,8 @@
 // the guide and the first card), deciding nothing.
 // The contributor page says the hosted intake isn't open, reaches no other origin and carries no secret; built linked
 // to the intake Worker (run in this process on a stand-in D1, at an origin of its own, GitHub's sign-in stood in for,
-// D156), it signs in, adds a key's SHA-256 and revokes it. Screenshots go to check-output/review/, never committed.
+// D156), it signs in, gets a pairing code the agent sends with its key (the key never reaching the page) and revokes
+// the key. Screenshots go to check-output/review/, never committed.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
@@ -482,7 +483,7 @@ test("bundled: a build carries a queue only when M3A_REVIEW_QUEUE asks, and the 
   await page.screenshot({ path: join(OUT, "guide.png"), fullPage: true, clip: { x: 0, y: 0, width: 390, height: Math.ceil(first.y + top + first.height + 8) }, style: "#bar { display: none; }" });
 });
 
-test("contributors: unlinked, it says so, reaches no other origin and carries no secret; linked to the Worker, a human signs in, adds a key and revokes it", async ({ page }) => {
+test("contributors: unlinked, it says so, reaches no other origin and carries no secret; linked to the Worker, a human signs in, pairs an agent's key by a code and revokes it", async ({ page }) => {
   test.setTimeout(120_000);
   const asked: string[] = [];
   page.on("request", (r) => asked.push(r.url()));
@@ -508,7 +509,8 @@ test("contributors: unlinked, it says so, reaches no other origin and carries no
   } finally {
     delete process.env.VITE_M3A_INTAKE_URL;
   }
-  const env = testEnv({ PAGE_ORIGINS: ORIGIN, GITHUB_WEB: GITHUB, GITHUB_API: `${GITHUB}/api` }), hash = createHash("sha256").update("a test key").digest("hex");
+  const KEY = "a test agent's key, 32 characters or more", hash = createHash("sha256").update(KEY).digest("hex");
+  const env = testEnv({ PAGE_ORIGINS: ORIGIN, GITHUB_WEB: GITHUB, GITHUB_API: `${GITHUB}/api` });
   const github = (async (input: string | URL | Request) => {
     const url = String(input);
     if (url === `${GITHUB}/login/oauth/access_token`) return Response.json({ access_token: "gh-token" });
@@ -532,14 +534,30 @@ test("contributors: unlinked, it says so, reaches no other origin and carries no
   });
   await visit(page, CONTRIBUTORS);
   await expect(page.locator("#state")).toContainText("The hosted intake is open");
+  // a failed sign-in's code is shown only in the tab that started one: a link from anywhere else says nothing (a query
+  // of its own each time, so each visit loads the page rather than moving within it)
+  await visit(page, `${CONTRIBUTORS}?from=elsewhere#error=declined`);
+  await expect(page.locator("#state")).toContainText("The hosted intake is open");
+  expect([await page.locator("body").textContent(), new URL(page.url()).hash]).toEqual([expect.not.stringContaining("declined"), ""]);
+  await page.evaluate(() => sessionStorage.setItem("m3a-intake-verifier", "x"));
+  await visit(page, `${CONTRIBUTORS}?from=github#error=declined`);
+  await expect(page.locator("body")).toContainText("You declined the sign-in on GitHub");
+  expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
   await page.locator("#sign-in").tap();
   await expect(page.locator("#session")).toContainText("Signed in as alice");
   // the grant is out of the link at once, and the verifier spent
   expect([new URL(page.url()).hash, await page.evaluate(() => sessionStorage.length)]).toEqual(["", 0]);
-  await page.locator('input[name="hash"]').fill(hash);
+  // the page asks for a pairing code and shows the agent's command; the agent (here, this process) sends the code with
+  // its key; the key never reaches the page, only its SHA-256 comes back in the list
   await page.locator('input[name="label"]').fill("the test agent");
   await page.locator('#add button[type="submit"]').tap();
+  const code = (await page.locator("#pairing-code").textContent())!;
+  expect([code, await page.locator("#pair-command").textContent()]).toEqual([expect.stringMatching(/^[0-9a-f]{32}$/), expect.stringContaining(`${WORKER}/keys/pair`)]);
+  const paired = await serveWorker(new Request(`${WORKER}/keys/pair`, { method: "POST", headers: { "x-m3a-key": KEY, "content-type": "application/json" }, body: JSON.stringify({ code }) }), env);
+  expect([paired.status, await paired.json()]).toEqual([201, { key: { id: expect.any(String), login: "alice", label: "the test agent" } }]);
+  await page.locator("#refresh").tap();
   await expect(page.locator(`[data-key="${hash}"]`)).toContainText("the test agent");
+  expect([await page.locator("#pairing-code").count(), asked.some((u) => u.includes(KEY) || u.includes(encodeURIComponent(KEY)))]).toEqual([0, false]);
   expect(env.DB.sql.prepare("select uid, hash from contributor_keys").all().map((k) => [k.uid, k.hash])).toEqual([["github:1001", hash]]);
   await page.locator(`[data-revoke="${hash}"]`).tap();
   await expect(page.locator(`[data-key="${hash}"]`)).toContainText("revoked");

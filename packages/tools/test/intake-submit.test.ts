@@ -9,7 +9,7 @@ import { d1SubmitStore } from "../../../services/intake/src/store.ts";
 import { contentHash, hostedOwner, hostedStore, IntakeError, MAX_BYTES, motionOfText, submissionId } from "../src/intake/index.ts";
 import { seedKey, testEnv } from "./intake-d1.ts";
 
-const UID = "github:1001", KEY = "m3a_test_key_alice", OLD = "m3a_test_key_alice_revoked";
+const UID = "github:1001", KEY = "m3a_test_key_alice_0123456789abcdef", OLD = "m3a_test_key_alice_revoked_0123456789";
 const NOW = new Date("2026-10-19T12:00:00Z");
 
 /** A store in memory: one live key and one revoked (their hashes), the rows, and how many a contributor sent today. */
@@ -48,7 +48,8 @@ describe("the submit function", () => {
     const m = await memory(), deps: SubmitDeps = { store: m.store, now: () => NOW }, ok = { kind: "clip", text: TEXT };
     const cases: [Request, SubmitDeps, number, RegExp][] = [
       [post(ok, null), deps, 401, /^E_KEY: send the contributor key/],
-      [post(ok, "not a key"), deps, 401, /^E_KEY: no such contributor key, or it was revoked/],
+      [post(ok, "not a key"), deps, 401, /^E_KEY: a contributor key is 32 characters or more/],
+      [post(ok, "not-a-key-anyone-added-0123456789abcdef"), deps, 401, /^E_KEY: no such contributor key, or it was revoked/],
       [post(ok, OLD), deps, 401, /^E_KEY: no such contributor key, or it was revoked/],
       [post({ kind: "clip", text: "x".repeat(MAX_BYTES + 1) }), deps, 413, /^E_SIZE: the submission is 262145 bytes/],
       [post(ok), { store: (await memory(20)).store, now: () => NOW }, 429, /^E_RATE: 20 submissions in the last 24 hours/],
@@ -152,6 +153,29 @@ describe("the hosted IntakeStore's client", () => {
     expect(await code(w.as({ key: KEY }).submit({ kind: "clip", text: TEXT }))).toBe("E_STORE: the hosted store answered 502: \"bad gateway\"");
     expect(await code(hostedOwner({ url: "https://intake.test", token: "x", fetch: (i) => Promise.resolve(answers[new URL(String(i)).pathname]!.clone()) }))).toMatch(/^E_ROLE: the hosted store refused this role/);
     expect(await code(w.as({ token: "alice" }).submit({ kind: "clip", text: TEXT }))).toMatch(/^E_KEY: submitting takes a contributor key/);
-    expect(await code(hostedStore({ url: "https://intake.test", key: KEY, fetch: () => Promise.reject(new Error("getaddrinfo ENOTFOUND")) }).list())).toMatch(/^E_STORE: the hosted store can't be reached \(getaddrinfo ENOTFOUND\); check M3A_INTAKE_URL/);
+    expect(await code(hostedStore({ url: "https://intake.test", key: KEY, fetch: () => Promise.reject(Object.assign(new TypeError("fetch failed"), { cause: { code: "ENOTFOUND" } })) }).list())).toMatch(/^E_STORE: the hosted store can't be reached \(ENOTFOUND\); check M3A_INTAKE_URL/);
+  });
+
+  it("names a wrong URL and a page that isn't the Worker's, and refuses a key no header carries, never saying the key", async () => {
+    const code = (q: Promise<unknown>) => q.then(() => "resolved", (e: IntakeError) => `${e.code}: ${e.message}`);
+    // a key of two lines (a key file read whole): refused before any request, naming the setting, not its value
+    const twoLines = `${KEY}\nsecond-line`;
+    let said = "";
+    try {
+      hostedStore({ url: "https://intake.test", key: twoLines });
+    } catch (e) {
+      said = `${(e as IntakeError).code}: ${(e as IntakeError).message}`;
+    }
+    expect([said, said.includes(KEY)]).toEqual(["E_KEY: the contributor key (M3A_CONTRIBUTOR_KEY) holds a character no header carries: one line, no spaces", false]);
+    expect(() => hostedStore({ url: "https://intake.test", token: "tok en" })).toThrow(/^the token holds a character no header carries/);
+    // fetch's own words can quote a header: only their kind is said
+    const leaky = hostedStore({ url: "https://intake.test", key: KEY, fetch: () => Promise.reject(new TypeError(`Headers.append: "${KEY}" is an invalid header value.`)) });
+    const leaked = await code(leaky.list());
+    expect([leaked, leaked.includes(KEY)]).toEqual(["E_STORE: the hosted store can't be reached (TypeError); check M3A_INTAKE_URL: it is the intake Worker's root URL", false]);
+    // a URL that answers a page (the gallery's, a sign-in page a redirect led to): no JSON, so the URL is wrong
+    expect(await code(worker(() => new Response("<!doctype html><p>the gallery</p>", { status: 200 })).as({ key: KEY }).list())).toBe("E_STORE: the hosted store answered 200 with no JSON; check M3A_INTAKE_URL: it is the intake Worker's root URL");
+    // a 404 that isn't the Worker's "no submission" (a path under the URL, a host that has no such route): the URL
+    for (const r of [res(404, { error: "E_INPUT: no route GET /intake/submissions/s-0123456789abcdef" }), new Response("Not Found", { status: 404 })])
+      expect(await code(worker(() => r.clone()).as({ key: KEY }).get("s-0123456789abcdef"))).toBe("E_STORE: the hosted store has no /submissions/s-0123456789abcdef (404); check M3A_INTAKE_URL: it is the intake Worker's root URL");
   });
 });

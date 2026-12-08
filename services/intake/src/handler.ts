@@ -14,6 +14,8 @@
 export const MAX_BYTES = 262_144;
 /** The most submissions a contributor sends in a day (24 hours). */
 export const PER_DAY = 20;
+/** The fewest characters a contributor key has (`openssl rand -hex 32` makes 64), as for the Worker's tokens. */
+export const KEY_MIN = 32;
 
 /** A submissions row as the function writes it. */
 export interface SubmissionRow {
@@ -86,6 +88,7 @@ async function answer(req: Request, deps: SubmitDeps): Promise<Response> {
   if (req.method !== "POST") return refuse(405, "E_INPUT", "POST a submission as JSON: { kind, text, improves?, motion? }");
   const key = req.headers.get("x-m3a-key");
   if (!key) return refuse(401, "E_KEY", "send the contributor key in x-m3a-key; sign in once on the gallery's contributor page to get one");
+  if (key.length < KEY_MIN) return refuse(401, "E_KEY", `a contributor key is ${KEY_MIN} characters or more; make one with openssl rand -hex 32 and add it on the gallery's contributor page`);
   const cap = bytes * 2 + 4096, declared = Number(req.headers.get("content-length") ?? 0);
   if (declared > cap) return refuse(413, "E_SIZE", `the request is ${declared} bytes; a submission's text takes at most ${bytes}`);
   const raw = await cappedBody(req, cap);

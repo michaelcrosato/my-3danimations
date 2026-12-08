@@ -3064,31 +3064,35 @@ picked by the owner on 2026-10-21. No gate follows them: each is held by its Ver
 #### WP-F.28 The hosted intake on Cloudflare
 - **Owns:** `services/intake/**` (the Worker `src/index.ts`, `worker.ts`, `signin.ts`, `store.ts`, `d1.ts`, `handler.ts`
   moved from `functions/submit/`; `migrations/0001_intake.sql`; `wrangler.jsonc`; the README), `packages/tools/src/intake/
-  hosted.ts` (was `supabase.ts`), `types.ts`, `index.ts`, `src/node/intake.ts`, `tools/intake/host.ts`,
-  `apps/gallery/src/contributors/*` and `vite.config.ts`, `.github/workflows/intake.yml`, `ci.yml`'s intake job and
-  `intake-deploy.yml` (new), `tools/doctrine/boundaries.ts`, `tools/bundle/build.ts` (a line), their tests
-  (`intake-d1.ts` and `intake-worker.test.ts` new, `intake-sql.test.ts` and `services/intake/test/` deleted), the docs
-  that name the store
+  hosted.ts` (was `supabase.ts`), `types.ts`, `index.ts`, `src/node/intake.ts`, `tools/intake/host.ts`, `check.ts`
+  and `main.ts` (the checker's paging and cut reasons, the dry run), `apps/gallery/src/contributors/*` and
+  `vite.config.ts`, `.github/workflows/intake.yml`, `ci.yml`'s intake job and `intake-deploy.yml` (new),
+  `tools/doctrine/boundaries.ts`, `tools/bundle/build.ts` (a line), their tests (`intake-d1.ts` and
+  `intake-worker.test.ts` new, `intake-sql.test.ts` and `services/intake/test/` deleted), the docs that name the store
 - **Needs:** WP-8.2a, 9.1a
 - **Size:** L (about 1,150 new lines in the Worker, its schema and tests; 500 changed)
 - **Carry:** none
 - **Trigger:** the owner, 2026-12-08: "we don't use vercel and supabase anymore, we now centralized everything with
   cloudflare" (D156). The Supabase project was never linked, so no data moves.
 - **Build:** O8's store as a Cloudflare Worker that is the only door to a D1 database: GitHub sign-in through the
-  Worker with no cookie (the page's verifier and challenge, a one-time grant, an hour's session, all stored hashed);
-  contributor keys stored as SHA-256 and revocable; the checker's and owner's tokens as Worker secrets of 32
-  characters or more; the owner a fixed GitHub id; the day's limit in one conditional insert; a decision and its
-  state in one D1 batch; the database's triggers refusing what no request may do. `@m3a/tools`'s `hosted` backend
+  Worker with no cookie (the page's verifier and challenge, a signed state so starting one touches no table, a
+  one-time grant, an hour's session, all stored hashed); contributor keys of 32 characters or more, stored as SHA-256,
+  added by a one-time pairing code the agent sends with its key, and revocable; the checker's and owner's tokens as
+  Worker secrets of 32 characters or more; the owner a fixed GitHub id, deciding on the hosted queue through `m3a
+  review`; the day's limit in one conditional insert; a decision and its state in one D1 batch; lists a page at a
+  time; the database's triggers refusing what no request may do. `@m3a/tools`'s `hosted` backend
   over plain `fetch` (no client dependency); the checker and the contributor page pointed at the Worker; a deploy
   workflow by dispatch alone. Nothing is deployed: which account, the OAuth app and the secrets are the owner's.
 - **Done when:**
   1. The contract suite passes on `local` and on `hosted` (the Worker on a stand-in D1 over Node's SQLite), and the
-     Worker's own suite covers sign-in, keys, the owner by id, the day's limit under a race, the triggers and CORS.
-  2. The contributor page signs in, adds a key and revokes it in a browser against the Worker; the Worker runs in
-     workerd (`wrangler dev --local`) on its migration, through submit, the checker's moves, a decision and sign-in.
+     Worker's own suite covers sign-in, pairing, keys, the owner by id, the day's limit under a race, paging, the
+     triggers and CORS.
+  2. The contributor page signs in, pairs a key by its code and revokes it in a browser against the Worker; the Worker
+     runs in workerd (`wrangler dev --local`) on its migration, through submit, paging, the checker's moves, a
+     decision, sign-in and pairing, and each of the seven triggers refuses there.
   3. T0, T1 and T2 pass.
 - **Verify:** `npm run check`, `npm test -- intake`, `npm run e2e -- review`; by hand, `services/intake/README.md`'s
-  "Testing" on workerd
+  "Running it on workerd"
 
 ### On demand
 
@@ -3306,7 +3310,7 @@ commits named here are on their PR branches (`refs/pull/<n>/head`).
 | F.25 The install path an outsider can follow, and the launcher's marker | done | 0.65.0 | 3756d84, 259a739 | 2026-12-08 | the launcher after a version bump 3.48 s (121.19 s), with no hook 10.2 s (120 s), the fresh-clone race 6.67 s; README's route on Node 24.21.0 about 32 s, `npx m3a help` and MCP `initialize` in a scratch game; tools/session 17 tests (D152) |
 | F.26 The problems a fresh agent hit in the tools and m3a.js | done | 0.65.0 | 7c2fec1, f69a55a, 1a6a416 | 2026-12-08 | m3a.js 1,316 KB (2,132 with two `@m3a/tools`): license.check, recipe.compile then its clip read back, sheet's PNG (1000x248, 40 KB) and `cli` on it alone; the manual's example verbatim in an empty project after pack's install line; thresholds in m/s ("fail at 3.69 m/s") (D153) |
 | F.27 What an adversarial review of F.23 to F.26 found | done | 0.65.0 | 53d996b to 9945cab | 2026-12-08 | 23 of 25 findings confirmed and fixed, each repro run again by a skeptic: `--out` keeps a hub's other games (a failed build changes nothing); the CC BY credit's source, license and change note, five 100STYLE sets in 9 lines; hostile visitor files render as one plain item under pandoc, ESC sequences shown as `\u{1b}`; 8 tools' help examples ENOENT → all 22 run in an empty directory; then a final check's 21 problems, 11 fixed (G-E009 no longer leads to overwriting a project's own slash), 10 left as follow-ups; T1 1,422 tests 61.1 s (D154) |
-| F.28 The hosted intake on Cloudflare | doing | 0.66.0 | (this branch) | 2026-12-08 | the Worker and D1 in place of the Supabase project; contract suite on `hosted` (the Worker on node:sqlite), the Worker's own suite (sign-in, keys, the owner by id, 26 racing submits → 20 accepted and 6 refused, the triggers, CORS); the contributor page's sign-in, key and revoke in Chromium; on workerd (`wrangler@4.151.2 dev --local`): the migration's 20 statements, submit, moves, a batch decision, six trigger refusals, the sign-in. Not deployed: the owner's account, OAuth app and secrets (D156) |
+| F.28 The hosted intake on Cloudflare | doing | 0.66.0 | (this branch) | 2026-12-08 | the Worker and D1 in place of the Supabase project; contract suite on `hosted` (the Worker on node:sqlite), the Worker's own suite (sign-in, pairing, keys, the owner by id, 26 racing submits → 20 accepted and 6 refused, paging, the triggers, CORS); the contributor page's sign-in, pairing and revoke in Chromium; on workerd (`wrangler@4.151.2 dev --local`): the migration, submit, paging, moves, a batch decision, the seven triggers' refusals, the sign-in and pairing; an adversarial review's 21 findings fixed (D156). Not deployed: the owner's account, OAuth app and secrets (D156) |
 
 ---
 

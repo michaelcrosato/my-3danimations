@@ -51,6 +51,26 @@ export function checkerStore(opts: { cwd?: string; dir?: string; env?: NodeJS.Pr
   return { store: localStore({ files: intakeFiles(dir), role: opts.role ?? "checker", ...(opts.id ? { id: opts.id } : {}), today: opts.today ?? today }), owner: async () => LOCAL_OWNER, dir };
 }
 
+/** `store` for a dry run: it reads as `store` does, and says each move it would make with `say` instead of making it
+ *  (answering the submission as if moved); it submits and decides nothing. */
+export function dryStore(store: IntakeStore, say: (line: string) => void): IntakeStore {
+  return {
+    ...store,
+    async advance(id, to, more = {}) {
+      const s = await store.get(id);
+      if (!s) throw new IntakeError("E_NO_SUBMISSION", `no submission ${JSON.stringify(id)}`);
+      say(`dry run: would move ${id} from ${s.state} to ${to}${more.reason ? `: ${more.reason}` : ""}`);
+      return { ...s, state: to, reason: more.reason ?? s.reason };
+    },
+    async submit() {
+      throw new IntakeError("E_ROLE", "a dry run submits nothing");
+    },
+    async decide() {
+      throw new IntakeError("E_ROLE", "a dry run decides nothing");
+    },
+  };
+}
+
 /** Today, YYYY-MM-DD, by the wall clock (the CLI's; tests give their own). */
 export const today = (): string => new Date().toISOString().slice(0, 10);
 

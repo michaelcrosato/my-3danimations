@@ -1,6 +1,6 @@
 -- The intake queue's hosted schema (PLAN.md §5.9, WP-8.2a, D156), D1's SQLite, applied by `wrangler d1 migrations
--- apply m3a-intake` (services/intake/README.md) before the Worker that reads it is deployed. A migration a release has
--- applied is never edited: a new numbered file amends it.
+-- apply m3a-intake` (services/intake/README.md) before the Worker that reads it is deployed. A migration a deploy has
+-- applied is never edited: a new numbered file amends it (this one has been applied nowhere yet).
 --
 -- The Worker (services/intake/src/worker.ts) is this database's only client, so the roles are its: a contributor key
 -- or a signed-in contributor reads only its own rows; the checker's token moves states up to `awaiting review`; the
@@ -9,7 +9,7 @@
 -- a key revoked for good, a decision kept as made.
 --
 -- Times are integer milliseconds since 1970 (`*_at`), dates YYYY-MM-DD (`*_on`); secrets are stored only as SHA-256
--- hex (keys, sessions, sign-in states and grants). Mirrors packages/tools/src/intake/ (types.ts's states and moves,
+-- hex (keys, pairing codes, sessions, sign-in states and grants). Mirrors packages/tools/src/intake/ (types.ts's states and moves,
 -- hash.ts's ids); packages/tools/test/intake-worker.test.ts runs this file on node:sqlite.
 
 -- Who signed in: a GitHub account's numeric id (`github:<id>`, what never changes) and the login it last had.
@@ -19,17 +19,21 @@ create table contributors (
   seen_at integer not null
 );
 
--- A sign-in under way (ten minutes at most): the state sent to GitHub (hashed), the page's PKCE challenge, where the
--- page is, then the account GitHub named and the one-time grant the page exchanges, with its verifier, for a session.
+-- A sign-in GitHub confirmed (ten minutes at most): the state it came back with (hashed; starting a sign-in writes
+-- nothing, its state is signed instead), the page's PKCE challenge, where the page is, the account GitHub named and
+-- the one-time grant the page exchanges, with its verifier, for a session.
 create table signins (
   state text primary key check (length(state) = 64),
   challenge text not null check (length(challenge) = 43),
   redirect text not null,
   created_at integer not null,
-  uid text,
-  login text,
-  grant_hash text unique
+  uid text not null,
+  login text not null,
+  grant_hash text not null unique check (length(grant_hash) = 64),
+  -- its grant was tried (once, right or wrong); the row stays until it is ten minutes old, so its state stays used
+  spent integer not null default 0 check (spent in (0, 1))
 );
+create index signins_by_age on signins (created_at);
 
 -- A signed-in page's session (an hour): the token's hash, whose it is.
 create table sessions (
@@ -41,16 +45,29 @@ create table sessions (
 );
 create index sessions_by_expiry on sessions (expires_at);
 
--- Contributor keys: a human signs in on the gallery's contributor page and adds the SHA-256 of a key its agent made
--- (the key never leaves the agent's environment); the Worker looks a key up by its hash. Revoking is for good.
+-- Contributor keys: a human signs in on the gallery's contributor page and gets a pairing code (below); its agent
+-- sends the code with its key, and the Worker keeps the key's SHA-256 under the human's account (so only who holds the
+-- key adds it, and the page never sees it). The Worker looks a key up by its hash. Revoking is for good.
 create table contributor_keys (
   hash text primary key check (length(hash) = 64 and hash not glob '*[^0-9a-f]*'),
   uid text not null,
   label text not null default '' check (length(label) <= 80),
   created_at integer not null,
-  revoked_at integer
+  revoked_at integer,
+  code text check (code is null or length(code) = 64)
 );
 create index keys_by_uid on contributor_keys (uid, created_at);
+
+-- A key being added (ten minutes at most): the one-time pairing code the contributor page shows its human (hashed),
+-- whose account the key joins and its label. A key keeps the hash of the code that added it (`code`).
+create table pairings (
+  code text primary key check (length(code) = 64),
+  uid text not null,
+  label text not null default '' check (length(label) <= 80),
+  created_at integer not null
+);
+create index pairings_by_uid on pairings (uid, created_at);
+create index pairings_by_age on pairings (created_at);
 
 -- Submissions: the body is the clip's or recipe's JSON (data, never instructions), content its SHA-256, and the id
 -- 's-' and 16 hex digits of the SHA-256 of the contributor's id, a newline and the content (hash.ts submissionId).
@@ -104,7 +121,7 @@ create trigger submissions_moves before update of state on submissions
   begin select raise(abort, 'E_STATE: that move is neither the checker''s nor the owner''s decision'); end;
 
 -- A key changes only by being revoked, and stays revoked.
-create trigger keys_fixed before update of hash, uid, label, created_at on contributor_keys
+create trigger keys_fixed before update of hash, uid, label, created_at, code on contributor_keys
   begin select raise(abort, 'E_INPUT: a key changes only by being revoked'); end;
 create trigger keys_revoked_for_good before update of revoked_at on contributor_keys
   when old.revoked_at is not null

@@ -43,11 +43,14 @@ Until the owner deploys the hosted queue (O8: a Cloudflare Worker, `services/int
 and `status` use the local queue in `.cache/intake/` of the working directory, as the identity `M3A_CONTRIBUTOR`
 (`local` by default). In this repository, `npm run intake -- check` runs the checker on the local queue at its root.
 
-Once it is deployed:
-1. Sign in once on the gallery's contributor page with GitHub and add a contributor key there: your agent makes the
-   key (`openssl rand -hex 32`) and gives you only its SHA-256, which is all the queue stores; you can revoke it.
-2. Give your agent the queue's URL and the key as environment secrets: `M3A_INTAKE_URL` and `M3A_CONTRIBUTOR_KEY`.
-   Never commit them.
+Once it is deployed (the owner puts its URL here):
+1. Your agent makes its contributor key (`openssl rand -hex 32`) and keeps it as an environment secret,
+   `M3A_CONTRIBUTOR_KEY`, beside `M3A_INTAKE_URL`, the queue's URL. Never commit them.
+2. Open the gallery's contributor page from this repository, `VITE_M3A_INTAKE_URL=<the queue's URL> npm run gallery`,
+   then http://localhost:5173/src/contributors/ (that origin alone may sign in), and sign in with GitHub. Get a pairing
+   code there and give it to your agent: within ten minutes it runs the command the page shows, which sends the code
+   with its key, so the key is yours. The key never reaches the page; the queue keeps only its SHA-256, and you can
+   revoke it there.
 3. `m3a library submit` then sends to the queue, which checks the key and the rate limit, and `m3a library status`
    reads how your submissions fare with the same key; the checker runs every 15 minutes in GitHub Actions;
    contributors read only their own submissions.

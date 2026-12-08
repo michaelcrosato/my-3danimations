@@ -83,18 +83,27 @@ function reindex(base: string, was: ReadonlyMap<string, string | null>): void {
   throw new IntakeError("E_STORE", `the registry index refused the change, so nothing is written (npm run index: ${said.slice(0, 400)}); fix what it names, then decide again`);
 }
 
-/** How the review host is opened: its clock (YYYY-MM-DD) and the reviewer's name. */
+/** How the review host is opened: its clock (YYYY-MM-DD), the reviewer's name and the settings it reads. */
 export interface ReviewHostOptions {
   today?: () => string;
   by?: string;
+  env?: NodeJS.ProcessEnv;
 }
 
-/** The ReviewHost for the working directory `cwd`: its writeClips writes through @m3a/library's writer, the lock and,
- *  in the repository's checkout, the registry index (all put back when the index refuses the change). */
+/** The settings that open the hosted store as its owner (services/intake/README.md): the Worker's URL and the
+ *  owner's token, both needed. */
+const OWNER_ENV = ["M3A_INTAKE_URL", "M3A_INTAKE_OWNER_TOKEN"] as const;
+
+/** The ReviewHost for the working directory `cwd`: its store the hosted one as the owner when `env` sets OWNER_ENV
+ *  (the Worker records the decision as its OWNER's), else the local one under .cache/intake/; its writeClips writes
+ *  through @m3a/library's writer, the lock and, in the repository's checkout, the registry index (all put back when
+ *  the index refuses the change). */
 export function nodeReviewHost(cwd: string, opts: ReviewHostOptions = {}): ReviewHost {
-  const base = resolve(cwd), sets = join(base, "library/sets"), lockPath = join(base, "library/sets.lock.json");
+  const base = resolve(cwd), sets = join(base, "library/sets"), lockPath = join(base, "library/sets.lock.json"), env = opts.env ?? process.env;
   const checkout = existsSync(sets) && existsSync(lockPath), today = opts.today ?? (() => new Date().toISOString().slice(0, 10)), by = opts.by ?? "owner";
-  const store = localStore({ files: intakeFiles(under(base, INTAKE_DIR, "keep .cache/intake/ in the working directory")), role: "owner", id: by, today });
+  const url = env.M3A_INTAKE_URL?.trim(), token = env.M3A_INTAKE_OWNER_TOKEN?.trim();
+  if (token && !url) throw new IntakeError("E_KEY", `the hosted store is half linked for the owner: M3A_INTAKE_URL missing; set ${OWNER_ENV.join(", ")} to review the hosted queue, or unset M3A_INTAKE_OWNER_TOKEN to review the local one`);
+  const store = url && token ? hostedStore({ url, token }) : localStore({ files: intakeFiles(under(base, INTAKE_DIR, "keep .cache/intake/ in the working directory")), role: "owner", id: by, today });
   const library = openLibrary({ dir: checkout ? sets : defaultSets(), tiers: TIERS, packs: {}, warn: () => {} });
   return {
     store, library, checkout, today, by,

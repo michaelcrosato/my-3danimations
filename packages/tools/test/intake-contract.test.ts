@@ -46,7 +46,7 @@ function local(): Stores {
  *  (github:1001), bob (github:1002) and one whose GitHub login claims the owner's (github:1003). */
 async function worker(): Promise<Stores> {
   const env = testEnv(), f = workerFetch(env, () => new Date("2026-10-19T12:00:00Z")), url = "https://intake.test";
-  const keys = { a: "key-alice-0123456789abcdef", b: "key-bob-0123456789abcdef", impostor: "key-owner-0123456789abcdef" };
+  const keys = { a: "key-alice-0123456789abcdef0123456789", b: "key-bob-0123456789abcdef0123456789", impostor: "key-owner-0123456789abcdef0123456789" };
   for (const [k, uid] of [[keys.a, "github:1001"], [keys.b, "github:1002"], [keys.impostor, "github:1003"]] as const) seedKey(env, uid, await sha256(k));
   const as = (o: { key?: string; token?: string } = {}) => hostedStore({ url, fetch: f, ...o });
   return { anon: as(), a: as({ key: keys.a }), b: as({ key: keys.b }), impostor: as({ key: keys.impostor }), agent: as({ key: keys.a }), checker: as({ token: CHECKER }), owner: as({ token: OWNER }), ids: { a: "github:1001", b: "github:1002" } };
@@ -70,7 +70,9 @@ const clipText = (tag: string): string => serialize({ ...WALK, desc: `walks (${t
 const refusal = async (p: Promise<unknown>): Promise<string> => p.then(() => "resolved", (e: unknown) => (e instanceof IntakeError ? e.code : `not an IntakeError: ${String(e)}`));
 
 /** The contract's cases on the stores `open` gives. */
-function contract(name: string, open: () => Stores | Promise<Stores>): void {
+/** The contract on the stores `open` makes; `live` for a deployed Worker, whose adopt bot takes any adoption the owner
+ *  records, so there the decided submissions are archived instead (it opens no pull request for a test). */
+function contract(name: string, open: () => Stores | Promise<Stores>, live = false): void {
   describe(`the intake store's contract on ${name}`, () => {
     let s!: Stores;
     const date = "2026-10-19";
@@ -130,15 +132,16 @@ function contract(name: string, open: () => Stores | Promise<Stores>): void {
     });
 
     it("lets only the owner decide, on the hash the decision was made on, once", async () => {
-      const x = await queued("decide"), d = { as: "adopt" as const, hash: x.content, note: "clean contacts", date };
+      const as = live ? ("archive" as const) : ("adopt" as const), x = await queued("decide"), d = { as, hash: x.content, note: "clean contacts", date };
       for (const who of [s.a, s.checker, s.impostor]) expect(await refusal(who.decide(x.id, d))).toBe("E_ROLE");
       expect(await refusal(s.owner.decide(x.id, { ...d, hash: contentHash("another text") }))).toBe("E_STALE");
       expect((await s.owner.get(x.id))!.state).toBe("awaiting review");
       const first = await s.owner.decide(x.id, d);
-      expect([first.applied, first.submission.state, first.submission.decision]).toMatchObject([true, "adopted", { as: "adopt", hash: x.content, note: "clean contacts", date }]);
+      const state = live ? "archived" : "adopted";
+      expect([first.applied, first.submission.state, first.submission.decision]).toMatchObject([true, state, { as, hash: x.content, note: "clean contacts", date }]);
       expect((await s.owner.decide(x.id, d)).applied).toBe(false);
       expect(await refusal(s.owner.decide(x.id, { ...d, as: "reject" }))).toBe("E_STATE");
-      expect(await s.a.get(x.id)).toMatchObject({ state: "adopted", decision: { as: "adopt", note: "clean contacts" } });
+      expect(await s.a.get(x.id)).toMatchObject({ state, decision: { as, note: "clean contacts" } });
     });
 
     it("keeps an archived or rejected submission's motion hash, so a resubmitted motion is recognized", async () => {
@@ -154,6 +157,7 @@ function contract(name: string, open: () => Stores | Promise<Stores>): void {
       await s.owner.decide(x.id, { as: "adopt", hash: x.content, note: "", date });
       expect(await refusal(s.checker.advance(x.id, "awaiting review"))).toBe("E_INPUT");
       expect(await s.checker.advance(x.id, "awaiting review", { reason: "library gates: a duplicate of CMU_CURATED/Walk" })).toMatchObject({ state: "awaiting review", reason: expect.stringMatching(/duplicate/) });
+      if (live) await s.owner.decide(x.id, { as: "archive", hash: x.content, note: "the contract's test, archived", date }); // out of the owner's queue
     });
   });
 }
@@ -161,5 +165,5 @@ function contract(name: string, open: () => Stores | Promise<Stores>): void {
 contract("local", local);
 contract("hosted (the Worker on a stand-in D1)", worker);
 const deployedStores = deployed();
-if (deployedStores) contract("hosted (the deployed Worker)", deployedStores);
+if (deployedStores) contract("hosted (the deployed Worker)", deployedStores, true);
 else it.skip("the intake store's contract on the deployed Worker: a deferred proof (G9, once O8's Worker is deployed; set M3A_INTAKE_HOSTED)", () => {});

@@ -3,7 +3,8 @@
 // so: its first step, run here with each unset, and every other step conditioned on it. The checker's token reaches
 // only the steps that use it, the checkout keeps no token, the install runs no package's scripts, and the workflow's
 // token reaches only the adopt bot. intake-deploy.yml deploys the intake Worker by manual dispatch alone, migrations
-// first, with a pinned wrangler, its Cloudflare secrets on those two steps alone.
+// first, with a pinned wrangler, its Cloudflare secrets on those two steps alone, after refusing a wrangler.jsonc whose
+// vars or database id aren't committed filled in (run here on the committed one, refused, and on one filled in).
 // library-gates.yml runs every set's license check, then `npm run gate -- library-pr`, on every pull request that
 // touches library/sets/. ci.yml's intake-contract job, by manual dispatch alone, runs the contract suite against O8's
 // deployed Worker, its secret on that step; its gate job fetches the held-out rigs as T1 and T2 do, each dispatched gate has a
@@ -12,7 +13,7 @@
 // skipped or let fail (D126); its T1 runs as two jobs side by side, each half of T1's files, T0 in the first (D148);
 // the jobs that install Playwright's browser run on ubuntu-24.04, and T1, T2 and a gate fetch the pins first (D155).
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -77,7 +78,26 @@ describe("intake-deploy.yml", () => {
   it("gives the Cloudflare secrets to the two wrangler steps alone, and fails saying what to set when they are unset", () => {
     expect(text.slice(0, text.indexOf("    steps:\n"))).not.toMatch(/secrets\./);
     expect(all.filter((s) => s.includes("secrets.")).map((s) => /name: (.+)/.exec(s)?.[1])).toEqual(["Apply the D1 migrations", "Deploy the Worker"]);
-    expect(all[2]).toMatch(/\[ -n "\$CLOUDFLARE_API_TOKEN" \] && \[ -n "\$CLOUDFLARE_ACCOUNT_ID" \] \|\| \{ echo "::error::[^"]+"; exit 1; \}/);
+    expect(all[3]).toMatch(/\[ -n "\$CLOUDFLARE_API_TOKEN" \] && \[ -n "\$CLOUDFLARE_ACCOUNT_ID" \] \|\| \{ echo "::error::[^"]+"; exit 1; \}/);
+  });
+  it("refuses, before any wrangler step, a wrangler.jsonc whose vars or database id aren't committed filled in: a deploy would wipe those set by hand", () => {
+    const guard = all[2]!, script = /run: \|\n((?: {10}.*\n)+)/.exec(`${guard}\n`)![1]!.replace(/^ {10}/gm, "");
+    expect(/name: (.+)/.exec(guard)?.[1]).toBe("Refuse a wrangler.jsonc not filled in");
+    const dir = mkdtempSync(join(tmpdir(), "m3a-wf-")), committed = readFileSync(join(ROOT, "services/intake/wrangler.jsonc"), "utf8");
+    const run = (text: string) => {
+      mkdirSync(join(dir, "services/intake"), { recursive: true });
+      writeFileSync(join(dir, "services/intake/wrangler.jsonc"), text);
+      const r = spawnSync("bash", ["-c", script], { cwd: dir, env: { PATH: process.env.PATH! }, encoding: "utf8" });
+      return [r.status, r.stdout.trim()];
+    };
+    const filled = committed.replace(/"OWNER": ""/, '"OWNER": "github:1000"').replace(/"GITHUB_CLIENT_ID": ""/, '"GITHUB_CLIENT_ID": "Ov23liabc"').replace(/"PAGE_ORIGINS": ""/, '"PAGE_ORIGINS": "http://localhost:5173"').replace(/"0{8}-0{4}-0{4}-0{4}-0{12}"/, '"3f1c2a9e-5b7d-4e2a-9c1b-0d8e7f6a5b4c"');
+    try {
+      expect(run(committed)).toEqual([1, "::error::commit services/intake/wrangler.jsonc with OWNER (github:<id>), GITHUB_CLIENT_ID, PAGE_ORIGINS, database_id filled in first: a deploy sets the Worker vars to the committed ones (services/intake/README.md)"]);
+      expect(run(filled.replace('"github:1000"', '"octocat"'))).toEqual([1, expect.stringMatching(/with OWNER \(github:<id>\) filled in first/)]);
+      expect(run(filled)).toEqual([0, ""]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

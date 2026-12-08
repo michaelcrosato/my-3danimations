@@ -13,7 +13,8 @@ import { sha256 } from "../../../services/intake/src/handler.ts";
 import { challengeOf, SIGNIN_MS } from "../../../services/intake/src/signin.ts";
 import { d1SubmitStore } from "../../../services/intake/src/store.ts";
 import { serve, type Env } from "../../../services/intake/src/worker.ts";
-import { CHECKER, OWNER, seedKey, testEnv, TEST_OWNER } from "./intake-d1.ts";
+import { hostedStore } from "../src/intake/index.ts";
+import { CHECKER, OWNER, seedKey, testEnv, TEST_OWNER, workerFetch } from "./intake-d1.ts";
 
 const ROOT = join(import.meta.dirname, "../../..");
 
@@ -81,10 +82,11 @@ describe("the intake Worker", () => {
     const state = to.searchParams.get("state")!, back = await h.call("GET", `/auth/github/callback?${new URLSearchParams({ code: "good-code", state })}`), page = new URL(back.headers.get("location")!);
     expect([back.status, page.origin + page.pathname + page.search]).toEqual([302, PAGE]); // the page alone: no query, no old fragment
     const grant = new URLSearchParams(page.hash.slice(1)).get("grant")!;
-    expect((await h.call("GET", `/auth/github/callback?${new URLSearchParams({ code: "good-code", state })}`)).body.error).toMatch(/^E_KEY: this sign-in expired or was used/); // a state is used once
+    expect((await h.call("GET", `/auth/github/callback?${new URLSearchParams({ code: "good-code", state })}`)).body.error).toMatch(/^E_KEY: this sign-in was used already/); // a state is used once
     const s = await h.call("POST", "/auth/session", { body: { grant, verifier: VERIFIER } });
     expect([s.status, s.body.user, s.body.expires]).toEqual([200, { id: "github:1001", login: "alice" }, "2026-10-19T13:00:00.000Z"]);
     expect((await h.call("POST", "/auth/session", { body: { grant, verifier: VERIFIER } })).status).toBe(401); // a grant is used once
+    expect((await h.call("GET", `/auth/github/callback?${new URLSearchParams({ code: "good-code", state })}`)).body.error).toMatch(/^E_KEY: this sign-in was used already/); // its state too, once traded
     expect((await h.call("GET", "/me", { token: s.body.token })).body).toEqual({ id: "github:1001", login: "alice", owner: false });
     // nothing secret is kept as itself: the session, the state and the grant are hashes
     const rows = JSON.stringify([...env.DB.sql.prepare("select * from sessions").all(), ...env.DB.sql.prepare("select * from signins").all()]);
@@ -109,11 +111,21 @@ describe("the intake Worker", () => {
     const grant = new URLSearchParams(new URL((await h.call("GET", `/auth/github/callback?${new URLSearchParams({ code: "good-code", state })}`)).headers.get("location")!).hash.slice(1)).get("grant")!;
     expect((await h.call("POST", "/auth/session", { body: { grant, verifier: "w".repeat(53) } })).body.error).toMatch(/^E_KEY: this sign-in expired or was started in another browser/);
     expect((await h.call("POST", "/auth/session", { body: { grant, verifier: VERIFIER } })).status).toBe(401);
-    // declined on GitHub: back to the page with why; a code GitHub won't confirm: the same
+    // declined on GitHub: back to the page with a fixed code; anything else GitHub says, or a code it won't confirm:
+    // another fixed code, never its words (a link anyone makes could carry them to the real page)
     const again = new URL((await start(PAGE, await challengeOf(VERIFIER))).headers.get("location")!).searchParams.get("state")!;
-    expect(new URL((await h.call("GET", `/auth/github/callback?${new URLSearchParams({ error: "access_denied", state: again })}`)).headers.get("location")!).hash).toBe("#error=you+declined+the+sign-in+on+GitHub");
+    expect(new URL((await h.call("GET", `/auth/github/callback?${new URLSearchParams({ error: "access_denied", state: again })}`)).headers.get("location")!).hash).toBe("#error=declined");
+    const spoof = await h.call("GET", `/auth/github/callback?${new URLSearchParams({ error: "x", error_description: "your key leaked: add this hash now", state: again })}`);
+    expect([spoof.headers.get("location"), JSON.stringify(spoof.body)]).toEqual([`${PAGE}#error=github`, "{}"]);
     const third = new URL((await start(PAGE, await challengeOf(VERIFIER))).headers.get("location")!).searchParams.get("state")!;
-    expect(new URL((await h.call("GET", `/auth/github/callback?${new URLSearchParams({ code: "bad-code", state: third })}`)).headers.get("location")!).hash).toMatch(/^#error=GitHub\+didn/);
+    expect(new URL((await h.call("GET", `/auth/github/callback?${new URLSearchParams({ code: "bad-code", state: third })}`)).headers.get("location")!).hash).toBe("#error=github");
+    // a state this Worker didn't sign: altered, or signed under another secret, or not one at all
+    const [body, mac] = third.split(".") as [string, string];
+    const other = new URL((await harness(testEnv({ GITHUB_CLIENT_SECRET: "another-secret" })).call("GET", `/auth/github?${new URLSearchParams({ redirect_to: PAGE, challenge: await challengeOf(VERIFIER) })}`)).headers.get("location")!).searchParams.get("state")!;
+    const swap = (t: string, i: number) => `${t.slice(0, i)}${t[i] === "A" ? "B" : "A"}${t.slice(i + 1)}`;
+    // a changed character anywhere, the last one's spare bits included (another spelling of the same bytes)
+    for (const bad of [`${swap(body, 5)}.${mac}`, `${body}.${swap(mac, 10)}`, `${body}.${swap(mac, 42)}`, `${swap(body, body.length - 1)}.${mac}`, other, "plain", ""])
+      expect((await h.call("GET", `/auth/github/callback?${new URLSearchParams({ code: "good-code", state: bad })}`)).body.error, bad).toMatch(/^E_KEY: this sign-in expired or isn't one this Worker started/);
     // ten minutes on, a sign-in under way is gone
     const late = new URL((await start(PAGE, await challengeOf(VERIFIER))).headers.get("location")!).searchParams.get("state")!;
     h.tick(SIGNIN_MS + 1);
@@ -122,13 +134,31 @@ describe("the intake Worker", () => {
     expect((await harness(testEnv({ GITHUB_CLIENT_SECRET: "" })).call("GET", `/auth/github?${new URLSearchParams({ redirect_to: PAGE, challenge: await challengeOf(VERIFIER) })}`)).status).toBe(503);
   });
 
-  it("lets a signed-in contributor add, list and revoke its own keys, stored hashed; a revoked key submits nothing", async () => {
-    const env = testEnv(), h = harness(env), me = (await h.signIn()).body.token as string, key = "agent-key-0123456789abcdef", hash = await sha256(key);
-    expect((await h.call("POST", "/keys", { token: me, body: { hash: "abc", label: "x" } })).body.error).toMatch(/^E_INPUT: give the key's SHA-256/);
-    const added = await h.call("POST", "/keys", { token: me, body: { hash: hash.toUpperCase(), label: " my agent " } });
-    expect([added.status, added.body.keys]).toEqual([201, [{ hash, label: "my agent", created_at: "2026-10-19T12:00:00.000Z", revoked_at: null }]]);
-    expect((await h.call("POST", "/keys", { token: me, body: { hash } })).status).toBe(409); // a hash is added once, by anyone
+  it("adds a key only with the pairing code its human got signed in, sent by who holds the key; lists and revokes it", async () => {
+    const env = testEnv(), h = harness(env), me = (await h.signIn()).body.token as string, key = "agent-key-0123456789abcdef0123456789", hash = await sha256(key);
+    const code = async (label?: string) => (await h.call("POST", "/keys", { token: me, body: label === undefined ? {} : { label } })).body as { code: string; expires: string; pair: string; error?: string };
+    const pair = (k: string, c: unknown) => h.call("POST", "/keys/pair", { key: k, body: { code: c } });
+    const got = await code(" my agent ");
+    expect([got.code, got.expires, got.pair]).toEqual([expect.stringMatching(/^[0-9a-f]{32}$/), "2026-10-19T12:10:00.000Z", `${BASE}/keys/pair`]);
+    expect(JSON.stringify(env.DB.sql.prepare("select * from pairings").all())).toContain(await sha256(got.code)); // the code as its hash alone
+    expect(JSON.stringify(env.DB.sql.prepare("select * from pairings").all())).not.toContain(got.code);
+    expect((await pair("short-key", got.code)).body.error).toMatch(/^E_KEY: send the agent's contributor key in x-m3a-key, 32 characters or more/);
+    expect((await pair(key, "0".repeat(32))).body.error).toMatch(/^E_KEY: no such pairing code/);
+    expect((await pair(key, "not a code")).status).toBe(400);
+    expect((await h.call("POST", "/keys/pair", { key, token: me, body: { code: got.code } })).status).toBe(400); // the key alone
+    const paired = await pair(key.toString(), got.code.toUpperCase());
+    expect([paired.status, paired.body.key]).toEqual([201, { id: "github:1001", login: "alice", label: "my agent" }]);
+    expect((await pair("another-agent-key-0123456789abcdef", got.code)).body.error).toMatch(/^E_KEY: no such pairing code, or it expired \(ten minutes\) or was used/); // once
+    expect((await pair(key, (await code()).code)).body.error).toMatch(/^E_INPUT: this key is added already/); // a key is added once
+    expect((await h.call("GET", "/keys", { token: me })).body.keys).toEqual([{ hash, label: "my agent", created_at: "2026-10-19T12:00:00.000Z", revoked_at: null }]);
     expect(JSON.stringify(env.DB.sql.prepare("select * from contributor_keys").all())).not.toContain(key);
+    // a code lasts ten minutes; five under way at once is the most
+    const old = await code();
+    h.tick(600_001);
+    expect((await pair("late-agent-key-0123456789abcdef0123", old.code)).status).toBe(401);
+    for (let i = 0; i < 5; i++) expect((await code(`agent ${i}`)).code).toMatch(/^[0-9a-f]{32}$/);
+    expect((await code()).error).toMatch(/^E_RATE: 5 keys being added at once is the most/);
+    h.tick(-600_001);
     expect((await h.call("POST", "/submit", { key, body: { kind: "clip", text: TEXT(1) } })).body.submission).toMatchObject({ contributor: "github:1001", state: "submitted" });
     // a key alone adds no key, and reads its contributor's own rows only
     expect((await h.call("GET", "/keys", { key })).status).toBe(401);
@@ -161,7 +191,7 @@ describe("the intake Worker", () => {
   });
 
   it("holds the day's limit against requests that all race past the count, and answers a retry at the limit with its row", async () => {
-    const env = testEnv(), h = harness(env), key = "racing-key-0123456789abcdef";
+    const env = testEnv(), h = harness(env), key = "racing-key-0123456789abcdef0123456789";
     seedKey(env, "github:1001", await sha256(key));
     const sent = await Promise.all(Array.from({ length: 26 }, (_, i) => h.call("POST", "/submit", { key, body: { kind: "clip", text: TEXT(i) } })));
     expect(sent.map((r) => r.status).sort()).toEqual([...Array(20).fill(201), ...Array(6).fill(429)]);
@@ -175,8 +205,57 @@ describe("the intake Worker", () => {
     expect((await h.call("POST", "/submit", { key, body: { kind: "clip", text: TEXT("tomorrow") } })).status).toBe(201);
   });
 
+  it("starts a sign-in without the database, so no one fills a table or spends its reads by starting sign-ins", async () => {
+    const env = testEnv(), db = env.DB;
+    let calls = 0;
+    const counted = { ...env, DB: { prepare: (q: string) => (calls++, db.prepare(q)), batch: (all: Parameters<typeof db.batch>[0]) => (calls++, db.batch(all)) } } as unknown as typeof env;
+    const h = harness(counted), challenge = await challengeOf(VERIFIER);
+    for (let i = 0; i < 2000; i++) expect((await h.call("GET", `/auth/github?${new URLSearchParams({ redirect_to: PAGE, challenge })}`)).status).toBe(302);
+    expect([calls, db.sql.prepare("select count(*) as n from signins").get()]).toEqual([0, { n: 0 }]);
+    expect((await h.signIn()).status).toBe(200); // and a real one still goes through
+  });
+
+  it("refuses a contributor key under 32 characters before looking it up, as it does a weak token", async () => {
+    const env = testEnv(), h = harness(env), weak = "k".repeat(31);
+    seedKey(env, "github:1001", await sha256(weak));
+    expect((await h.call("POST", "/submit", { key: weak, body: { kind: "clip", text: TEXT(1) } })).body.error).toMatch(/^E_KEY: a contributor key is 32 characters or more/);
+    expect((await h.call("GET", "/submissions", { key: weak })).body.error).toMatch(/^E_KEY: a contributor key is 32 characters or more/);
+  });
+
+  it("answers two of the owner's same decisions at once as one applied and one no change", async () => {
+    const env = testEnv(), h = harness(env), key = "deciding-key-0123456789abcdef0123456789";
+    seedKey(env, "github:1001", await sha256(key));
+    const x = (await h.call("POST", "/submit", { key, body: { kind: "clip", text: TEXT(1) } })).body.submission as unknown as { id: string; content: string };
+    for (const to of ["checking", "awaiting review"]) expect((await h.call("POST", `/submissions/${x.id}/advance`, { token: CHECKER, body: { to } })).status).toBe(200);
+    const d = { as: "archive", hash: x.content, note: "twice", date: "2026-10-19" };
+    const both = await Promise.all([1, 2].map(() => h.call("POST", `/submissions/${x.id}/decide`, { token: OWNER, body: d })));
+    expect(both.map((r) => [r.status, r.body.applied]).sort()).toEqual([[200, false], [200, true]]);
+    expect(env.DB.sql.prepare("select count(*) as n from decisions").get()).toEqual({ n: 1 });
+  });
+
+  it("answers a list a page at a time, sized by what its rows hold, and the client follows the pages to the end", async () => {
+    const env = testEnv(), h = harness(env), key = "paging-key-0123456789abcdef0123456789";
+    seedKey(env, "github:1001", await sha256(key));
+    for (let i = 0; i < 12; i++) expect((await h.call("POST", "/submit", { key, body: { kind: "clip", text: TEXT(`${i} ${"x".repeat(120_000)}`) } })).status).toBe(201);
+    const ids: string[] = [];
+    let next: string | null = null, pages = 0;
+    do {
+      const p = await h.call("GET", `/submissions${next ? `?after=${next}` : ""}`, { token: CHECKER });
+      expect(p.body.submissions!.length).toBeLessThanOrEqual(4); // about half a MiB of text a page
+      ids.push(...(p.body.submissions as { id: string }[]).map((x) => x.id));
+      next = p.body.next as string | null;
+      pages++;
+    } while (next);
+    expect([ids.length, new Set(ids).size, pages, [...ids].sort()]).toEqual([12, 12, 3, ids]);
+    expect((await h.call("GET", "/submissions?after=nope", { token: CHECKER })).status).toBe(400);
+    const client = hostedStore({ url: BASE, token: CHECKER, fetch: workerFetch(env, () => new Date(T0)) });
+    expect((await client.list()).map((x) => x.id)).toEqual(ids);
+    expect((await client.list({ state: "submitted" })).length).toBe(12);
+    expect(await client.list({ state: "checking" })).toEqual([]);
+  });
+
   it("keeps in the database what no request may change: text and identity, the moves, a revoked key, a decision", async () => {
-    const env = testEnv(), h = harness(env), key = "db-key-0123456789abcdef";
+    const env = testEnv(), h = harness(env), key = "db-key-0123456789abcdef0123456789abcdef";
     seedKey(env, "github:1001", await sha256(key));
     const id = (await h.call("POST", "/submit", { key, body: { kind: "clip", text: TEXT(1) } })).body.submission!.id, sql = env.DB.sql;
     const refused = (q: string, ...v: (string | number)[]) => {

@@ -13,7 +13,8 @@
 // and its rows name library clips; G8's), the same the preview site names (tools/run/site.ts). Each is checked whole
 // (checkBatch): a batch holding a submission, or a key or value a library clip's row hasn't, fails the build, never
 // dropped or trimmed, and the page gets the values read, not the file. The contributor page takes only the intake
-// Worker's URL (VITE_M3A_INTAKE_URL), no key (D156).
+// Worker's URL (VITE_M3A_INTAKE_URL), no key (D156); the dev server takes port 5173 alone, the origin the Worker lets
+// in.
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
@@ -86,8 +87,9 @@ export default defineConfig({
   base: "./",
   define: { __COMMIT__: JSON.stringify(buildCommit(ROOT)), __REVIEW_QUEUE__: JSON.stringify(reviewQueue()), __REVIEW_BATCHES__: JSON.stringify(reviewBatches()) },
   plugins: [library()],
-  // the fixtures may be a link to another checkout's cache
-  server: { fs: { allow: [ROOT, ...(existsSync(RIGS) ? [realpathSync(RIGS)] : [])] } },
+  // the fixtures may be a link to another checkout's cache; the dev server's origin is the one the intake Worker's
+  // PAGE_ORIGINS names for the contributor page (services/intake/README.md), so it takes no other port
+  server: { port: 5173, strictPort: true, fs: { allow: [ROOT, ...(existsSync(RIGS) ? [realpathSync(RIGS)] : [])] } },
   build: {
     outDir: "dist", emptyOutDir: true, target: "es2023", chunkSizeWarningLimit: 8192, reportCompressedSize: false,
     rollupOptions: { input: Object.fromEntries(["index.html", "src/review/index.html", "src/contributors/index.html"].map((p) => [p.split("/").at(-2) ?? "gallery", join(import.meta.dirname, p)])) },

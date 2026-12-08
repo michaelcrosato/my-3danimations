@@ -93,6 +93,15 @@ export interface CheckReport {
   sheet: { path: string; sha256: string; width: number; height: number } | null;
 }
 
+/** How many of a gate's or rig's reasons a report keeps when a store won't hold them all, and how long each is. */
+const WHY_KEPT = 20, WHY_CHARS = 1000;
+
+/** `r` with each gate's and rig's reasons cut to their first WHY_KEPT (each to WHY_CHARS) and a count of the rest. */
+export function trimmed(r: CheckReport): CheckReport {
+  const cut = (why: string[]) => [...why.slice(0, WHY_KEPT).map((w) => w.slice(0, WHY_CHARS)), ...(why.length > WHY_KEPT ? [`(and ${why.length - WHY_KEPT} more)`] : [])];
+  return { ...r, gates: r.gates.map((g) => ({ ...g, why: cut(g.why) })), rigs: r.rigs.map((x) => ({ ...x, why: cut(x.why) })) };
+}
+
 /** One submission checked: its id, the state it moved to, the reason when bounced, and the report. */
 export interface Checked {
   id: string;
@@ -228,7 +237,9 @@ const CANT = "schema: the checker's gates couldn't read it (one threw on it): se
  * refuses a move leaves that one (it is taken again next run) and goes on.
  */
 export async function check(store: IntakeStore, c: Checker, opts: { sheets?: string | null } = {}): Promise<Checked[]> {
-  const all = await store.list(), todo = all.filter((s) => s.state === "submitted" || s.state === "checking"), moved: Submission[] = [];
+  // what is new first, by state, so a run with nothing to do reads no other submission (the hosted store's text)
+  const todo = [...(await store.list({ state: "submitted" })), ...(await store.list({ state: "checking" }))].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)), moved: Submission[] = [];
+  if (!todo.length) return [];
   for (const s of todo) {
     if (s.state === "checking") moved.push(s);
     else
@@ -237,7 +248,8 @@ export async function check(store: IntakeStore, c: Checker, opts: { sheets?: str
         () => {}, // left for the next run
       );
   }
-  const batch = moved.map((s) => read(s, c)), prior = all.filter((s) => PRIOR.includes(s.state)).map((s) => read(s, c)), twins = dedup(batch, prior, c), out: Checked[] = [];
+  const earlier = (await Promise.all(PRIOR.map((state) => store.list({ state })))).flat().sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const batch = moved.map((s) => read(s, c)), prior = earlier.map((s) => read(s, c)), twins = dedup(batch, prior, c), out: Checked[] = [];
   for (const r of batch) {
     let got: Checked;
     try {
@@ -246,10 +258,17 @@ export async function check(store: IntakeStore, c: Checker, opts: { sheets?: str
       got = { id: r.s.id, state: "bounced", reason: CANT, report: { checker: CHECKER, gates: [{ gate: "schema", ok: false, why: [CANT.slice(8)] }], motion: null, sensors: null, rigs: [], joins: null, sheet: null } };
     }
     const move = (x: Checked, report: unknown) => store.advance(r.s.id, x.state, { ...(x.reason ? { reason: x.reason } : {}), report, ...(x.report.motion ? { motion: x.report.motion } : {}) }).then(() => true, () => false);
-    // a store that refuses the move (what it won't hold): a bounce sent again with the plain reason and no report;
-    // anything else left in `checking`, taken again next run
-    let sent = await move(got, got.report);
-    if (!sent && got.state === "bounced") sent = await move((got = { ...got, reason: CANT }), null);
+    // a store that refuses the move (what it won't hold, as the hosted store's cap on a report): the report with each
+    // gate's reasons cut short, then a bounce with its own reason and no report, then with the plain reason; anything
+    // else left in `checking`, taken again next run
+    const short = { ...got, report: trimmed(got.report) }, tries: [Checked, CheckReport | null][] = [[got, got.report], [short, short.report]];
+    if (got.state === "bounced") tries.push([got, null], [{ ...got, reason: CANT }, null]);
+    let sent = false;
+    for (const [x, report] of tries)
+      if ((sent = await move(x, report))) {
+        got = x;
+        break;
+      }
     if (!sent) continue;
     if (got.state === "awaiting review") twins.passed(r);
     out.push(got);

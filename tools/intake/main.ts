@@ -18,7 +18,7 @@ import { adopt, dryRun, github } from "./adopt.ts";
 import { check, openChecker, type Checked } from "./check.ts";
 import { fixtures, type Fixture } from "./fixtures.ts";
 import { libraryGates, plantedGates } from "./gates.ts";
-import { checkerStore, hostedEnv, today } from "./host.ts";
+import { checkerStore, dryStore, hostedEnv, today } from "./host.ts";
 import { scratchRepo } from "./write.ts";
 
 /** The fixtures' contributor in a scratch store. */
@@ -92,12 +92,14 @@ if (import.meta.main) {
       const done = await check(o.store, c, { sheets: o.dir });
       for (const d of done) steps.push({ name: d.id, ok: true, ms: 0, summary: `${d.state}${d.reason ? `: ${d.reason.slice(0, 120)}` : ""}` });
       if (!done.length) steps.push({ name: "check", ok: true, ms: performance.now() - t0, summary: `nothing new in the ${h ? "hosted" : "local"} store` });
-      next = "the owner decides what waits for review: m3a review";
+      next = h ? "the owner decides what waits for review: m3a review, with M3A_INTAKE_URL and M3A_INTAKE_OWNER_TOKEN set (services/intake/README.md)" : "the owner decides what waits for review: m3a review";
     } else if (verb === "adopt") {
       // the real pull requests take the hosted store and the workflow's token (intake.yml once O8 is linked: G9)
       if (!f["dry-run"] && !(hostedEnv() && process.env.GH_TOKEN)) throw new Error("the adopt bot opens real pull requests only in intake.yml, with O8's store linked and the workflow's token (G9's deferred proof): run it here with --dry-run");
       const made = f["dry-run"] && typeof f.checkout !== "string", dir = f["dry-run"] ? (made ? scratchRepo() : (f.checkout as string)) : ROOT, o = checkerStore({ cwd: ROOT });
-      const done = await adopt({ store: o.store, owner: await o.owner(), checkout: dir, prs: f["dry-run"] ? dryRun((t: string) => void lines.push(t)) : github(ROOT), today });
+      // a dry run changes no store either: its moves are said, not made (the hosted queue is the owner's)
+      const store = f["dry-run"] ? dryStore(o.store, (t: string) => void lines.push(t)) : o.store;
+      const done = await adopt({ store, owner: await o.owner(), checkout: dir, prs: f["dry-run"] ? dryRun((t: string) => void lines.push(t)) : github(ROOT), today });
       for (const d of done) steps.push({ name: d.id, ok: d.outcome !== "refused", ms: 0, summary: `${d.outcome}${d.why ? `: ${d.why.slice(0, 120)}` : ""}` });
       if (!done.length) steps.push({ name: "adopt", ok: true, ms: performance.now() - t0, summary: "no adoption by the owner to commit; nothing written" });
       if (made && !done.length) rmSync(dir, { recursive: true, force: true });
