@@ -9,7 +9,7 @@
 // concurrency group of its own, and the dispatch input names the gates that run there (none that runs benchmark agents);
 // its rates job sweeps the rates in full beside T2 on every pull request, neither waiting on the other, no step of it
 // skipped or let fail (D126); its T1 runs as two jobs side by side, each half of T1's files, T0 in the first (D148);
-// the jobs that install Playwright's browser run on ubuntu-24.04 (D155).
+// the jobs that install Playwright's browser run on ubuntu-24.04, and T1, T2 and a gate fetch the pins first (D155).
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -99,6 +99,12 @@ describe("ci.yml's jobs", () => {
     const fetch = 'run: for m in bench/results/heldout/*/run-*/rig.json; do npm run fixtures -- fetch --manifest "$m"; done';
     for (const [name, runs] of [["t0-t1", "npm test"], ["t2", "npm run e2e"], ["gate", "npm run gate"]]) {
       const all = steps(job(name!)), at = all.findIndex((s) => s.includes(fetch));
+      expect([name, at >= 0 && at < all.findIndex((s) => s.includes(`run: ${runs!} --`))]).toEqual([name, true]);
+    }
+  });
+  it("fetches the pins before T1, T2 and a gate run: the library sweeps read my-3d2dge's sources, and an evicted cache holds none (D155)", () => {
+    for (const [name, runs] of [["t0-t1", "npm test"], ["t2", "npm run e2e"], ["gate", "npm run gate"]]) {
+      const all = steps(job(name!)), at = all.findIndex((s) => /run: npm run pins -- fetch$/m.test(s));
       expect([name, at >= 0 && at < all.findIndex((s) => s.includes(`run: ${runs!} --`))]).toEqual([name, true]);
     }
   });
