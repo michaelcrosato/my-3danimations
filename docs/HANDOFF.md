@@ -247,6 +247,12 @@ none of their triggers has fired). Add `ultracode` to the goal to run its WPs in
 
 ## Follow-ups recorded, owned by no WP yet
 
+- T2 in a cloud container on 2026-12-08 (Chrome for Testing 158.0.8127.88, the pre-installed browser): one test
+  fails, `tests/e2e/three.e2e.ts:169` (WebGPURenderer on the WebGPU backend): on SwiftShader's fallback adapter the
+  device is destroyed at the first readback ("A valid external Instance reference no longer exists"). It fails the same
+  way at main (38c6475) in a worktree, alone and in the whole run; the other 40 pass. CI's own browser is not that one,
+  and the test is kept as it is (not skipped): it needs a run on the owner's box or a CI T2 to say whether three or the
+  browser moved.
 - A T2 hang seen once (2026-10-28, #37's 70a2754, a slow runner: Playwright 331 s): `tests/e2e/review.e2e.ts:553`
   ("one card at a time"), at line 410, waited out its 240 s on `__m3a.frame()`, whose readback (three's
   `readRenderTargetPixelsAsync`) never settled after the held clock resumed. The page and the test were unchanged since
