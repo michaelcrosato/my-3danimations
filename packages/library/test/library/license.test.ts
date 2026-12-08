@@ -111,6 +111,12 @@ describe("license compliance", () => {
     expect(styled.block).toBe(["Motion credits:", "- STYLE title (CC-BY-4.0): Style by someone, CC BY 4.0.", BY_4, CHANGED].join("\n"));
     // listing no clips uses every set of its tiers
     expect(checkGame(lib, { tiers: ["cc0", "cc-by"] }, kept).credits.map((c) => [c.set, c.clips])).toEqual([["STYLE", 2]]);
+    // credits in a row that share their notes give them once, naming how many; a credit of the shape before 0.65 (no
+    // sources, no change note) still prints, with its license's URL
+    const walks = { set: "STYLE100", title: "100STYLE walks", tier: "cc-by" as const, licenses: ["CC-BY-4.0"], credit: "100STYLE by Ian Mason, Sebastian Starke and Taku Komura, CC BY 4.0.", clips: 2, sources: ["https://zenodo.org/records/8127870"], changed: CHANGED.slice("  Changed by m3a: ".length, -1) };
+    const runs = { ...walks, set: "STYLE100_RUN", title: "100STYLE runs" };
+    expect(creditsBlock([walks, runs]).split("\n")).toEqual(["Motion credits:", "- 100STYLE walks (CC-BY-4.0): 100STYLE by Ian Mason, Sebastian Starke and Taku Komura, CC BY 4.0.", "- 100STYLE runs (CC-BY-4.0): 100STYLE by Ian Mason, Sebastian Starke and Taku Komura, CC BY 4.0.", "  Source (the 2 above): https://zenodo.org/records/8127870", BY_4.replace("License", "License (the 2 above)"), CHANGED.replace("m3a:", "m3a (the 2 above):")]);
+    expect(creditsBlock([{ set: "X", title: "T", tier: "cc-by", licenses: ["CC-BY-4.0"], credit: "c", clips: 1 }]).split("\n")).toEqual(["Motion credits:", "- T (CC-BY-4.0): c", BY_4]);
     expect(creditsBlock([])).toMatch(/no credit is owed/);
   });
 });

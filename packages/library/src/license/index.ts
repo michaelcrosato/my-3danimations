@@ -33,10 +33,10 @@ export interface Credit {
   licenses: string[];
   credit: string;
   clips: number;
-  /** The URLs of its CC BY sources (CC BY 4.0 §3(a)(1)(A)(v)); none for another license. */
-  sources: string[];
-  /** How m3a changed its CC BY clips (§3(a)(1)(B)), or "" when it owes no such note. */
-  changed: string;
+  /** The URLs of its CC BY sources (CC BY 4.0 §3(a)(1)(A)(v)); none for another license (or absent, as before 0.65). */
+  sources?: string[];
+  /** How m3a changed its CC BY clips (§3(a)(1)(B)), or "" (or absent) when it owes no such note. */
+  changed?: string;
 }
 /** A check's outcome: its findings, the credits owed and the block a game shows. */
 export interface LicenseReport {
@@ -159,15 +159,26 @@ export function checkGame(src: LibrarySource, game: GameManifest, text: (id: str
 }
 
 /** The credits block a game shows: each credited set, its license and its credit line, then for CC BY each source's
- *  URL, each license's URL and how m3a changed the clips, a line each; or that none is owed. */
+ *  URL, each license's URL and how m3a changed the clips, a line each. Credits in a row that share those notes (the
+ *  100STYLE sets all do) give them once, after the last, naming how many they are for; or that none is owed. */
 export function creditsBlock(credits: readonly Credit[]): string {
   if (!credits.length) return "Motion: CC0 clips from the m3a library; no credit is owed.";
-  return ["Motion credits:", ...credits.flatMap((c) => [
-    `- ${c.title} (${c.licenses.join(", ")}): ${c.credit}`,
-    ...c.sources.map((u) => `  Source: ${u}`),
-    ...c.licenses.flatMap((l) => licenseUrl(l) ?? []).map((u) => `  License: ${u}`),
-    ...(c.changed ? [`  Changed by m3a: ${c.changed}.`] : []),
-  ])].join("\n");
+  const notes = (c: Credit): [string, string][] => [
+    ...(c.sources ?? []).map((u): [string, string] => ["Source", u]),
+    ...c.licenses.flatMap((l) => licenseUrl(l) ?? []).map((u): [string, string] => ["License", u]),
+    ...(c.changed ? [["Changed by m3a", `${c.changed}.`] as [string, string]] : []),
+  ];
+  const lines = ["Motion credits:"];
+  for (let i = 0; i < credits.length; ) {
+    const shared = notes(credits[i]!), key = JSON.stringify(shared);
+    let j = i + 1;
+    while (shared.length && j < credits.length && JSON.stringify(notes(credits[j]!)) === key) j++;
+    for (const c of credits.slice(i, j)) lines.push(`- ${c.title} (${c.licenses.join(", ")}): ${c.credit}`);
+    const of = j - i > 1 ? ` (the ${j - i} above)` : "";
+    for (const [name, value] of shared) lines.push(`  ${name}${of}: ${value}`);
+    i = j;
+  }
+  return lines.join("\n");
 }
 
 function report(findings: LicenseFinding[], credits: Credit[]): LicenseReport {

@@ -116,8 +116,9 @@ describe("ship", () => {
         `blend.json (from STYLE100/Neutral_Walk): STYLE100 is a cc-by set and ${NOT_CC0}`,
       ]]);
       const ok = await call({ clips, tiers: ["cc0", "cc-by"] }); // credited: the set, and each clip's own credit where no set answers for it
-      // a clip's own CC BY credit gives the license's URL; its source and what was done to it are the game's to say
-      expect([ok.status, ok.verdict, (ok.data as { block: string }).block.split("\n").slice(5)]).toEqual(["ok", "license.check 7 clips (tiers cc0, cc-by): PASS, 4 credits owed, 2 open questions", [`- Lost (CC-BY-4.0): ${STYLE}`, BY_4, "- Walk_Loop (CC-BY-4.0): Somebody (CC BY 4.0)", BY_4, "- Blend (CC-BY-4.0): Jane Doe, My Walk (CC BY 4.0)", BY_4]]);
+      // a clip's own CC BY credit gives the license's URL (once for the three in a row that share it); its source and what
+      // was done to it are the game's to say
+      expect([ok.status, ok.verdict, (ok.data as { block: string }).block.split("\n").slice(5)]).toEqual(["ok", "license.check 7 clips (tiers cc0, cc-by): PASS, 4 credits owed, 2 open questions", [`- Lost (CC-BY-4.0): ${STYLE}`, "- Walk_Loop (CC-BY-4.0): Somebody (CC BY 4.0)", "- Blend (CC-BY-4.0): Jane Doe, My Walk (CC BY 4.0)", BY_4.replace("License", "License (the 3 above)")]]);
       const twice = await call({ clips: ["ccby.json", JSON.stringify({ ...pose, provenance: { ...pose.provenance, ...somebody, license: "CC-BY-3.0" } })], tiers: ["cc0", "cc-by"] }); // one credit line, one entry
       expect((twice.data as { credits: object[] }).credits).toEqual([expect.objectContaining({ title: "Walk_Loop, A_TPose", credit: "Somebody (CC BY 4.0)", licenses: ["CC-BY-3.0", "CC-BY-4.0"], clips: 2 })]);
       // a file renamed into a cc-by set, one named only by its orig, one on a rest no set has, one whose license only
