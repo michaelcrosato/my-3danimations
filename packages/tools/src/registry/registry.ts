@@ -93,7 +93,8 @@ export interface Host {
  *  marks one that is no edit but writes or removes files the user keeps (import's imports/; check-output/ is no such
  *  file): MCP lists it, as an edit, as no read-only tool. `aka` maps a name another command spells a parameter by (npm
  *  run sim's --input is graph.sim's script) to the parameter, so a call that uses it is told the right one; no surface
- *  takes it in the parameter's place, and the schema doesn't list it. */
+ *  takes it in the parameter's place, and the schema doesn't list it. No parameter or aka takes a name the registry and
+ *  the CLI keep (verbose, json, help, if_revision, request_id). */
 export interface ToolDef<A extends object = Record<string, unknown>, D = unknown> {
   name: string;
   description: string;
@@ -187,8 +188,8 @@ export function defineTool<A extends object, D>(def: ToolDef<A, D>): Tool {
   if (!def.examples.length) fail("give it an example; every example runs in the tests");
   if (def.edit && typeof def.edit.revision !== "function") fail("an edit reads its target's revision: give edit.revision(args, ctx), so if_revision is checked");
   // if_revision and request_id are kept on every tool, edit or not, so they mean the same on every surface
-  const own = def.params.properties ?? {};
-  for (const k of ["verbose", "json", "help", ...Object.keys(EDIT)]) {
+  const own = def.params.properties ?? {}, kept = ["verbose", "json", "help", ...Object.keys(EDIT)];
+  for (const k of kept) {
     if (Object.hasOwn(own, k)) fail(`"${k}" is kept by the registry and the CLI (--${k.replace(/_/g, "-")}); rename yours`);
   }
   for (const k of Object.keys(own)) if (!PARAM.test(k)) fail(`parameter ${quote(k)} is out of the CLI's reach: a name is a letter, then letters, digits or "_" (rename it ${quote(k.replace(/\W/g, "_"))}, which the CLI spells --${k.replace(/[\W_]/g, "-")})`);
@@ -196,6 +197,7 @@ export function defineTool<A extends object, D>(def: ToolDef<A, D>): Tool {
   for (const [k, p] of Object.entries(def.aka ?? {})) {
     if (!Object.hasOwn(own, p)) fail(`aka ${quote(k)} names "${p}", which is not one of its parameters`);
     if (Object.hasOwn(own, k) || !PARAM.test(k)) fail(`aka ${quote(k)} is a parameter's own name or out of the CLI's reach: an aka is another command's name for a parameter`);
+    if (kept.includes(k)) fail(`aka ${quote(k)} is kept by the registry and the CLI (--${k.replace(/_/g, "-")}), which every tool takes as itself: an aka can't stand for "${p}" there`);
   }
   const schema = closed({ ...def.params, properties: { ...own, ...(def.edit ? EDIT : {}), verbose: VERBOSE }, additionalProperties: false, examples: [def.examples[0]!.args] });
   return { ...(def as unknown as ToolDef), schema };

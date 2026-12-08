@@ -47,6 +47,8 @@ describe("defineTool", () => {
     const n = { type: "object", properties: { n: { type: "integer" } } } as const;
     expect(() => tool({ params: n, aka: { count: "m" } })).toThrow('aka "count" names "m", which is not one of its parameters');
     expect(() => tool({ params: n, aka: { n: "n" } })).toThrow(/aka "n" is a parameter's own name/);
+    // a name every tool takes as itself (verbose, json, help, an edit's if_revision and request_id) is no aka
+    for (const k of ["verbose", "json", "help", "if_revision", "request_id"]) expect(() => tool({ params: n, aka: { [k]: "n" } }), k).toThrow(`aka "${k}" is kept by the registry and the CLI (--${k.replace(/_/g, "-")}), which every tool takes as itself: an aka can't stand for "n" there`);
   });
   it("adds verbose (and an edit's if_revision and request_id) and the examples to the schema", () => {
     const { edit } = counter();
