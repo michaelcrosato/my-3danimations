@@ -3,7 +3,9 @@
 // server starts beside it, so it installs only when node_modules wasn't installed from this package-lock.json on this
 // Node (its package.json files too, which npm ci holds the lockfile to). Run on a scratch project with a stand-in npm
 // that logs its calls: a first run installs and stamps; a second skips; a changed lockfile or package.json, another
-// Node's stamp or no node_modules install again; a failed install leaves no stamp.
+// Node's stamp or no node_modules install again; a failed install leaves no stamp. While `npm ci` runs, the marker the
+// MCP server's launcher waits on (.cache/m3a-installing, WP-F.25) holds the hook's PID; it is gone after, a failed
+// install's too.
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,9 +22,10 @@ beforeEach(() => {
   writeFileSync(join(dir, "package-lock.json"), JSON.stringify({ lockfileVersion: 3, packages: {} }));
   mkdirSync(join(dir, "packages/a"), { recursive: true });
   writeFileSync(join(dir, "packages/a/package.json"), JSON.stringify({ name: "a" }));
-  // npm ci as npm does it: node_modules deleted, then made again (or a failure when NPM_FAIL is set)
+  // npm ci as npm does it: node_modules deleted, then made again (or a failure when NPM_FAIL is set); it logs the
+  // marker it finds and its parent's PID, the hook's
   const npm = join(dir, "bin/npm");
-  writeFileSync(npm, '#!/bin/sh\necho "$*" >> "$NPM_LOG"\nif [ "$1" = ci ]; then\n  [ -n "$NPM_FAIL" ] && exit 1\n  rm -rf node_modules && mkdir node_modules\nfi\nexit 0\n');
+  writeFileSync(npm, '#!/bin/sh\necho "$*" >> "$NPM_LOG"\nif [ "$1" = ci ]; then\n  echo "marker $(cat .cache/m3a-installing 2>/dev/null || echo none) parent $PPID" >> "$NPM_LOG"\n  [ -n "$NPM_FAIL" ] && exit 1\n  rm -rf node_modules && mkdir node_modules\nfi\nexit 0\n');
   chmodSync(npm, 0o755);
 });
 
@@ -78,5 +81,22 @@ describe("the SessionStart hook's install", () => {
     expect(r.status).not.toBe(0);
     expect(existsSync(join(dir, "node_modules/.m3a-installed"))).toBe(false);
     expect(installs(hook().npm)).toBe(1);
+  });
+
+  it("holds its PID in the launcher's marker while npm ci runs, and removes it after, a failed install's too", () => {
+    const markers = (npm: string[]) => npm.filter((c) => c.startsWith("marker ")).map((c) => /^marker (\S+) parent (\d+)$/.exec(c)!.slice(1));
+    for (const env of [{}, { NPM_FAIL: "1" }] as Record<string, string>[]) {
+      rmSync(join(dir, "node_modules"), { recursive: true, force: true });
+      const r = hook(env), seen = markers(r.npm);
+      expect(seen, r.out).toHaveLength(1);
+      // the marker npm ci found holds the PID of the process that ran it: the hook's
+      expect(seen[0]![0]).toMatch(/^\d+$/);
+      expect(seen[0]![0]).toBe(seen[0]![1]);
+      expect(existsSync(join(dir, ".cache/m3a-installing")), r.out).toBe(false);
+    }
+    // a run that skips npm ci writes none
+    hook();
+    const r = hook();
+    expect([installs(r.npm), markers(r.npm), existsSync(join(dir, ".cache/m3a-installing"))]).toEqual([0, [], false]);
   });
 });

@@ -37,14 +37,22 @@ fi
 # the m3a MCP server (.mcp.json) starts beside it, its imports gone (CONNECTION_CLOSED, D121). So it runs only when
 # node_modules wasn't installed from this package-lock.json and these package.json files (the root's and each
 # workspace's: npm ci refuses a lockfile out of step with them, so a change to either installs again) on this Node: a
-# stamp records their hash and the Node after a clean install.
+# stamp records their hash and the Node after a clean install. While npm ci runs, a marker outside node_modules holds
+# this hook's PID, so the MCP server's launcher (tools/session/mcp.ts) waits for it; it goes once the stamp is written,
+# or when the hook exits on a failed install.
 stamp=node_modules/.m3a-installed
+marker="$PWD/.cache/m3a-installing"
 want="$(node -p 'const fs = require("fs"), h = require("crypto").createHash("sha256"), ws = fs.existsSync("packages") ? fs.readdirSync("packages").sort().map((d) => `packages/${d}/package.json`) : []; for (const f of ["package-lock.json", "package.json", ...ws]) if (fs.existsSync(f)) h.update(`${f}\0`).update(fs.readFileSync(f)); h.digest("hex")') $(node --version)"
 if [ -d node_modules ] && [ "$(cat "$stamp" 2>/dev/null)" = "$want" ]; then
   echo "session-start: node_modules already installed from package-lock.json and package.json on $(node --version): npm ci skipped"
 else
+  mkdir -p .cache
+  trap 'rm -f "$marker"' EXIT
+  echo "$$" > "$marker"
   npm ci --no-audit --no-fund --loglevel=error
   echo "$want" > "$stamp"
+  rm -f "$marker"
+  trap - EXIT
 fi
 
 chromium=""
