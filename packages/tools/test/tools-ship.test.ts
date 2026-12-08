@@ -1,7 +1,7 @@
 // Ship (PLAN.md WP-7.2a): license.check on every surface, then its failing inputs: a tier not opted in to, a clip or set
 // that isn't there, local content shipped, a wrong call, and a workshop copy, clip file or clip JSON checked as each
 // library clip it names and by its own license, its credit owed (a CC BY credit with its source's and license's URLs
-// and what m3a changed); and on a surface that reads no files (m3a.js's).
+// and what m3a changed); and on a surface that reads no files (a host with a library alone, a page's).
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { credited, tierOf, TIERS } from "@m3a/library";
@@ -151,7 +151,7 @@ describe("ship", () => {
       expect(found(await call({ clips: [two], tiers: ["cc0", "cc-by"] }))).toEqual(["findings", ["MINE/Two: its license CC-BY-3.0 needs a credit line (provenance.credit): add the attribution"]]);
     }));
 
-  it("checks on a surface that reads no files (m3a.js's own, a page's): no game.json, the call's clips and tiers", async () => {
+  it("checks on a surface that reads no files (a host with a library alone, a page's): no game.json, the call's clips and tiers", async () => {
     // a host with a library and nothing else: tryRead is missing, which the registry refuses as E_HOST
     const { cwd, rm } = exampleCwd(false), reg = new Registry(SHIP), { library } = nodeHost(cwd);
     try {
