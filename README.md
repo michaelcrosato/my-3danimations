@@ -3,6 +3,49 @@
 **Status:** built. Every phase of `PLAN.md` is done (0.64.1): G0 to G8 passed (M1, M2), and G9 and G10's command sets
 passed and wait on the owner's steps (M3, M4); [`docs/PROGRESS.md`](docs/PROGRESS.md) shows where it stands.
 
+## Use it
+
+m3a needs Node 24.2 or later (`node --version`; Node 22.18 and later run it with a warning on every command). Nothing
+is on npm yet, so it is installed from a clone. Never run `npx m3a` before it is installed: npx would fetch whatever npm
+holds under the name `m3a`, a name nobody has claimed yet, and run it.
+
+**Inside a clone**, to try it or to change it:
+
+```sh
+git clone https://github.com/michaelcrosato/my-3danimations && cd my-3danimations
+npm ci                 # about 7 s
+npx m3a help           # the 22 tools, one line each
+```
+
+Claude Code started in the clone offers the m3a MCP server from `.mcp.json`: approve it once.
+
+**In your own project, today** (a packed clone beside it, about 35 s in all):
+
+```sh
+git clone --depth 1 https://github.com/michaelcrosato/my-3danimations ../m3a
+(cd ../m3a && npm ci && npm run pack)      # the tarballs, in ../m3a/.cache/pack/
+v=$(node -p 'require("../m3a/package.json").version')
+npm install ../m3a/.cache/pack/m3a-{core,sensors,io,library,three,tools}-$v.tgz three@0.182.0
+mkdir -p .claude/skills && cp -r node_modules/@m3a/tools/skills/m3a .claude/skills/
+claude mcp add m3a -- npx --no-install m3a mcp
+npx m3a help
+```
+
+- The six tarballs go in one `npm install`: each needs the others at its own version. three must be 0.182.0 (r182),
+  the version `@m3a/three` asks for.
+- The CC BY and CMU sets are opt-in: add `m3a-library-cc-by-$v.tgz` or `m3a-library-cmu-$v.tgz` to the install, and
+  their tier to `"tiers"` in your game.json ([the manual](packages/tools/MANUAL.md) says how).
+- `--no-install` makes npx refuse, rather than fetch, when the MCP server starts where m3a isn't installed.
+- Then read `node_modules/@m3a/tools/MANUAL.md`. Other agents than Claude Code read the skill there too:
+  `node_modules/@m3a/tools/skills/m3a/SKILL.md`.
+
+**Once published to npm** (not yet): `npm install @m3a/tools @m3a/three three@0.182.0`.
+
+Testing it for the owner? [`docs/TESTING.md`](docs/TESTING.md) has the prompt to hand an agent and where its report
+goes.
+
+## The question
+
 **Should we build the animation package for AI agents, and how?** This repository answered that question, then built it.
 
 The package does for character animation what three.js does for rendering and Rapier does for physics: one
@@ -59,6 +102,7 @@ and supply chain an agent needs. Plug models that generate motion into a socket 
 | `apps/` | The gallery (the owner's ground station) and the labs |
 | `services/intake/` | The hosted intake queue's store (Supabase) |
 | `tools/`, `bench/` | The repository's commands ([`AGENTS.md`](AGENTS.md) lists them) and the fresh-agent benchmark |
+| [`docs/TESTING.md`](docs/TESTING.md) | For the owner and testers: what to hand a testing agent, and where its report goes |
 | [`docs/MIGRATING.md`](docs/MIGRATING.md), [`spec/conformance/CERTIFYING.md`](spec/conformance/CERTIFYING.md) | For a repository adopting the package, or certifying its own implementation |
 | [`AGENTS.md`](AGENTS.md), [`CONTRIBUTING.md`](CONTRIBUTING.md), [`DOCTRINE.md`](DOCTRINE.md) | The rules for every change, how to contribute clips or code, what the package optimizes and why |
 | [`docs/FEASIBILITY.md`](docs/FEASIBILITY.md) | The analysis: the question, the cockpit-free design, the evidence, the landscape, feasibility by dimension, risks, owner decisions, the verdict |

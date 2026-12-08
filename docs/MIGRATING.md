@@ -107,7 +107,11 @@ The owner would open, in my-3dge, one pull request that edits only its plan:
    `x anim` aliases, WP 8.9's clip mode), and 8.1–8.3, 8.6–8.8 and 8.10 are dropped; G8 becomes "the box plays the
    library through the package, headless and in the page", with `consumer-ts`'s e2e as the pattern.
 3. **The dependency:** `@m3a/core`, `@m3a/three` and `@m3a/library` pinned exactly, three r182 shared. Until the
-   packages are published (O2), from `npm run pack`'s tarballs or a git dependency at a pinned commit.
+   packages are published (O2), from `npm run pack`'s tarballs built at a pinned commit of m3a, all six default
+   packs in one `npm install` with `three@0.182.0`, as README.md's "Use it" shows (or from a GitHub release's tarball
+   URLs, once the owner attaches them). A git dependency can't work: npm installs the repository's root as one
+   package, `my-3danimations`, so no `@m3a/*` package resolves and there is no `m3a` bin, and Node won't strip the
+   types of the `.ts` sources under node_modules (`ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`).
 4. **Shrunk:** WP 6.1, 6.2, 6.6 and 10.8's Library Lab as in the table; their sockets, sweeps and secondary motion
    stay my-3dge's.
 

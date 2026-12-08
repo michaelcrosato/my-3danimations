@@ -1,5 +1,8 @@
 # AGENTS.md: rules for every change
 
+**Using m3a, not changing it** (testing it, or building a game on it)? Read `llms.txt`, `packages/tools/MANUAL.md`
+and `docs/TESTING.md` instead: this file, `PLAN.md` and `DOCTRINE.md` are for changing the package.
+
 my-3danimations is an open animation package for AI coding agents: a motion spec, a deterministic TypeScript runtime
 (`@m3a/core`), sensors, a three.js adapter, a library of licensed clips, one tool registry (API, `m3a` CLI, MCP), a
 gallery for the owner and an intake queue. `PLAN.md` is the execution plan; `DOCTRINE.md` says what we optimize and
