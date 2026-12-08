@@ -6162,7 +6162,8 @@ michaelcrosato/my-3danimations#1 to #3 and asked for its execution on 2026-10-11
   is the one path that already refuses what it shouldn't apply.
 - **Open:** hub:effort is the session's level as set (xhigh); 52in1's thumbs rate the whole tool, not a clip; the
   demo clips carry no hit events, so graph.sim reports 0 hit windows and the page logs the jab's measured strike.
-- **Answered:** no: made without a response, to review (the owner asked for the page; the listing is theirs to push).
+- **Answered:** in part, 2026-12-08: "commit push and merge. then if it is ready lets put it up on 52in1 [...] in the
+  https://52in1.com/lab section": the listing goes in 52in1's Lab (its `hub:type` Tool); the page's design is unreviewed.
 - **Landed in:** `apps/showcase`, `tools/run/showcase.ts`, `tools/intake/feedback.ts`, their tests, 0.65.0
 
 ## D152 · 2026-12-08 · The launcher waits on the hook's install marker; the install path an outsider can follow
