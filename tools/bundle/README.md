@@ -37,8 +37,9 @@ is committed, and nothing here publishes: `publish.yml` does, [below](#publishin
   three would also triple the file and sit beside a game's own copy, whose objects fail the other copy's `instanceof`.
   m3a.js has no Node built-in either (it runs in a browser), so `@m3a/sensors/node`'s `writePng` isn't in it.
 - **m3a.js's host** (`runtime.ts`): it reads no disk, so it keeps files in memory, `host.files` (a `Map` by path
-  relative to the working directory, named as the Node host names them: `fileKey`). A caller puts a recipe's text or a
-  `.glb`'s bytes there; what a tool writes stays there and the calls after it read it back (`recipe.compile`'s clip),
+  relative to the working directory, named as the Node host names them, `fileKey`, however a key is set or read:
+  `"./jab.json"` is `"jab.json"`; `"."` names no file). A caller puts a recipe's text or a `.glb`'s bytes there; what
+  a tool writes stays there and the calls after it read it back (`recipe.compile`'s clip),
   `game.json`'s `"tiers"` included (without one, a call's clips and tiers are what `license.check` checks). A file it
   holds none of is `E_PATH`, saying to put it there or pass its text. Images (`sheet`, `film`) come back as PNG bytes,
   in the call's `pngs` and under `check-output/<tool>/`, compressed by `deflate.ts` (one fixed-Huffman deflate block

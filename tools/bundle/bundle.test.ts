@@ -5,8 +5,9 @@
 // with its shebang, CHANGELOG.md, three's types an optional peer, the library's license naming its clips', "private"
 // kept unless made publishable; the tools' manual and m3a's skill, named by its "files"), the subset m3a.js carries,
 // the library it opens, its host's files in memory (what a tool writes read back, game.json's tiers, a sheet's PNG
-// bytes, paths named as the Node host names them) and its cli running m3a calls on the example's files, its own zlib
-// (any inflater reads it back), the install the pack's report ends with, the manual's complete example as the extractor
+// bytes, paths named as the Node host names them, however a key is set, the directory itself no file) and its cli
+// running m3a calls on the example's files, its own zlib (any inflater reads it back), the install the pack's report
+// ends with (each tarball's path one word to sh, a space in it too), the manual's complete example as the extractor
 // reads it, its recorded form (the program on @m3a/three, its player recorded), its headless
 // form and the stand-ins it imports (binding and playing as @m3a/three does, bit for bit, the two records equal), its
 // rewrite for m3a.js, its sh lines read as sh reads them, and how the check's `m3a mcp` step fails (a bin missing,
@@ -213,11 +214,23 @@ describe("the subset m3a.js carries", () => {
     for (let at = 8; at < png.length; at += 12 + dv.getUint32(at)) if (String.fromCharCode(...png.subarray(at + 4, at + 8)) === "IDAT") idat.push(png.subarray(at + 8, at + 8 + dv.getUint32(at)));
     expect(inflateSync(Buffer.concat(idat)).length).toBe(height * (1 + width * 4));
   });
-  it("names its files as the Node host does: relative, \".\" and \"..\" resolved, nothing absolute or outside", () => {
+  it("names its files as the Node host does: relative, \".\" and \"..\" resolved, nothing absolute or outside, nor the directory itself", () => {
     expect(["a/./b/../c.json", "./x.json", "a\\b.json"].map(fileKey)).toEqual(["a/c.json", "x.json", "a/b.json"]);
-    for (const [p, why] of [["", "is empty"], ["/etc/x", "is absolute"], ["C:/x", "is absolute"], ["a/../../x", "is outside the working directory"]]) {
+    for (const [p, why] of [["", "is empty"], ["/etc/x", "is absolute"], ["C:/x", "is absolute"], ["a/../../x", "is outside the working directory"], [".", ". is the working directory itself, not a file"], ["./", "./ is the working directory itself"], ["a/..", "a/.. is the working directory itself"]]) {
       expect(() => fileKey(p!), p).toThrow(expect.objectContaining({ code: "E_PATH", message: expect.stringContaining(why!) }));
     }
+  });
+  it("keys host.files by fileKey however a key is set, read, tested or deleted: \"./x.json\" set is the \"x.json\" a tool reads", async () => {
+    const recipe = '{ "format": "2.0", "id": "KNIGHT/Jab", "steps": [{ "op": "clip", "id": "QUATERNIUS_3D2DGE/Punch_Jab", "as": "jab" }] }';
+    const { cli, host } = bundled(data);
+    host.files.set("./jab.json", recipe);
+    expect([[...host.files.keys()], host.files.has("jab.json"), host.files.get("a/../jab.json")]).toEqual([["jab.json"], true, recipe]);
+    expect((await tools.call("recipe.compile", { recipe: "./jab.json" }, { host })).status).toBe("ok");
+    expect((await cli(["recipe.compile", "./jab.json"])).exit).toBe(0);
+    expect([host.files.delete("./jab.json"), host.files.has("jab.json")]).toEqual([true, false]);
+    // a path naming no file is refused there too, and by the cli naming it
+    expect(() => host.files.set(".", recipe)).toThrow(expect.objectContaining({ code: "E_PATH" }));
+    expect((await cli(["validate", "a/.."])).text.split("\n")[0]).toBe("validate: usage error: a/.. is the working directory itself, not a file; m3a.js's files are named relative to the working directory, as host.files keys them");
   });
   it("gives every entry's names once: VERSION core's, PACKAGE m3a.js's own, the test characters beside them", async () => {
     const names = await namesOf(), all = [...OWN, ...Object.values(BESIDE).flat(), ...Object.values(names).flat()];
@@ -251,11 +264,18 @@ describe("m3a.js's zlib", () => {
 });
 
 describe("the install npm run pack's report ends with", () => {
+  /** The words sh reads `line` as. */
+  const shWords = (line: string) => spawnSync("sh", ["-c", `printf '%s\\0' ${line}`], { encoding: "utf8" }).stdout.split("\0").slice(0, -1);
   it("is one npm install of the default packs' tarballs by absolute path and three, the opt-in packs apart, and the skill's copy", () => {
-    const packs = Object.fromEntries([...PACKAGES, "library-cc-by", "library-cmu"].map((k) => [k, { tarball: `.cache/pack/m3a-${k}-1.0.0.tgz`, files: [], bytes: 0, stage: "" }]));
-    const { install, optIn } = installLine(packs, "0.182.0"), abs = (k: string) => resolve(`.cache/pack/m3a-${k}-1.0.0.tgz`);
-    expect(install).toBe(`npm install ${PACKAGES.map(abs).join(" ")} three@0.182.0`);
-    expect(optIn).toEqual([abs("library-cc-by"), abs("library-cmu")]);
+    const packs = (dir: string) => Object.fromEntries([...PACKAGES, "library-cc-by", "library-cmu"].map((k) => [k, { tarball: `${dir}/m3a-${k}-1.0.0.tgz`, files: [], bytes: 0, stage: "" }]));
+    const { install, optIn } = installLine(packs(".cache/pack"), "0.182.0"), abs = (k: string) => resolve(`.cache/pack/m3a-${k}-1.0.0.tgz`);
+    expect(shWords(install)).toEqual(["npm", "install", ...PACKAGES.map(abs), "three@0.182.0"]);
+    expect(optIn.map(shWords)).toEqual([[abs("library-cc-by")], [abs("library-cmu")]]);
+    // a checkout under a folder with a space (or a quote) in its name: each path one word to sh, quoted where it needs it
+    const odd = "/Users/Jane Doe/it's/m3a/.cache/pack", spaced = installLine(packs(odd), "0.182.0");
+    expect(shWords(spaced.install)).toEqual(["npm", "install", ...PACKAGES.map((k) => `${odd}/m3a-${k}-1.0.0.tgz`), "three@0.182.0"]);
+    expect(spaced.optIn.map(shWords)).toEqual([[`${odd}/m3a-library-cc-by-1.0.0.tgz`], [`${odd}/m3a-library-cmu-1.0.0.tgz`]]);
+    expect(spaced.install.startsWith(`npm install '/Users/Jane Doe/it'\\''s/m3a/.cache/pack/m3a-core-1.0.0.tgz' `)).toBe(true);
     expect(SKILL_LINE).toBe("mkdir -p .claude/skills && cp -r node_modules/@m3a/tools/skills/m3a .claude/skills/");
     // the skill it copies is the one @m3a/tools packs, and three the version @m3a/three's peer names
     expect(TOOLS_FILES["skills/m3a"]).toBeDefined();

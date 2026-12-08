@@ -2,9 +2,10 @@
 // text (each set's manifest, catalog and clip files, their lock, the license texts of its tier, the credits block)
 // opened as @m3a/library/node's openLibrary opens a directory: the same Library, verified with core's portable SHA-256
 // (the same content ids a recipe compiled on it records as on the packages). Its host for the tools keeps files in
-// memory (`host.files`): what a caller puts there, and what a tool writes (recipe.compile's clip, a sheet's PNG, made
-// with ./deflate.ts), read back by the calls after it, game.json's tiers too. `cli(argv)` runs an m3a command line on
-// it as the bin runs one on the packages. No file system and no Node built-in: m3a.js runs in a browser too.
+// memory (`host.files`, keyed by `fileKey` however a key is set or read): what a caller puts there, and what a tool
+// writes (recipe.compile's clip, a sheet's PNG, made with ./deflate.ts), read back by the calls after it, game.json's
+// tiers too. `cli(argv)` runs an m3a command line on it as the bin runs one on the packages. No file system and no Node
+// built-in: m3a.js runs in a browser too.
 import { recipe } from "@m3a/core";
 import { Library, TIERS, type LibraryLock, type LibraryOptions, type LibrarySource, type Tier } from "@m3a/library";
 import { raster } from "@m3a/sensors";
@@ -22,6 +23,23 @@ export interface BundleData {
 /** m3a.js's files, by path relative to the working directory it stands in for: a text or the bytes of a binary. */
 export type Files = Map<string, string | Uint8Array>;
 
+/** m3a.js's files as a Map whose set, get, has and delete name a file by `fileKey`, so "./x.json" set by a caller is the
+ *  "x.json" a tool reads, and a path fileKey refuses is refused there too (E_PATH). */
+class FileMap extends Map<string, string | Uint8Array> {
+  override set(path: string, file: string | Uint8Array): this {
+    return super.set(fileKey(path), file);
+  }
+  override get(path: string): string | Uint8Array | undefined {
+    return super.get(fileKey(path));
+  }
+  override has(path: string): boolean {
+    return super.has(fileKey(path));
+  }
+  override delete(path: string): boolean {
+    return super.delete(fileKey(path));
+  }
+}
+
 /** m3a.js's host: the tools' Host over the library it carries and its files in memory (`files`). */
 export type MemoryHost = registry.Host & { readonly files: Files };
 
@@ -33,7 +51,8 @@ export interface CliResult {
 }
 
 /** A path as m3a.js's files key it: relative, "." and empty parts dropped, ".." resolved; E_PATH (usage) for an
- *  absolute path, or one that leads out of the working directory, as the Node host refuses them. */
+ *  absolute path, or one that leads out of the working directory, as the Node host refuses them, and for one that names
+ *  the working directory itself (".", "a/.."), which is no file. */
 export function fileKey(path: string): string {
   const out: string[] = [], refuse = (why: string) => new registry.ToolError("E_PATH", `${/^[\w./-]+$/.test(path) ? path : "the path"} ${why}; m3a.js's files are named relative to the working directory, as host.files keys them`, true);
   if (!path.trim()) throw refuse("is empty");
@@ -42,6 +61,7 @@ export function fileKey(path: string): string {
     if (s !== "..") out.push(s);
     else if (out.pop() === undefined) throw refuse("is outside the working directory");
   }
+  if (!out.length) throw refuse("is the working directory itself, not a file");
   return out.join("/");
 }
 
@@ -87,16 +107,16 @@ export function bundled(data: BundleData): { openLibrary: (opts?: LibraryOptions
   };
   // one library per set of tiers, verified once; what opening it warned (a tier m3a.js doesn't carry) goes to every
   // call it serves, and a call's own warnings (a deprecated id) to that call
-  const opened = new Map<string, { lib: Library; built: string[]; to: string[] }>(), files: Files = new Map();
+  const opened = new Map<string, { lib: Library; built: string[]; to: string[] }>(), files: Files = new FileMap();
   const missing = (p: string) => new registry.ToolError("E_PATH", `can't read ${fileKey(p)}: m3a.js's files hold none (it reads no disk: put the file in host.files first, or pass its text)`, true);
-  const got = (p: string) => files.get(fileKey(p)) ?? null;
+  const got = (p: string) => files.get(p) ?? null;
   const host: MemoryHost = {
     files,
     read: async (p) => ((f) => (f === null ? Promise.reject(missing(p)) : typeof f === "string" ? f : new TextDecoder().decode(f)))(got(p)),
     tryRead: async (p) => ((f) => (f === null ? null : typeof f === "string" ? f : new TextDecoder().decode(f)))(got(p)),
     bytes: async (p) => ((f) => (f === null ? Promise.reject(missing(p)) : typeof f === "string" ? new TextEncoder().encode(f) : f))(got(p)),
     write: (p, d) => ((k) => (files.set(k, d), k))(fileKey(p)),
-    remove: (p) => void files.delete(fileKey(p)),
+    remove: (p) => void files.delete(p),
     library(tiers) {
       const want = [...(tiers ?? gameTiers(files) ?? ["cc0"])], key = want.join(",");
       let o = opened.get(key);
@@ -117,7 +137,7 @@ export function bundled(data: BundleData): { openLibrary: (opts?: LibraryOptions
   };
   const cli = async (argv: readonly string[], opts: { files?: Record<string, string | Uint8Array> } = {}): Promise<CliResult> => {
     if (!Array.isArray(argv)) throw new TypeError(`cli takes the command's words as an array, as cli(["search", "jab"]), not ${typeof argv}`);
-    for (const [p, f] of Object.entries(opts.files ?? {})) files.set(fileKey(p), f);
+    for (const [p, f] of Object.entries(opts.files ?? {})) files.set(p, f);
     let text = "";
     const exit = await runCli(tools, argv, { print: (t) => void (text += t), write: (p, t) => void host.write!(p, t), host });
     return { exit, text };

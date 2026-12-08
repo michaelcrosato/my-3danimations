@@ -70,11 +70,16 @@ export interface Packed {
  *  .claude/skills/). */
 export const SKILL_LINE = "mkdir -p .claude/skills && cp -r node_modules/@m3a/tools/skills/m3a .claude/skills/";
 
+/** A word as a POSIX shell reads it back: as it is when the shell leaves it whole, else single-quoted (the m3a CLI's
+ *  shellWord, packages/tools/src/cli.ts). */
+const shellWord = (a: string) => (/^[\w./:=@,+-]*$/.test(a) ? a : `'${a.replace(/'/g, "'\\''")}'`);
+
 /** How a game installs the packs, ready to paste: one `npm install` of the default packs' tarballs (PACKAGES), by
  *  absolute path, and three at `three` (@m3a/three's peer); and the opt-in library packs' tarballs (D10), which that
- *  install takes beside them to opt in. */
+ *  install takes beside them to opt in. Each path is quoted where a shell would split it (a checkout under a folder
+ *  with a space). */
 export function installLine(packs: Readonly<Record<string, Packed>>, three: string): { install: string; optIn: string[] } {
-  const paths = (names: readonly string[]) => names.filter((k) => packs[k]).map((k) => resolve(packs[k]!.tarball));
+  const paths = (names: readonly string[]) => names.filter((k) => packs[k]).map((k) => shellWord(resolve(packs[k]!.tarball)));
   return { install: `npm install ${paths(PACKAGES).join(" ")} three@${three}`, optIn: paths(Object.keys(packs).filter((k) => !(PACKAGES as readonly string[]).includes(k))) };
 }
 
