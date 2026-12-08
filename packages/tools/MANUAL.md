@@ -143,11 +143,12 @@ const { clip, rest } = library.clip("MESH2MOTION/Walk_Large");  // and its set a
 Pick clips by their rows; check one with `m3a describe <id>` first: sets differ (one set's knockback gets
 back up). Ids are `SET/Name`; an `_RM` clip carries its own root travel.
 
-**Tiers.** A game sees the CC0 default pack unless it opts in twice: `"tiers"` in `game.json` (for the tools) and
-`openLibrary({ tiers: ["cc0", "cc-by"] })` in code. The other tiers are packs beside `@m3a/library` (`npm install
-@m3a/library-cc-by` or `@m3a/library-cmu`); a clip past the game's tiers throws `LibraryError` (from `@m3a/library`)
-with `.code` `E_TIER`, naming the opt-in (`E_NO_SET` without its pack, `E_NO_CLIP` for an unknown id). Credit each
-`cc-by` clip; `cmu` clips can't be resold, even converted; `local` (what `m3a import` made) never ships (Ship).
+**Tiers.** A game sees the CC0 default pack unless it opts in twice: `"tiers"` in `game.json` (for the tools)
+and `openLibrary({ tiers: ["cc0", "cc-by"] })` in code. The other tiers are packs (`@m3a/library-cc-by`, `-cmu`;
+until published, their tarballs from `npm run pack`, README "Use it"); a clip past the game's tiers throws
+`LibraryError` (from `@m3a/library`) with `.code` `E_TIER`, naming the opt-in (`E_NO_SET` without its pack,
+`E_NO_CLIP` for an unknown id). Credit each `cc-by` clip; `cmu` clips can't be resold, even converted; `local`
+(what `m3a import` made) never ships (Ship).
 
 ## Fit: bind the character
 

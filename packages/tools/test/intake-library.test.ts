@@ -161,7 +161,7 @@ describe("library submit", () => {
     expect(r.lines.join("\n")).not.toMatch(/this machine|M3A_SUPABASE_URL|issue/);
   });
   it("warns of no opt-in pack a CC0 submission doesn't touch; a clip under CC BY keeps the cc-by warning alone", async () => {
-    const NO = (t: string) => `library: no ${t} set is installed: the ${t} sets ship apart from the CC0 default pack (D10); npm install @m3a/library-${t}`;
+    const NO = (t: string) => `library: no ${t} set is installed: the ${t} sets ship apart from the CC0 default pack (D10); add the m3a-library-${t} tarball npm run pack writes to the install (m3a's README, "Use it"), or npm install @m3a/library-${t} once published`;
     // a game with the CC0 pack alone: its library warns of the two packs it hasn't
     const host: Host = { ...co.host, library: (tiers) => ({ ...co.host.library!(tiers), warnings: [NO("cc-by"), NO("cmu")] }) };
     const warnings = (r: Reply) => r.lines.filter((l) => l.startsWith("warning:"));

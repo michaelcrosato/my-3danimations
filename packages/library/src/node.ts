@@ -22,9 +22,10 @@ export function defaultSets(): string {
 export const PACKS: Readonly<Partial<Record<Tier, string>>> = { "cc-by": "@m3a/library-cc-by", cmu: "@m3a/library-cmu" };
 
 /** The directory of sets of each opt-in pack installed where Node finds packages from `from` (this module by default),
- *  by tier: `npm install @m3a/library-cc-by` beside @m3a/library is how a game gets the cc-by sets. Read afresh on each
- *  call, so a long-lived process (`m3a mcp`) sees a pack installed or removed while it runs: Node remembers where it
- *  found a package, so a pack whose sets are gone is left out. */
+ *  by tier: `@m3a/library-cc-by` installed beside @m3a/library (today its tarball from `npm run pack`; from npm once
+ *  published) is how a game gets the cc-by sets. Read afresh on each call, so a long-lived process (`m3a mcp`) sees a
+ *  pack installed or removed while it runs: Node remembers where it found a package, so a pack whose sets are gone is
+ *  left out. */
 export function installedPacks(from: string = import.meta.url): Partial<Record<Tier, string>> {
   const require = createRequire(from), out: Partial<Record<Tier, string>> = {};
   for (const [tier, name] of Object.entries(PACKS) as [Tier, string][]) {
@@ -69,8 +70,9 @@ function locksOf(dirs: readonly string[]): LibraryLock | undefined {
  * Opens the library in `dir` (the default sets) with its lock (`sets.lock.json` beside the sets) and Node's SHA-256:
  * the CC0 default pack unless `tiers` opts in to more (D10). The installed opt-in packs (`packs`, by tier, to name
  * others) join it with their locks; a tier opted in to that no set holds, its pack not installed, is warned of with the
- * install that brings it. Warnings go to stderr unless `warn` takes them. `source` reads the sets from elsewhere (more
- * sets beside dir's: a project's imported ones), the locks still dir's and the packs'.
+ * install that brings it (its tarball today, npm once published). Warnings go to stderr unless `warn` takes them.
+ * `source` reads the sets from elsewhere (more sets beside dir's: a project's imported ones), the locks still dir's and
+ * the packs'.
  */
 export function openLibrary(opts: LibraryOptions & { dir?: string; source?: LibrarySource; packs?: Partial<Record<Tier, string>> } = {}): Library {
   const dir = opts.dir ?? defaultSets(), packs = opts.packs ?? installedPacks(), source = opts.source ?? withPacks(dir, Object.values(packs));
@@ -78,7 +80,7 @@ export function openLibrary(opts: LibraryOptions & { dir?: string; source?: Libr
   const missing = (opts.tiers ?? []).filter((t) => PACKS[t] && !packs[t]);
   if (missing.length) {
     const held = new Set(source.sets().map((s) => (JSON.parse(source.read(s, "_set.json")) as { tier: Tier }).tier));
-    for (const t of missing.filter((x) => !held.has(x))) warn(`library: no ${t} set is installed: the ${t} sets ship apart from the CC0 default pack (D10); npm install ${PACKS[t]}`);
+    for (const t of missing.filter((x) => !held.has(x))) warn(`library: no ${t} set is installed: the ${t} sets ship apart from the CC0 default pack (D10); add the m3a-library-${t} tarball npm run pack writes to the install (m3a's README, "Use it"), or npm install ${PACKS[t]} once published`);
   }
   return new Library(source, { sha256, ...opts, warn, ...(lock ? { lock } : {}) });
 }
