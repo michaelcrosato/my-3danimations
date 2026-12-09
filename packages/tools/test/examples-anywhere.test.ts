@@ -14,7 +14,7 @@ import { nodeContributor, nodeReviewHost } from "../src/node/intake.ts";
 import { EXIT } from "../src/registry/index.ts";
 import { tools } from "../src/tools/index.ts";
 import { SAMPLES } from "../src/tools/samples.ts";
-import { exampleCwd, ROOT, words } from "./helpers/surfaces.ts";
+import { exampleCwd, hintedCalls, ROOT, words } from "./helpers/surfaces.ts";
 
 /** A command line run through the CLI in `cwd`: its exit code and its text (its intake stores the local ones, whatever
  *  the shell's M3A_INTAKE_* and M3A_CONTRIBUTOR* say). */
@@ -109,6 +109,28 @@ describe("every tool's first example in an empty directory", () => {
       expect([mine.status, mine.lines[0]]).toEqual(["ok", "wrote check-output/recipe.compile/Slash_Hit.clip.json: a graph state names it KNIGHT/Slash_Hit, the file given in clips"]);
       const r = await tools.call("graph.validate", { graph: "GRAPHS/Knight" }, { host: nodeHost(cwd) });
       expect((r.data as { issues: { fix: string }[] }).issues.map((i) => i.fix)).toEqual(["pass check-output/recipe.compile/Slash_Hit.clip.json in clips"]);
+    } finally {
+      rm();
+    }
+  });
+
+  it("answers a clip tool given the manual's recipe, graph or script id with what it is and the call that compiles or runs it", async () => {
+    const { cwd, rm } = exampleCwd(false), host = nodeHost(cwd);
+    try {
+      const said = async (tool: string, clip: string, form: "cli" | "mcp" = "cli") => ((r) => [r.status, r.error?.code, r.error?.message, r.next])(await tools.call(tool, { clip }, { host, form }));
+      const compile = "`recipe.compile KNIGHT/Slash_Hit`", sim = "`graph.sim GRAPHS/Knight --script SIMS/Knight --clips '[\"check-output/recipe.compile/Slash_Hit.clip.json\"]'` runs it";
+      // the tester's describe KNIGHT/Slash_Hit was answered "no set KNIGHT; did you mean MESH2MOTION/Slide_Exit"
+      expect(await said("describe", "KNIGHT/Slash_Hit")).toEqual(["usage", "E_NO_CLIP", '"KNIGHT/Slash_Hit" is the manual\'s recipe, not a clip', `${compile} compiles it into check-output/recipe.compile/Slash_Hit.clip.json, the clip file to give in its place`]);
+      expect((await said("describe", "KNIGHT/Slash_Hit", "mcp"))[3]).toBe('`recipe_compile {"recipe":"KNIGHT/Slash_Hit"}` compiles it into check-output/recipe.compile/Slash_Hit.clip.json, the clip file to give in its place');
+      expect(await said("metrics", "GRAPHS/Knight")).toEqual(["usage", "E_NO_CLIP", '"GRAPHS/Knight" is the manual\'s graph, not a clip', `${compile} compiles the clip it plays; then ${sim}`]);
+      expect(await said("sheet", "SIMS/Knight")).toEqual(["usage", "E_NO_CLIP", '"SIMS/Knight" is the manual\'s script, game input over time, not a clip', `${compile} compiles the clip it plays; then ${sim}`]);
+      expect(hintedCalls(`${compile}; ${sim}`).map((h) => [h.tool, h.problem])).toEqual([["recipe.compile", undefined], ["graph.sim", undefined]]);
+      // the recipe compiled as the hint says, its id names the file it wrote, and the graph's call needs nothing first
+      expect((await tools.call("recipe.compile", { recipe: "KNIGHT/Slash_Hit" }, { host })).status).toBe("ok");
+      expect(await said("describe", "KNIGHT/Slash_Hit")).toEqual(["usage", "E_NO_CLIP", 'no library clip "KNIGHT/Slash_Hit": check-output/recipe.compile/Slash_Hit.clip.json is the clip recipe.compile made of that id here', "give check-output/recipe.compile/Slash_Hit.clip.json in its place"]);
+      expect((await said("metrics", "GRAPHS/Knight"))[3]).toBe(sim);
+      // any other id still names the closest clip
+      expect(await said("describe", "QUATERNIUS_3D2DGE/Walk_Lop")).toEqual(["usage", "E_NO_CLIP", 'no clip "QUATERNIUS_3D2DGE/Walk_Lop"; did you mean "QUATERNIUS_3D2DGE/Walk_Loop"?', "`help describe` lists its arguments and examples"]);
     } finally {
       rm();
     }

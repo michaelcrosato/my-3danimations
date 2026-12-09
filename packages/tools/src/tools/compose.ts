@@ -23,7 +23,7 @@ import { quote, type Schema } from "../registry/schema.ts";
 import { compareTraces, filmstrip, simulate, traceText, validateScript, type SimScript, type Trace } from "../sim/index.ts";
 import { bodyOf, CHARACTER, characterName, MAPPING, type MappingPatch } from "./body.ts";
 import { boundHolds, MAX_REREAD, type Reread } from "./judge.ts";
-import { bounded, clipResolver, fits, given, loadClip, naming, prose, refusal, suggestId, type ClipRef } from "./clips.ts";
+import { bounded, clipResolver, compiledClip, compiledPath, fits, given, loadClip, naming, prose, refusal, suggestId, type ClipRef } from "./clips.ts";
 import { call, capped, count, cut, fileOrJson, mm, more, output, round, sec } from "./common.ts";
 import { sample } from "./samples.ts";
 import { WORKSHOP } from "./workshop.ts";
@@ -228,14 +228,7 @@ export function faded(layers: readonly G.GraphLayer[], entered: readonly { layer
 /** The clip file recipe.compile wrote for a G-E009's clip id, when the working directory holds it under that id: the
  *  file to pass, before any other fix (a project's own recipe may share an id with the manual's). */
 async function compiledFor(ctx: ToolContext, i: Issue): Promise<string | null> {
-  const id = /^clip (\S+) is not/.exec(i.message)?.[1] ?? "", name = id.split("/")[1];
-  if (!name) return null;
-  const path = `check-output/recipe.compile/${name}.clip.json`, text = await ctx.tryRead(path).catch(() => null);
-  try {
-    return text !== null && (JSON.parse(text) as { id?: unknown }).id === id ? path : null;
-  } catch {
-    return null;
-  }
+  return compiledClip(ctx, /^clip (\S+) is not/.exec(i.message)?.[1] ?? "");
 }
 
 /** A G-E009 (a clip neither the library at the game's tiers, the workshop nor the clips given have) with the fix that
@@ -318,7 +311,7 @@ export const recipeCompile = defineTool<{ recipe: string }, unknown>({
     }
     // the clip as the library writes one, its facts and contacts measured (a strike the simulation looks for a hit at),
     // named .clip.json so no report.json (the CLI's --json) takes its place
-    const clip = withFacts(made.clip, made.rest), text = serialize(clip), path = ctx.write(`check-output/recipe.compile/${clip.id.split("/")[1]}.clip.json`, text);
+    const clip = withFacts(made.clip, made.rest), text = serialize(clip), path = ctx.write(compiledPath(clip.id), text);
     const m = metrics(clip, made.rest), p = clip.provenance, [mean, worst] = clip.quality.fit, found = capped(m.findings, 3);
     const contacts = Object.values(clip.contacts ?? {}).reduce((n: number, v) => n + (Array.isArray(v) ? v.length : 0), 0);
     return {
