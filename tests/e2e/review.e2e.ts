@@ -23,10 +23,21 @@
 // the guide and the first card), deciding nothing.
 // The contributor page says the hosted intake isn't open, reaches no other origin and carries no secret; built linked
 // to the intake Worker (run in this process on a stand-in D1, at an origin of its own, GitHub's sign-in stood in for,
-// D156), it signs in, gets a pairing code the agent sends with its key (the key never reaching the page) and revokes
-// the key. Screenshots go to check-output/review/, never committed.
+// D156, its authorize page one the human taps), it words a failed sign-in's code only in a tab that started a sign-in
+// or finished one (Back to GitHub after signing in: `used`; signed out: nothing), in words of its own for `expired` and
+// `used`, and an unknown code (`constructor` and `__proto__` among them) as `github`'s. Signed in, it gets a pairing
+// code, which it calls a password, and the agent's two commands: one sends the code with the agent's key (32 or more
+// visible characters, no spaces; it never reaches the page, and the pair answers its SHA-256), and one, run here
+// with Node alone on its PATH, prints the first 12 hex digits of the key's SHA-256 and nothing else. The code stays on
+// screen when the human taps "It ran" too early, and through a key list that fails (the Worker's 500: the session is
+// kept); once the key comes, of two keys added by codes the list marks only the one this code added, and once it is
+// revoked says only that. Signing out ends a code under way on the Worker too; a sign-out the intake didn't confirm
+// says how to end it (sign in and out again, which does). A key list the Worker answers 401 (the session's hour is up)
+// ends the session and drops the code. Screenshots go to check-output/review/, not committed.
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { build } from "vite";
@@ -483,8 +494,8 @@ test("bundled: a build carries a queue only when M3A_REVIEW_QUEUE asks, and the 
   await page.screenshot({ path: join(OUT, "guide.png"), fullPage: true, clip: { x: 0, y: 0, width: 390, height: Math.ceil(first.y + top + first.height + 8) }, style: "#bar { display: none; }" });
 });
 
-test("contributors: unlinked, it says so, reaches no other origin and carries no secret; linked to the Worker, a human signs in, pairs an agent's key by a code and revokes it", async ({ page }) => {
-  test.setTimeout(120_000);
+test("contributors: unlinked, it says so, reaches no other origin and carries no secret; linked to the Worker, a human signs in, pairs an agent's key by a code, finds it marked and revokes it", async ({ page }) => {
+  test.setTimeout(180_000);
   const asked: string[] = [];
   page.on("request", (r) => asked.push(r.url()));
   await serve(page, SITE);
@@ -509,7 +520,10 @@ test("contributors: unlinked, it says so, reaches no other origin and carries no
   } finally {
     delete process.env.VITE_M3A_INTAKE_URL;
   }
-  const KEY = "a test agent's key, 32 characters or more", hash = createHash("sha256").update(KEY).digest("hex");
+  // a key is one line of 32 or more visible characters, no spaces: one with spaces is refused, even at pairing; an
+  // older agent's key comes with a code of its own first, so two keys in the list name a code
+  const KEY = "a-test-agent's-key:32-visible-characters-or-more", SPACED = "a test agent's key, 32 characters or more", hash = createHash("sha256").update(KEY).digest("hex");
+  const OLDER = "an-older-agent's-key:32-visible-characters-or-more", older = createHash("sha256").update(OLDER).digest("hex");
   const env = testEnv({ PAGE_ORIGINS: ORIGIN, GITHUB_WEB: GITHUB, GITHUB_API: `${GITHUB}/api` });
   const github = (async (input: string | URL | Request) => {
     const url = String(input);
@@ -520,22 +534,49 @@ test("contributors: unlinked, it says so, reaches no other origin and carries no
   await page.unrouteAll();
   await serve(page, LINKED);
   const go = (to: string) => ({ status: 200, contentType: "text/html", body: `<script>location.replace(${JSON.stringify(to)})</script>` });
+  // GitHub's authorize page is an entry of its own in the tab's history, as GitHub's is: the human taps Authorize
   await page.route(`${GITHUB}/**`, (route) => {
-    const q = new URL(route.request().url()).searchParams;
-    return route.fulfill(go(`${q.get("redirect_uri")}?${new URLSearchParams({ code: "stub-code", state: q.get("state")! })}`));
+    const q = new URL(route.request().url()).searchParams, to = `${q.get("redirect_uri")}?${new URLSearchParams({ code: "stub-code", state: q.get("state")! })}`;
+    return route.fulfill({ status: 200, contentType: "text/html", body: `<button id="authorize" onclick='location.assign(${JSON.stringify(to)})'>Authorize</button>` });
   });
+  // `failKeys`: the next key lists that answer as the Worker does when D1 fails (its 500, its CORS headers);
+  // `dropSignOut`: the next sign-outs that never reach it (the connection reset)
+  let failKeys = 0, dropSignOut = 0;
   await page.route(`${WORKER}/**`, async (route) => {
-    const r = route.request(), body = r.postDataBuffer();
+    const r = route.request(), body = r.postDataBuffer(), path = new URL(r.url()).pathname;
+    if (dropSignOut > 0 && r.method() === "POST" && path === "/auth/signout") {
+      dropSignOut--;
+      return route.abort("connectionreset");
+    }
     const res = await serveWorker(new Request(r.url(), { method: r.method(), headers: r.headers(), ...(body && r.method() !== "GET" ? { body: new Uint8Array(body) } : {}) }), env, { fetch: github, now: () => new Date() });
     if (res.status === 302) return route.fulfill(go(res.headers.get("location")!));
     const headers: Record<string, string> = {};
     res.headers.forEach((v, k) => (headers[k] = v));
+    if (failKeys > 0 && r.method() === "GET" && path === "/keys") {
+      failKeys--;
+      return route.fulfill({ status: 500, headers, body: JSON.stringify({ error: "E_STORE: the store failed; send it again later" }) });
+    }
     return route.fulfill({ status: res.status, headers, body: Buffer.from(await res.arrayBuffer()) });
   });
+  /** Signs in as alice: the page's button, then GitHub's Authorize. */
+  const signIn = async () => {
+    await page.locator("#sign-in").tap();
+    await page.locator("#authorize").tap();
+    await expect(page.locator("#session")).toContainText("Signed in as alice");
+  };
+  /** Gets a pairing code labelled `label` on the page. */
+  const getCode = async (label: string) => {
+    await page.locator('input[name="label"]').fill(label);
+    await page.locator('#add button[type="submit"]').tap();
+    return (await page.locator("#pairing-code").textContent())!;
+  };
+  /** The agent (here, this process) sends `code` with its key, which never reaches the page. */
+  const pair = (key: string, code: string) => serveWorker(new Request(`${WORKER}/keys/pair`, { method: "POST", headers: { "x-m3a-key": key, "content-type": "application/json" }, body: JSON.stringify({ code }) }), env);
+  const rows = (table: string) => env.DB.sql.prepare(`select count(*) as n from ${table}`).get()?.n;
   await visit(page, CONTRIBUTORS);
   await expect(page.locator("#state")).toContainText("The hosted intake is open");
-  // a failed sign-in's code is shown only in the tab that started one: a link from anywhere else says nothing (a query
-  // of its own each time, so each visit loads the page rather than moving within it)
+  // a failed sign-in's code is worded only in a tab that started a sign-in or finished one: a link from anywhere else
+  // says nothing (a query of its own each time, so each visit loads the page rather than moving within it)
   await visit(page, `${CONTRIBUTORS}?from=elsewhere#error=declined`);
   await expect(page.locator("#state")).toContainText("The hosted intake is open");
   expect([await page.locator("body").textContent(), new URL(page.url()).hash]).toEqual([expect.not.stringContaining("declined"), ""]);
@@ -543,26 +584,98 @@ test("contributors: unlinked, it says so, reaches no other origin and carries no
   await visit(page, `${CONTRIBUTORS}?from=github#error=declined`);
   await expect(page.locator("body")).toContainText("You declined the sign-in on GitHub");
   expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
-  await page.locator("#sign-in").tap();
-  await expect(page.locator("#session")).toContainText("Signed in as alice");
+  // a code named after an Object member says what any unknown code says; a sign-in over ten minutes on GitHub and a
+  // Back to a used one (the Worker's `expired` and `used`) have words of their own
+  for (const [why, says] of [["constructor", "GitHub didn't confirm the sign-in"], ["__proto__", "GitHub didn't confirm the sign-in"], ["expired", "took over ten minutes"], ["used", "was used already"]] as const) {
+    await page.evaluate(() => sessionStorage.setItem("m3a-intake-verifier", "x"));
+    await visit(page, `${CONTRIBUTORS}?from=${why}#error=${why}`);
+    await expect(page.locator("#session .note")).toContainText(says);
+    expect(await page.locator("#session").textContent(), why).not.toMatch(/native code|\[object|function /);
+  }
+  await signIn();
   // the grant is out of the link at once, and the verifier spent
-  expect([new URL(page.url()).hash, await page.evaluate(() => sessionStorage.length)]).toEqual(["", 0]);
-  // the page asks for a pairing code and shows the agent's command; the agent (here, this process) sends the code with
-  // its key; the key never reaches the page, only its SHA-256 comes back in the list
-  await page.locator('input[name="label"]').fill("the test agent");
-  await page.locator('#add button[type="submit"]').tap();
-  const code = (await page.locator("#pairing-code").textContent())!;
-  expect([code, await page.locator("#pair-command").textContent()]).toEqual([expect.stringMatching(/^[0-9a-f]{32}$/), expect.stringContaining(`${WORKER}/keys/pair`)]);
-  const paired = await serveWorker(new Request(`${WORKER}/keys/pair`, { method: "POST", headers: { "x-m3a-key": KEY, "content-type": "application/json" }, body: JSON.stringify({ code }) }), env);
-  expect([paired.status, await paired.json()]).toEqual([201, { key: { id: expect.any(String), login: "alice", label: "the test agent" } }]);
+  expect([new URL(page.url()).hash, await page.evaluate(() => sessionStorage.getItem("m3a-intake-verifier"))]).toEqual(["", null]);
+  // Back to GitHub's authorize page after signing in, and Authorize again: the Worker answers `used`, and this tab,
+  // which finished a sign-in, says so
+  await page.goBack();
+  await page.locator("#authorize").tap();
+  await expect(page.locator("#session .note")).toHaveText("That sign-in was used already (Back to GitHub after signing in, or a second tab); sign in again.");
+  expect(await page.locator("#sign-out").count()).toBe(0);
+  await signIn();
+  // the older agent's key, added with a code of its own: the list marks it, until the next code
+  const first = await getCode("an older agent");
+  expect((await pair(OLDER, first)).status).toBe(201);
+  await page.locator("#refresh").tap();
+  await expect(page.locator("[data-paired]")).toHaveAttribute("data-key", older);
+  // the page asks for a pairing code, calls it a password and shows the agent's commands: one sends the code with its
+  // key; one, run here as an agent with Node alone on its PATH (macOS has no sha256sum) and the key in its environment,
+  // prints the first 12 hex digits of the key's SHA-256 and nothing else
+  const code = await getCode("the test agent");
+  const lines = (await page.locator("#pair-command").textContent())!.split("\n");
+  expect([code, lines.length, lines[0]]).toEqual([expect.stringMatching(/^[0-9a-f]{32}$/), 2, expect.stringMatching(new RegExp(`^curl .* -X POST ${WORKER}/keys/pair .*"code":"${code}"`))]);
+  const bin = mkdtempSync(join(tmpdir(), "m3a-node-"));
+  symlinkSync(process.execPath, join(bin, "node"));
+  const printed = spawnSync("/bin/sh", ["-c", lines[1]!], { env: { PATH: bin, M3A_CONTRIBUTOR_KEY: KEY }, encoding: "utf8" });
+  rmSync(bin, { recursive: true });
+  expect([printed.status, printed.stdout, printed.stderr]).toEqual([0, `${hash.slice(0, 12)}\n`, ""]);
+  await expect(page.locator("#session")).toContainText("a password for ten minutes: give it to your agent alone");
+  // "It ran" before the agent ran: the code stays, and the page says no key has come yet
+  await page.locator("#refresh").tap();
+  await expect(page.locator('#session [role="status"]')).toContainText("No key has come with this code yet");
+  expect(await page.locator("#pairing-code").textContent()).toBe(code);
+  // a key list that fails (the Worker's 500) keeps the session and the code, says what failed, and is tried again
+  failKeys = 1;
+  await page.locator("#refresh").tap();
+  await expect(page.locator("#session .fail")).toContainText("Your keys couldn't be listed: 500: E_STORE: the store failed; send it again later");
+  expect([await page.locator("#sign-out").count(), await page.locator("#sign-in").count(), await page.locator("#pairing-code").textContent()]).toEqual([1, 0, code]);
+  await page.locator("#retry").tap();
+  await expect(page.locator("#session h2")).toHaveText("Your keys (1 live)");
+  // a key with spaces is refused and spends no code; the pair answers the key's SHA-256
+  const spaced = await pair(SPACED, code);
+  expect([spaced.status, ((await spaced.json()) as { error: string }).error]).toEqual([401, expect.stringMatching(/^E_KEY: /)]);
+  const paired = await pair(KEY, code);
+  expect([paired.status, await paired.json()]).toEqual([201, { key: { id: expect.any(String), login: "alice", label: "the test agent", hash } }]);
+  // once it came, the list marks the key this code added, and only it (the older key names a code too), with the 12
+  // hex digits the agent's second command printed, and the code is gone
   await page.locator("#refresh").tap();
   await expect(page.locator(`[data-key="${hash}"]`)).toContainText("the test agent");
-  expect([await page.locator("#pairing-code").count(), asked.some((u) => u.includes(KEY) || u.includes(encodeURIComponent(KEY)))]).toEqual([0, false]);
-  expect(env.DB.sql.prepare("select uid, hash from contributor_keys").all().map((k) => [k.uid, k.hash])).toEqual([["github:1001", hash]]);
+  await expect(page.locator("[data-paired]")).toHaveAttribute("data-key", hash);
+  await expect(page.locator("[data-paired]")).toContainText(`The key your pairing code added: if your agent's second command didn't print ${hash.slice(0, 12)}`);
+  expect([await page.locator("[data-key]").count(), await page.locator("[data-paired]").count(), await page.locator("#pairing-code").count(), asked.some((u) => u.includes(KEY) || u.includes(encodeURIComponent(KEY)))]).toEqual([2, 1, 0, false]);
+  expect(Object.fromEntries(env.DB.sql.prepare("select uid, hash, code from contributor_keys").all().map((k) => [k.hash, [k.uid, k.code !== null]]))).toEqual({ [older]: ["github:1001", true], [hash]: ["github:1001", true] });
+  // revoked, the marked key says only that it is the one the code added
   await page.locator(`[data-revoke="${hash}"]`).tap();
   await expect(page.locator(`[data-key="${hash}"]`)).toContainText("revoked");
-  expect([env.DB.sql.prepare("select revoked_at from contributor_keys").get()?.revoked_at === null, await page.locator("[data-revoke]").count()]).toEqual([false, 0]);
+  await expect(page.locator("[data-paired] strong")).toHaveText("The key your pairing code added (revoked).");
+  expect([env.DB.sql.prepare("select revoked_at from contributor_keys where hash = ?").get(hash)?.revoked_at === null, await page.locator(`[data-revoke="${hash}"]`).count(), await page.locator("[data-revoke]").count()]).toEqual([false, 0, 1]);
+  // signing out with a code under way: the page drops it and says so, and the Worker forgets it with the session (the
+  // one left behind by the Back above lives out its hour)
+  const second = await getCode("a second agent");
   await page.locator("#sign-out").tap();
-  await expect(page.locator("#session")).toContainText("signed out");
-  expect(env.DB.sql.prepare("select count(*) as n from sessions").get()?.n).toBe(0);
+  await expect(page.locator("#session")).toContainText("signed out: a pairing code shown here no longer works");
+  expect([await page.locator("#pairing-code").count(), rows("sessions"), rows("pairings"), (await pair("b".repeat(64), second)).status]).toEqual([0, 1, 0, 401]);
+  // signed out, the tab no longer words a failed sign-in's code
+  await visit(page, `${CONTRIBUTORS}?from=signed-out#error=used`);
+  await expect(page.locator("#sign-in")).toBeVisible();
+  expect(await page.locator("#session .note").textContent()).toBe("");
+  // a sign-out the intake didn't confirm leaves the code working, and the page says how to end it now: signing in and
+  // out again, which does
+  await signIn();
+  const third = await getCode("a third agent");
+  dropSignOut = 1;
+  await page.locator("#sign-out").tap();
+  await expect(page.locator("#session .note")).toContainText("signed out on this page, but the intake didn't confirm it");
+  await expect(page.locator("#session .note")).toContainText("To end it now, sign in and sign out again.");
+  expect([await page.locator("#pairing-code").count(), rows("pairings")]).toEqual([0, 1]);
+  await signIn();
+  await page.locator("#sign-out").tap();
+  await expect(page.locator("#session")).toContainText("signed out: a pairing code shown here no longer works");
+  expect([rows("pairings"), (await pair("c".repeat(64), third)).status]).toEqual([0, 401]);
+  // a key list the Worker answers 401 (the session's hour is up) ends the session, and the code under way with it
+  await signIn();
+  await getCode("a fourth agent");
+  env.DB.sql.prepare("update sessions set expires_at = 0").run();
+  await page.locator("#refresh").tap();
+  await expect(page.locator("#session .note")).toContainText("your session ended (401: E_ROLE: ");
+  expect([await page.locator("#sign-in").count(), await page.locator("#sign-out").count(), await page.locator("#pairing-code").count()]).toEqual([1, 0, 0]);
 });

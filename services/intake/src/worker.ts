@@ -1,21 +1,24 @@
 // The intake Worker (PLAN.md §5.9, WP-8.2a, D156): m3a's hosted intake queue on Cloudflare, the one door to its D1
 // database (services/intake/migrations), deployed with services/intake/wrangler.jsonc (its entry is ./index.ts).
 // Who a request comes from:
-// - a contributor key in `x-m3a-key` (what an agent holds): submits, and reads its contributor's own submissions;
+// - a contributor key in `x-m3a-key` (what an agent holds): submits, and reads its contributor's own submissions; a
+//   key of another shape (KEY_SHAPE), an empty one too, is refused (401 E_KEY) on every route that takes one, a
+//   token beside it or not (the root and signing in take none);
 // - `authorization: Bearer <token>`: the checker's token (CHECKER_TOKEN, intake.yml's) moves states up to `awaiting
 //   review` and reads every submission; the owner's (OWNER_TOKEN) decides and reads every one; a session token from
 //   signing in (./signin.ts) is the owner's when its GitHub id is OWNER, else a contributor's, who adds and revokes its
 //   keys (the gallery's contributor page): adding one gets a pairing code, which the agent sends with its key to
 //   POST /keys/pair, so only who holds a key adds it, and the page never sees it;
 // - nothing: anonymous, which gets nothing (but GitHub sign-in's start, which touches no database).
-// A list answers a page at a time (`next`, then `?after=`), so no request reads every submission's text.
+// A list answers a page at a time (`next`, then `?after=`), 100 rows or 512 KiB of JSON at most, sized by each row's
+// stored byte count, so no request reads every submission's text.
 // The owner is a GitHub numeric id (`github:<id>`), never a login or a name. Routes answer JSON; a refusal is
 // `{ error: "E_CODE: message" }`, as packages/tools/src/intake/hosted.ts reads it. Only PAGE_ORIGINS get CORS, and
 // nothing uses cookies. Secrets (CHECKER_TOKEN, OWNER_TOKEN, GITHUB_CLIENT_SECRET) are Worker secrets; a token
 // under 32 characters counts as unset, so a weak one fails closed.
 import { STATES, type ListFilter, type State, type Verdict } from "../../../packages/tools/src/intake/types.ts";
 import type { D1Database } from "./d1.ts";
-import { KEY_MIN, cappedBody, handle, sha256 } from "./handler.ts";
+import { KEY_IS, KEY_SHAPE, cappedBody, handle, sha256 } from "./handler.ts";
 import { callback, pageOrigins, session, sessionOf, signOut, start, type SigninEnv } from "./signin.ts";
 import { Refusal, addPairing, advance, d1SubmitStore, decide, keysOf, list, pairKey, read, revokeKey } from "./store.ts";
 
@@ -49,9 +52,10 @@ const strong = (t: string | undefined): t is string => typeof t === "string" && 
 async function whoIs(req: Request, env: Env, now: number): Promise<Who> {
   const key = req.headers.get("x-m3a-key"), auth = req.headers.get("authorization");
   const bearer = auth && /^Bearer\s+(\S+)$/i.exec(auth)?.[1];
-  if (key && auth) throw new Refusal(400, "E_INPUT", "send a contributor key or a token, not both");
-  if (key) {
-    if (key.length < KEY_MIN) throw new Refusal(401, "E_KEY", `a contributor key is ${KEY_MIN} characters or more; make one with openssl rand -hex 32 and add it on the gallery's contributor page`);
+  // a key sent is a key, an empty one too: one of another shape is refused as such, with a token or without
+  if (key !== null && !KEY_SHAPE.test(key)) throw new Refusal(401, "E_KEY", `a contributor key is ${KEY_IS}; make one with openssl rand -hex 32 and add it on the gallery's contributor page`);
+  if (key !== null && auth) throw new Refusal(400, "E_INPUT", "send a contributor key or a token, not both");
+  if (key !== null) {
     const uid = await d1SubmitStore(env.DB, () => new Date(now)).contributor(await sha256(key));
     if (!uid) throw new Refusal(401, "E_KEY", "no such contributor key, or it was revoked; get a new one on the gallery's contributor page");
     return { role: "contributor", id: uid, login: null };
@@ -131,8 +135,8 @@ async function route(req: Request, env: Env, deps: Deps): Promise<Response> {
   // an agent adds its key with the pairing code its human was shown (the key alone; it isn't anyone's yet)
   if (m === "POST" && path === "/keys/pair") {
     const key = req.headers.get("x-m3a-key");
+    if (key === null || !KEY_SHAPE.test(key)) throw new Refusal(401, "E_KEY", `send the agent's contributor key in x-m3a-key, ${KEY_IS} (openssl rand -hex 32)`);
     if (req.headers.get("authorization")) throw new Refusal(400, "E_INPUT", "pair with the contributor key alone (x-m3a-key), no token");
-    if (!key || key.length < KEY_MIN) throw new Refusal(401, "E_KEY", `send the agent's contributor key in x-m3a-key, ${KEY_MIN} characters or more (openssl rand -hex 32)`);
     const b = await body<{ code?: unknown }>(req, 4096);
     return json(201, { key: await pairKey(env.DB, key, b.code, now) });
   }

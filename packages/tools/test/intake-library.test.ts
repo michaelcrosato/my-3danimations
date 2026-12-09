@@ -194,13 +194,15 @@ describe("library submit", () => {
 
 describe("the contributor the Node entry opens", () => {
   it("is the local store with no hosted setting, the hosted one with both, and E_KEY when half linked, nothing sent", async () => {
-    const H = { M3A_INTAKE_URL: "https://intake.example", M3A_CONTRIBUTOR_KEY: "a-key" };
+    const H = { M3A_INTAKE_URL: "https://intake.example", M3A_CONTRIBUTOR_KEY: "a-contributor-key-0123456789abcdef" };
     expect([nodeContributor(co.cwd, {}).store.backend, nodeContributor(co.cwd, { M3A_CONTRIBUTOR: "carol", M3A_CONTRIBUTOR_KEY: " " }).store.backend, nodeContributor(co.cwd, H).store.backend]).toEqual(["local", "local", "hosted"]);
     // one setting missing or blank: refused, naming what is missing
     const { M3A_CONTRIBUTOR_KEY: _, ...noKey } = H;
-    for (const [env, missing] of [[noKey, "M3A_CONTRIBUTOR_KEY"], [{ ...H, M3A_INTAKE_URL: "  " }, "M3A_INTAKE_URL"], [{ M3A_CONTRIBUTOR_KEY: "a-key" }, "M3A_INTAKE_URL"]] as const) {
+    for (const [env, missing] of [[noKey, "M3A_CONTRIBUTOR_KEY"], [{ ...H, M3A_INTAKE_URL: "  " }, "M3A_INTAKE_URL"], [{ M3A_CONTRIBUTOR_KEY: H.M3A_CONTRIBUTOR_KEY }, "M3A_INTAKE_URL"]] as const) {
       expect(() => nodeContributor(co.cwd, env), missing).toThrow(expect.objectContaining({ code: "E_KEY", message: expect.stringMatching(new RegExp(`^the hosted store is half linked: ${missing} missing; set `)) }));
     }
+    // a key that isn't one (a space in it, too short): refused by its setting's name, never quoted
+    for (const key of ["a contributor key 0123456789abcdef", "k".repeat(31)]) expect(() => nodeContributor(co.cwd, { ...H, M3A_CONTRIBUTOR_KEY: key }), key).toThrow(expect.objectContaining({ code: "E_KEY", message: expect.stringMatching(/^M3A_CONTRIBUTOR_KEY isn't a contributor key: one line of 32 or more visible ASCII characters, no spaces/) }));
     // m3a library submit says so, and sends nothing to the local queue
     put("saunter.json", gait({ ...STROLL, name: "saunter", speed: 100 }));
     const dave = co.store("contributor", "local"), before = (await dave.list()).length;

@@ -339,9 +339,11 @@ none of their triggers has fired). Add `ultracode` to the goal to run its WPs in
   that integration deletes its resources, `bmbptv-records` included (not m3a's: never touch it). Cloudflare: the
   session's connector reaches an account of its own that holds nothing, not the one 52in1 deploys to; ask the owner
   which account the intake goes on before any write there, and write nothing there unasked (deploying is publishing).
-  Wrangler runs pinned through npx (`npx --yes wrangler@4.151.2`, with `npm_config_ignore_scripts=true`), and
-  `wrangler dev --local` runs the Worker on workerd here with no account. Actions: the GitHub MCP tools read runs,
-  jobs and logs (a job's `logs_url` downloads with curl); other Actions calls returned 403 before.
+  Wrangler runs pinned through npx (`npx --yes wrangler@4.151.2`, with `npm_config_ignore_scripts=true
+  WRANGLER_SEND_METRICS=false CLOUDFLARE_CF_FETCH_ENABLED=false`, so it sends no telemetry and fetches nothing from
+  Cloudflare), and `wrangler dev --local` runs the Worker on workerd here with no account (services/intake/README.md,
+  "Running it on workerd"). Actions: the GitHub MCP tools read runs, jobs and logs (a job's `logs_url` downloads with
+  curl); other Actions calls returned 403 before.
 - What the owner sees on a page is evidence (D136): before answering that a clip doesn't do what they saw, put the
   page beside the data. The sheet (`npx m3a sheet`, about 540 tokens a picture at 1000×404) draws the keys alone; the
   painted gen-1 captured at the sheet's moments and view shows what the engine plays, and `npx m3a sheet <clip>

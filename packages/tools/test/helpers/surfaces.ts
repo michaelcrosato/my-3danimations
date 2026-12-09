@@ -12,6 +12,7 @@ import { expect, it } from "vitest";
 import { commandLine, help, parseCall, runCli, writtenBy } from "../../src/cli.ts";
 import { mcpName, mcpServer, mcpTool } from "../../src/mcp.ts";
 import { nodeHost } from "../../src/node.ts";
+import { nodeContributor, nodeReviewHost } from "../../src/node/intake.ts";
 import { check, consoleHandle, describeTool, EXIT, memoryStore, Registry, render, replySchema, type Reply, type Tool } from "../../src/registry/index.ts";
 import { tools } from "../../src/tools/index.ts";
 import { exampleCwd } from "./cwd.ts";
@@ -98,7 +99,9 @@ export function runExamples(group: readonly Tool[]): void {
           // an edit's surfaces share a request_id (its schema example has none, so no agent copies a fixed key): the first
           // applies, the others reply the same
           const args = t.edit && ex.args.request_id === undefined ? { ...ex.args, request_id: `example-${t.name}-${i}` } : ex.args;
-          const reg = new Registry(group, { ...memoryStore(), durable: true }), host = nodeHost(cwd), verbose = args.verbose === true;
+          // the Node host, its intake stores the local ones whatever the shell's M3A_INTAKE_* and M3A_CONTRIBUTOR* say
+          const reg = new Registry(group, { ...memoryStore(), durable: true }), verbose = args.verbose === true;
+          const host = { ...nodeHost(cwd), intake: () => nodeReviewHost(cwd, { env: {} }), contributor: () => nodeContributor(cwd, {}) };
           // the example that writes a file this one reads first (cli.ts writtenBy: import's .vrma is export's)
           const by = writtenBy(tools, t, args);
           if (by) expect((await tools.call(by.name, by.examples[0]!.args, { host })).status, by.name).toBe(by.examples[0]!.expect ?? "ok");

@@ -82,6 +82,9 @@ export interface ListFilter {
 export interface IntakeStore {
   /** Which backend this is. */
   readonly backend: "local" | "hosted";
+  /** What a tool replying from this store says with each reply, when its opener has something to say: the local store
+   *  opened while a hosted setting is set without the one this role needs names that setting. */
+  readonly note?: string;
   /** Sends a submission as the store's contributor; the same text again from the same contributor is the same
    *  submission (same id), not a second one. E_SIZE past MAX_BYTES, E_INPUT for a malformed one. */
   submit(input: SubmissionInput): Promise<Submission>;

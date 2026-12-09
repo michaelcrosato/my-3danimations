@@ -4,7 +4,10 @@
 // only the steps that use it, the checkout keeps no token, the install runs no package's scripts, and the workflow's
 // token reaches only the adopt bot. intake-deploy.yml deploys the intake Worker by manual dispatch alone, migrations
 // first, with a pinned wrangler, its Cloudflare secrets on those two steps alone, after refusing a wrangler.jsonc whose
-// vars or database id aren't committed filled in (run here on the committed one, refused, and on one filled in).
+// vars or database id aren't committed filled in (run here on the committed file with those emptied, refused, and
+// filled in, whatever it holds, and on the JSONC wrangler reads: comments, trailing commas, a BOM, CRLF or CR line
+// ends, an id in capitals; a file that doesn't parse, a comma that follows no value too, is refused with an ::error::
+// line, not a stack; T1's own reader of the file, readJsonc, reads each case as the guard does).
 // library-gates.yml runs every set's license check, then `npm run gate -- library-pr`, on every pull request that
 // touches library/sets/. ci.yml's intake-contract job, by manual dispatch alone, runs the contract suite against O8's
 // deployed Worker, its secret on that step; its gate job fetches the held-out rigs as T1 and T2 do, each dispatched gate has a
@@ -17,6 +20,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readJsonc } from "../../packages/tools/test/intake-d1.ts";
 import { ROOT } from "../run/cli.ts";
 import { GATES } from "../run/gate.ts";
 
@@ -80,23 +84,68 @@ describe("intake-deploy.yml", () => {
     expect(all.filter((s) => s.includes("secrets.")).map((s) => /name: (.+)/.exec(s)?.[1])).toEqual(["Apply the D1 migrations", "Deploy the Worker"]);
     expect(all[3]).toMatch(/\[ -n "\$CLOUDFLARE_API_TOKEN" \] && \[ -n "\$CLOUDFLARE_ACCOUNT_ID" \] \|\| \{ echo "::error::[^"]+"; exit 1; \}/);
   });
-  it("refuses, before any wrangler step, a wrangler.jsonc whose vars or database id aren't committed filled in: a deploy would wipe those set by hand", () => {
-    const guard = all[2]!, script = /run: \|\n((?: {10}.*\n)+)/.exec(`${guard}\n`)![1]!.replace(/^ {10}/gm, "");
-    expect(/name: (.+)/.exec(guard)?.[1]).toBe("Refuse a wrangler.jsonc not filled in");
-    const dir = mkdtempSync(join(tmpdir(), "m3a-wf-")), committed = readFileSync(join(ROOT, "services/intake/wrangler.jsonc"), "utf8");
-    const run = (text: string) => {
-      mkdirSync(join(dir, "services/intake"), { recursive: true });
-      writeFileSync(join(dir, "services/intake/wrangler.jsonc"), text);
-      const r = spawnSync("bash", ["-c", script], { cwd: dir, env: { PATH: process.env.PATH! }, encoding: "utf8" });
-      return [r.status, r.stdout.trim()];
-    };
-    const filled = committed.replace(/"OWNER": ""/, '"OWNER": "github:1000"').replace(/"GITHUB_CLIENT_ID": ""/, '"GITHUB_CLIENT_ID": "Ov23liabc"').replace(/"PAGE_ORIGINS": ""/, '"PAGE_ORIGINS": "http://localhost:5173"').replace(/"0{8}-0{4}-0{4}-0{4}-0{12}"/, '"3f1c2a9e-5b7d-4e2a-9c1b-0d8e7f6a5b4c"');
+  // the guard's script run on a wrangler.jsonc as Actions runs it: its exit status and all it printed, stderr too
+  const guard = all[2]!, script = /run: \|\n((?: {10}.*\n)+)/.exec(`${guard}\n`)![1]!.replace(/^ {10}/gm, "");
+  const run = (config: string) => {
+    const dir = mkdtempSync(join(tmpdir(), "m3a-wf-"));
     try {
-      expect(run(committed)).toEqual([1, "::error::commit services/intake/wrangler.jsonc with OWNER (github:<id>), GITHUB_CLIENT_ID, PAGE_ORIGINS, database_id filled in first: a deploy sets the Worker vars to the committed ones (services/intake/README.md)"]);
-      expect(run(filled.replace('"github:1000"', '"octocat"'))).toEqual([1, expect.stringMatching(/with OWNER \(github:<id>\) filled in first/)]);
-      expect(run(filled)).toEqual([0, ""]);
+      mkdirSync(join(dir, "services/intake"), { recursive: true });
+      writeFileSync(join(dir, "services/intake/wrangler.jsonc"), config);
+      const r = spawnSync("bash", ["-e", "-c", script], { cwd: dir, env: { PATH: process.env.PATH! }, encoding: "utf8" });
+      return [r.status, `${r.stdout}${r.stderr}`.trim()];
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  // the committed file with these four values in, whatever it holds now and however it spaces them: the runbook
+  // commits them a step at a time
+  const committed = readFileSync(join(ROOT, "services/intake/wrangler.jsonc"), "utf8");
+  const set = (owner: string, client: string, origins: string, db: string) =>
+    committed
+      .replace(/"OWNER"\s*:\s*"[^"]*"/, `"OWNER": "${owner}"`)
+      .replace(/"GITHUB_CLIENT_ID"\s*:\s*"[^"]*"/, `"GITHUB_CLIENT_ID": "${client}"`)
+      .replace(/"PAGE_ORIGINS"\s*:\s*"[^"]*"/, `"PAGE_ORIGINS": "${origins}"`)
+      .replace(/"database_id"\s*:\s*"[^"]*"/, `"database_id": "${db}"`);
+  const unfilled = set("", "", "", "00000000-0000-0000-0000-000000000000");
+  const filled = set("github:1000", "Ov23liabc", "http://localhost:5173", "3f1c2a9e-5b7d-4e2a-9c1b-0d8e7f6a5b4c");
+
+  it("refuses, before any wrangler step, a wrangler.jsonc whose vars or database id aren't committed filled in: a deploy would wipe those set by hand", () => {
+    expect(/name: (.+)/.exec(guard)?.[1]).toBe("Refuse a wrangler.jsonc not filled in");
+    expect(run(unfilled)).toEqual([1, "::error::commit services/intake/wrangler.jsonc with OWNER (github:<id>), GITHUB_CLIENT_ID, PAGE_ORIGINS, database_id filled in first: a deploy sets the Worker vars to the committed ones (services/intake/README.md)"]);
+    expect(run(filled.replace('"github:1000"', '"octocat"'))).toEqual([1, expect.stringMatching(/with OWNER \(github:<id>\) filled in first/)]);
+    expect(run(filled)).toEqual([0, ""]);
+  });
+  it("reads wrangler.jsonc as wrangler does: comments and trailing commas outside strings, a BOM, CRLF or CR line ends, an id in capitals; one that doesn't parse is refused saying why, never with a stack", () => {
+    // each case edits `filled` where set() wrote, or by a pattern any spacing matches, and adds a comma only where
+    // none is: the committed file may hold trailing commas and comments of its own
+    const owner = /"OWNER": "github:1000"\s*,/, origins = '"PAGE_ORIGINS": "http://localhost:5173"', vars = /"vars"\s*:\s*\{/;
+    // T1's other reader of the file, readJsonc (packages/tools/test/intake-d1.ts), reads each as the guard does
+    const owned = (config: string) => (readJsonc(config) as { vars?: { OWNER?: string } }).vars?.OWNER;
+    for (const [what, config] of [
+      ["a comment after a value", filled.replace(owner, "$& // the owner's")],
+      ["block comments, one after a brace and one on lines of its own", filled.replace(vars, "$& /* public */\n    /* the owner,\n       the app */")],
+      ["trailing commas", filled.replace(/("PAGE_ORIGINS": "[^"]*")(?!\s*,)/, "$1,").replace(/("migrations_dir"\s*:\s*"[^"]*")(?!\s*,)/, "$1,").replace(/\},?(\s*\])/, "},$1")],
+      ["a value holding // and /*, a comma and a brace", filled.replace(origins, '"PAGE_ORIGINS": "http://localhost:5173,https://m3a.example/*,}"')],
+      ["a BOM and CRLF line ends", `\uFEFF${filled.replace(/\r?\n/g, "\r\n")}`],
+      // a line comment ends at a CR as at an LF, as wrangler reads it
+      ["CR-only line ends, a comment after a value", filled.replace(owner, "$& // the owner's").replace(/\r?\n/g, "\r")],
+      ["an id in capitals", filled.replace("3f1c2a9e-5b7d-4e2a-9c1b-0d8e7f6a5b4c", "3F1C2A9E-5B7D-4E2A-9C1B-0D8E7F6A5B4C")],
+    ]) expect([what, ...run(config!), owned(config!)]).toEqual([what, 0, "", "github:1000"]);
+    // a comment's text is no value: one that holds "OWNER": "github:2" doesn't fill OWNER in
+    const commented = unfilled.replace(/"OWNER": ""\s*,/, '$& // "OWNER": "github:2",');
+    expect([...run(commented), owned(commented)]).toEqual([1, expect.stringMatching(/with OWNER \(github:<id>\), GITHUB_CLIENT_ID/), ""]);
+    // nor is a file that doesn't parse, refused on one line though the parser quotes lines of it; a comma follows a
+    // value, so wrangler refuses one alone in brackets or braces, and so does this
+    for (const config of [
+      filled.replace(owner, '"OWNER": "github:1000"'),
+      filled.replace(owner, '"OWNER":\n      github,'),
+      filled.replace(vars, "$& /* unclosed"),
+      filled.replace(vars, '"extra": [,], $&'),
+      filled.replace(vars, '"extra": {,}, $&'),
+      "",
+    ]) {
+      expect(run(config)).toEqual([1, expect.stringMatching(/^::error::services\/intake\/wrangler\.jsonc does not parse \([^\n]+\): fix it and commit it$/)]);
+      expect(() => readJsonc(config)).toThrow(SyntaxError);
     }
   });
 });

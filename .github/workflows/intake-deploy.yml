@@ -37,14 +37,27 @@ jobs:
         with:
           node-version: 24.21.0
       # a deploy replaces the Worker's vars with the committed ones, so a config not yet filled in would wipe those set by
-      # hand: refuse it, naming what to commit (the file's comments are whole lines; a value can hold "//")
+      # hand: refuse it, naming what to commit. The file is read as wrangler reads JSONC (a leading BOM, // and /* */
+      # comments, a // one ending at a CR or an LF, and a trailing comma after a value, all outside strings, so a value
+      # holding "//" is kept; each blanked in place, so the parser's line and column are the file's), and one that
+      # still doesn't parse, a comma after no value too, is refused in the parser's words
       - name: Refuse a wrangler.jsonc not filled in
         run: |
           node -e '
-            const c = JSON.parse(require("fs").readFileSync("services/intake/wrangler.jsonc", "utf8").replace(/^\s*\/\/.*$/gm, ""));
-            const v = c.vars ?? {}, db = c.d1_databases?.[0]?.database_id ?? "";
-            const gaps = [!/^github:\d+$/.test(v.OWNER ?? "") && "OWNER (github:<id>)", !v.GITHUB_CLIENT_ID && "GITHUB_CLIENT_ID", !v.PAGE_ORIGINS && "PAGE_ORIGINS", !/^[0-9a-f-]{36}$/.test(db) || /^[0-]+$/.test(db) ? "database_id" : ""].filter(Boolean);
-            if (gaps.length) console.log(`::error::commit services/intake/wrangler.jsonc with ${gaps.join(", ")} filled in first: a deploy sets the Worker vars to the committed ones (services/intake/README.md)`), process.exit(1);
+            const at = "services/intake/wrangler.jsonc", fs = require("fs");
+            let c;
+            try {
+              const t = fs.readFileSync(at, "utf8").replace(/^\uFEFF/, "")
+                .replace(/("(?:[^"\\]|\\.)*")|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g, (m, s) => s ?? m.replace(/[^\r\n]/g, " "));
+              c = JSON.parse(t.replace(/("(?:[^"\\]|\\.)*")|(?<=[^\s,[{]\s*),(?=\s*[}\]])/g, (m, s) => s ?? " "));
+            } catch (e) {
+              console.log(`::error::${at} does not parse (${String(e.message).replace(/\s+/g, " ")}): fix it and commit it`);
+              process.exit(1);
+            }
+            const v = c?.vars ?? {}, db = c?.d1_databases?.[0]?.database_id ?? "";
+            const gaps = [!/^github:\d+$/.test(v.OWNER ?? "") && "OWNER (github:<id>)", !v.GITHUB_CLIENT_ID && "GITHUB_CLIENT_ID",
+              !v.PAGE_ORIGINS && "PAGE_ORIGINS", (!/^[0-9a-f-]{36}$/i.test(db) || /^[0-]+$/.test(db)) && "database_id"].filter(Boolean);
+            if (gaps.length) console.log(`::error::commit ${at} with ${gaps.join(", ")} filled in first: a deploy sets the Worker vars to the committed ones (services/intake/README.md)`), process.exit(1);
           '
       - name: Apply the D1 migrations
         run: |

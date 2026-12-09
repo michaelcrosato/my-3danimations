@@ -22,7 +22,8 @@ const SET = "QUATERNIUS_3D2DGE", today = () => "2026-10-19";
 let R: string;
 const file = (p: string) => readFileSync(join(R, p), "utf8");
 const ref = (name: string) => `${SET}/${name}@${motionHash(JSON.parse(file(`library/sets/${SET}/${name}.json`)) as Clip).slice(0, 12)}`;
-const review = (args: object) => new Registry(REVIEW).call("review", args, { host: { ...nodeHost(R), intake: () => nodeReviewHost(R, { today }) } });
+// the local queue whatever the shell's M3A_INTAKE_* say
+const review = (args: object) => new Registry(REVIEW).call("review", args, { host: { ...nodeHost(R), intake: () => nodeReviewHost(R, { today, env: {} }) } });
 const index = (...args: string[]) => spawnSync(process.execPath, ["tools/release/main.ts", ...args], { cwd: R, encoding: "utf8" });
 /** The files a review may change in the scratch checkout, by path. */
 const written = () => Object.fromEntries(["library/sets.lock.json", "library/index.json", ...readdirSync(join(R, "library/sets", SET)).map((f) => `library/sets/${SET}/${f}`)].map((p) => [p, file(p)]));

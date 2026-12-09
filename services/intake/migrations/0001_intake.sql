@@ -9,8 +9,8 @@
 -- a key revoked for good, a decision kept as made.
 --
 -- Times are integer milliseconds since 1970 (`*_at`), dates YYYY-MM-DD (`*_on`); secrets are stored only as SHA-256
--- hex (keys, pairing codes, sessions, sign-in states and grants). Mirrors packages/tools/src/intake/ (types.ts's states and moves,
--- hash.ts's ids); packages/tools/test/intake-worker.test.ts runs this file on node:sqlite.
+-- hex (keys, pairing codes, sessions, sign-in states and grants). Mirrors packages/tools/src/intake/ (types.ts's
+-- states and moves, hash.ts's ids); packages/tools/test/intake-worker.test.ts runs this file on node:sqlite.
 
 -- Who signed in: a GitHub account's numeric id (`github:<id>`, what never changes) and the login it last had.
 create table contributors (
@@ -56,7 +56,12 @@ create table contributor_keys (
   revoked_at integer,
   code text check (code is null or length(code) = 64)
 );
+-- (uid, created_at) counts the keys an account added in a day, revoked ones included; the two partial indexes read
+-- its live keys and its latest revoked ones without reading the rest of its history; a code adds one key, found by it.
 create index keys_by_uid on contributor_keys (uid, created_at);
+create index keys_live on contributor_keys (uid) where revoked_at is null;
+create index keys_revoked on contributor_keys (uid, revoked_at) where revoked_at is not null;
+create unique index keys_by_code on contributor_keys (code);
 
 -- A key being added (ten minutes at most): the one-time pairing code the contributor page shows its human (hashed),
 -- whose account the key joins and its label. A key keeps the hash of the code that added it (`code`).
@@ -71,10 +76,13 @@ create index pairings_by_age on pairings (created_at);
 
 -- Submissions: the body is the clip's or recipe's JSON (data, never instructions), content its SHA-256, and the id
 -- 's-' and 16 hex digits of the SHA-256 of the contributor's id, a newline and the content (hash.ts submissionId).
+-- `bytes` is the UTF-8 size of the row's JSON as the Worker answers it (its text, report and latest decision
+-- included), set by each write, which a list's page is sized by; it comes before the body, so reading it reads none.
 create table submissions (
   id text primary key check (length(id) = 18 and id glob 's-[0-9a-f]*' and substr(id, 3) not glob '*[^0-9a-f]*'),
   contributor text not null,
   kind text not null check (kind in ('clip', 'recipe')),
+  bytes integer not null default 0 check (bytes >= 0),
   body text not null check (length(cast(body as blob)) <= 262144),
   improves text check (improves is null or improves glob '[A-Z]*/?*'),
   content text not null check (length(content) = 64),
@@ -86,9 +94,18 @@ create table submissions (
   created_at integer not null,
   updated_at integer not null
 );
-create index submissions_by_contributor on submissions (contributor, created_at);
-create index submissions_by_motion on submissions (motion);
-create index submissions_by_state on submissions (state);
+-- A list is read a page at a time in id order, from after an id: an index for each filter the Worker takes (state,
+-- contributor, motion) and each pair of them, ending in the id, so each of a page's statements is one range of one
+-- index, read in order and stopped by the page. The statements name the index they read (store.ts LIST_INDEX, the
+-- primary key's own, sqlite_autoindex_submissions_1, for no filter), so no plan rests on ANALYZE's statistics: a
+-- renamed index is renamed there too. (contributor, created_at) counts a contributor's day.
+create index submissions_by_state on submissions (state, id);
+create index submissions_by_contributor on submissions (contributor, id);
+create index submissions_by_motion on submissions (motion, id);
+create index submissions_by_contributor_state on submissions (contributor, state, id);
+create index submissions_by_motion_state on submissions (motion, state, id);
+create index submissions_by_contributor_motion on submissions (contributor, motion, id);
+create index submissions_by_day on submissions (contributor, created_at);
 
 -- The owner's decisions, each with the content hash it was made on; kept as made.
 create table decisions (

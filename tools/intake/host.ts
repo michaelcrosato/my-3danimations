@@ -1,14 +1,14 @@
 // The intake tools' Node side (PLAN.md §5.9, WP-9.1a): the store the checker and the adopt bot act on (the local one
 // under .cache/intake/, or the hosted one once O8's Worker is deployed: its URL and the checker's token in the
 // environment, the repository's Actions secrets M3A_INTAKE_URL and M3A_INTAKE_CHECKER_TOKEN, the owner's fixed id read
-// from the Worker's OWNER, D156), the library of a checkout (its library/sets/ at every shipped tier, opened afresh: a scratch
-// checkout's files change under the adopt bot), and the clock. Nothing here reads a secret it isn't given, and nothing
-// prints one.
+// from the Worker's OWNER, D156; the adopt bot's dry run reads it with the owner's token too, and moves nothing), the
+// library of a checkout (its library/sets/ at every shipped tier, opened afresh: a scratch checkout's files change
+// under the adopt bot), and the clock. Nothing here reads a secret it isn't given, and nothing prints one.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { directory, openLibrary } from "../../packages/library/src/node.ts";
-import { IntakeError, hostedOwner, hostedStore, localStore, type IntakeStore, type Role } from "../../packages/tools/src/intake/index.ts";
+import { IntakeError, hostedOwner, hostedStore, localStore, memoryFiles, type IntakeStore, type Role } from "../../packages/tools/src/intake/index.ts";
 import { INTAKE_DIR, intakeFiles } from "../../packages/tools/src/node/intake.ts";
 import type { LibraryAccess } from "../../packages/tools/src/registry/registry.ts";
 import { SHIPPED } from "../../packages/tools/src/tools/library-submit.ts";
@@ -44,23 +44,42 @@ export interface Opened {
 export function checkerStore(opts: { cwd?: string; dir?: string; env?: NodeJS.ProcessEnv; today?: () => string; role?: Role; id?: string; fetch?: typeof fetch } = {}): Opened {
   const h = hostedEnv(opts.env);
   if (h) {
-    const o = { url: h.M3A_INTAKE_URL, token: h.M3A_INTAKE_CHECKER_TOKEN, fetch: opts.fetch ?? fetch };
+    const o = { url: h.M3A_INTAKE_URL, token: h.M3A_INTAKE_CHECKER_TOKEN, setting: "M3A_INTAKE_CHECKER_TOKEN", fetch: opts.fetch ?? fetch };
     return { store: hostedStore(o), owner: () => hostedOwner(o), dir: null };
   }
   const dir = opts.dir ?? join(opts.cwd ?? process.cwd(), INTAKE_DIR);
   return { store: localStore({ files: intakeFiles(dir), role: opts.role ?? "checker", ...(opts.id ? { id: opts.id } : {}), today: opts.today ?? today }), owner: async () => LOCAL_OWNER, dir };
 }
 
-/** `store` for a dry run: it reads as `store` does, and says each move it would make with `say` instead of making it
- *  (answering the submission as if moved); it submits and decides nothing. */
+/** The store the adopt bot's dry run reads (`npm run intake -- adopt --dry-run`): the checker's (checkerStore), or,
+ *  where M3A_INTAKE_URL and the owner's token M3A_INTAKE_OWNER_TOKEN are set and the checker's token isn't (the owner's
+ *  terminal, services/intake/README.md), the hosted one read as the owner, who reads every submission and the owner's
+ *  id: a dry run moves nothing (dryStore). The owner's token without the URL is E_KEY, as m3a review's is. */
+export function dryRunStore(opts: { cwd?: string; env?: NodeJS.ProcessEnv; fetch?: typeof fetch } = {}): Opened {
+  const env = opts.env ?? process.env, url = env.M3A_INTAKE_URL?.trim(), owner = env.M3A_INTAKE_OWNER_TOKEN?.trim();
+  if (owner && !url) throw new IntakeError("E_KEY", "the hosted store is half linked for the owner: M3A_INTAKE_URL missing; set it with M3A_INTAKE_OWNER_TOKEN for a dry run on the hosted queue, or unset M3A_INTAKE_OWNER_TOKEN for the local one");
+  if (url && !env.M3A_INTAKE_CHECKER_TOKEN?.trim()) {
+    if (!owner) throw new IntakeError("E_KEY", "the hosted store is half linked: a dry run reads it with M3A_INTAKE_OWNER_TOKEN (the owner's) or M3A_INTAKE_CHECKER_TOKEN (the repository's Actions secret, O8), and neither is set");
+    const o = { url, token: owner, setting: "M3A_INTAKE_OWNER_TOKEN", fetch: opts.fetch ?? fetch };
+    return { store: hostedStore(o), owner: () => hostedOwner(o), dir: null };
+  }
+  return checkerStore({ ...opts, env });
+}
+
+/** `store` for a dry run: it reads as `store` does, and says each move it would make with `say` instead of making it,
+ *  refusing one the store would refuse in the store's words (the move made on a copy of the submission alone, in a
+ *  local store in memory) and answering the submission as moved; it submits and decides nothing. */
 export function dryStore(store: IntakeStore, say: (line: string) => void): IntakeStore {
   return {
     ...store,
     async advance(id, to, more = {}) {
       const s = await store.get(id);
       if (!s) throw new IntakeError("E_NO_SUBMISSION", `no submission ${JSON.stringify(id)}`);
+      const files = memoryFiles();
+      files.write(`${s.id}.json`, JSON.stringify(s));
+      const moved = await localStore({ files, role: "checker", today: () => s.date }).advance(s.id, to, more);
       say(`dry run: would move ${id} from ${s.state} to ${to}${more.reason ? `: ${more.reason}` : ""}`);
-      return { ...s, state: to, reason: more.reason ?? s.reason };
+      return moved;
     },
     async submit() {
       throw new IntakeError("E_ROLE", "a dry run submits nothing");

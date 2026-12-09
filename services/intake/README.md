@@ -6,15 +6,47 @@ intake.yml does nothing and says so, and ci.yml's `intake-contract` fails asking
 deployed on a push: `intake-deploy.yml` runs only when dispatched.
 
 - `src/index.ts`: the Worker's entry, which hands each request to `src/worker.ts`, the queue's one door. Who a request
-  comes from is a contributor key (`x-m3a-key`, 32 characters or more: an agent submits and reads its own
-  submissions), the checker's or the owner's token, or a session from signing in with GitHub (a contributor's human
-  pairs and revokes keys on the gallery's contributor page). Routes: `POST /submit`,
-  `GET /submissions[?state&contributor&motion&after]` (a page at a time, `{ submissions, next }`: pass `next` as
-  `after` until it is null), `GET /submissions/<id>`, `POST /submissions/<id>/advance` (the checker), `POST
-  /submissions/<id>/decide` (the owner), `GET /owner`, `GET /auth/github`, `GET /auth/github/callback`, `POST
-  /auth/session`, `GET /me`, `POST /auth/signout`, `GET /keys`, `POST /keys` (a session: a pairing code, good once for
-  ten minutes), `POST /keys/pair` (the agent: `{ code }` with its key, which then is the session's account's), `POST
-  /keys/<hash>/revoke`.
+  comes from is a contributor key (`x-m3a-key`: an agent submits and reads its own submissions), the checker's or the
+  owner's token (`authorization: Bearer`, 32 characters or more), or a session from signing in with GitHub (a
+  contributor's human pairs and revokes keys on the gallery's contributor page). A contributor key is 32 or more
+  visible ASCII characters, one line, no spaces (`openssl rand -hex 32` makes one). Every route that takes a key
+  refuses any other in `x-m3a-key`, an empty one too, with 401 `E_KEY`: `/submit`, `/submissions` and the routes
+  under it, `/owner`, `/me`, `/auth/signout`, and `/keys` and the routes under it, `/keys/pair` included; `GET /` and
+  signing in (`GET /auth/github`, its callback, `POST /auth/session`) take none. A refusal is
+  `{ error: "E_CODE: message" }`. The routes:
+  - the queue: `POST /submit` (a key: `{ kind, text, improves?, motion? }`; 201 `{ submission }`, or 200 with the
+    one already there for the same text; 400 `E_INPUT` if `text` holds a raw control character, one below a space,
+    other than tab, newline and carriage return); `GET /submissions[?state&contributor&motion&after]` (a key reads its
+    own), which answers a page at a time, `{ submissions, next }`: rows in id order (ids compare as strings), each id
+    after `after`, and `next` the page's last id while more may follow, else null, so pass `next` as `after` until it
+    is null (the last page may then come empty); a page is at most 100 rows, and its JSON at most 524,288 bytes of
+    UTF-8 unless its first row alone is more (that row then comes on a page of its own); `GET /submissions/<id>`;
+    `POST /submissions/<id>/advance` (the checker: `{ to, reason?, report?, motion? }`);
+    `POST /submissions/<id>/decide` (the owner: `{ as, hash, note, date }`, `hash` the content it was decided on);
+    `GET /owner` (the checker or the owner: `{ owner }`).
+  - signing in: `GET /auth/github?redirect_to=<the page>&challenge=<its PKCE challenge>` goes to GitHub, whose
+    callback, `GET /auth/github/callback`, goes back to the page with a one-time grant, or with `#error=` and a fixed
+    code: `declined` (the human said no), `github` (GitHub answered something else), `expired` (the sign-in took over
+    ten minutes) or `used` (its link was used already, as by Back); a state this Worker didn't sign answers 400
+    `E_KEY`. `POST /auth/session` trades the grant and the page's verifier for an hour's session; `GET /me` says who
+    it is; `POST /auth/signout` ends it and forgets the account's open pairing codes.
+  - keys (a session, but for `/keys/pair`): `POST /keys` (`{ label? }`) answers 201 `{ code, expires, pair }`, a
+    pairing code good once for ten minutes; `POST /keys/pair` (the agent: `{ code }` with its key in `x-m3a-key`, no
+    session or token) answers 201 `{ key: { id, login, label, hash } }`, `hash` the key's SHA-256, and the key is
+    then the account's; `GET /keys` answers `{ keys }`, every live key and the 20 revoked last, newest first, each
+    `{ hash, label, created_at, revoked_at, code }`, `code` the SHA-256 of the pairing code that added it (trimmed and
+    lowercased) or null; `POST /keys/<hash>/revoke` revokes one for good and answers as `GET /keys` does. An account
+    adds at most 20 keys in any 24 hours, revoked ones included (past that, `POST /keys` and `/keys/pair` answer 429
+    `E_RATE`), holds at most 20 live (400) and has at most 5 codes open at once (429).
+
+  A pairing code is a password until it is used or its ten minutes are up: whoever sends it first with a key adds
+  that key to the account. So the human hands it to their agent alone, and checks which key it added: the page lists
+  each key by the first 12 hex of its SHA-256 and marks the one the code it showed added (`GET /keys` names each
+  key's code), and of the two commands it gives the agent, the first pairs the key and the second, a line of Node (an
+  m3a agent has Node; macOS has no `sha256sum`), prints the first 12 characters of the key's SHA-256 and nothing else
+  (the pairing answer's `hash` starts with them), so the two must match. A code used already is refused with 401
+  `E_KEY` naming the first 12 hex of the key it added and when: if that key isn't this agent's, revoke it on the
+  contributor page.
 - `src/handler.ts`: the submit handler (keys, the size and the day's limit); `src/store.ts`: the queries;
   `src/signin.ts`: GitHub sign-in, no cookie (the page's verifier and challenge; a signed state, so starting one
   touches no table; a one-time grant, an hour's session); `src/d1.ts`: the part of D1 the Worker calls.
@@ -35,7 +67,8 @@ To run it on workerd, Cloudflare's runtime, on this machine (no account needed),
 sends no telemetry and fetches nothing from Cloudflare), a scratch folder `$P`, and on each command `--config
 services/intake/wrangler.jsonc`:
 1. `npx wrangler@4.151.2 d1 migrations apply m3a-intake --local --persist-to $P`;
-2. a contributor and a key's SHA-256 through `d1 execute m3a-intake --local --persist-to $P --command "insert ..."`;
+2. a contributor and a key's SHA-256 (a key from `openssl rand -hex 32`) through `d1 execute m3a-intake --local
+   --persist-to $P --command "insert ..."`;
 3. `npx wrangler@4.151.2 dev --local --persist-to $P --var OWNER:github:1000
    --var CHECKER_TOKEN:<32+ characters> --var OWNER_TOKEN:<32+ characters> --var PAGE_ORIGINS:http://localhost:4177`
    (and, for sign-in, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_WEB` and `GITHUB_API` pointed at a stand-in
@@ -47,13 +80,16 @@ services/intake/wrangler.jsonc`:
 Workers Free covers it (Cloudflare's limits pages, read 2026-12-08): 100,000 requests a day, 10 ms of CPU and 50
 subrequests a request; D1 at 5 million rows read and 100,000 written a day and 500 MB a database (5 GB an account).
 Against that: at most 20 submissions a contributor a day of at most 256 KiB each, the checker's poll every 15 minutes
-(it pages the queue, 100 rows or 512 KiB of text an answer, and reads the decided ones only when something waits for a
-check), and a few sign-ins, none of which touches the database before GitHub names the account. A D1 `batch` is one
-transaction (the decide, the sign-in and the pairing use it), and the schema's triggers are SQLite's own (D1's pages
-mention creating triggers but don't list them as such); the unit tests run the same SQL on Node's SQLite, and `wrangler
-dev --local` runs it on workerd's D1. Nothing here uses R2, KV, Durable Objects, Queues or a paid feature. It holds
-the contributors' GitHub ids and logins, their keys' SHA-256 (never a key), the submissions' text, and the owner's
-decisions; secrets, sessions and pairing codes only as SHA-256.
+(it pages the queue, 100 rows or 524,288 bytes of JSON an answer, sized by the byte count each row keeps, and reads
+the decided ones only when something waits for a check), a few sign-ins, none of which writes to the database before
+GitHub names the account (its callback reads one row first, by its state, to tell a sign-in used already), and keys,
+of which an account adds at most 20 a day, revoked ones included, so adding and revoking in a loop can't grow its
+rows without end (a key list reads the live ones and the 20 revoked last). A D1 `batch` is one transaction (the
+decide, the sign-in and the pairing use it), and the schema's triggers are SQLite's own (D1's pages mention creating
+triggers but don't list them as such); the unit tests run the same SQL on Node's SQLite, and `wrangler dev --local`
+runs it on workerd's D1. Nothing here uses R2, KV, Durable Objects, Queues or a paid feature. It holds the
+contributors' GitHub ids and logins, their keys' SHA-256 (never a key), each with its pairing code's, the submissions'
+text, and the owner's decisions; secrets, sessions and pairing codes only as SHA-256.
 
 ## Deploying it
 
@@ -66,7 +102,8 @@ then `whoami` to check the account), from the repository's root. Every wrangler 
 2. **The owner:** in `wrangler.jsonc`'s vars, `OWNER` is your GitHub account's number as `github:<id>`
    (`gh api users/<your login> --jq .id`); never a login, which can change. Commit it: a deploy sets the Worker's
    vars to the committed ones, and intake-deploy.yml refuses a `wrangler.jsonc` whose `OWNER`, `GITHUB_CLIENT_ID`,
-   `PAGE_ORIGINS` or `database_id` isn't filled in.
+   `PAGE_ORIGINS` or `database_id` isn't filled in (it reads the file as wrangler does, comments and trailing commas
+   and all, and says why one that doesn't parse is refused).
 3. **The first deploy** gives the Worker's address: `npx wrangler@4.151.2 d1 migrations apply m3a-intake --remote`,
    then `npx wrangler@4.151.2 deploy`. Its URL is `https://m3a-intake.<your workers.dev subdomain>.workers.dev` (the
    account's subdomain is claimed once, in the dashboard's Workers & Pages), or a custom domain added in the
@@ -85,24 +122,36 @@ then `whoami` to check the account), from the repository's root. Every wrangler 
      intake.yml's checker and adopt bot.
    - `M3A_INTAKE_HOSTED`, for ci.yml's `intake-contract` (G9's hosted proof): the JSON
      `{ "url", "checker", "owner", "a", "b", "impostor" }`: the Worker's URL, the checker's and owner's tokens, and
-     three contributors, each `{ "key", "id" }`: `a` and `b` two accounts' keys (paired on the contributor page) and
-     their ids (`github:<id>`), and `impostor` a third account's key. Keys don't expire; revoke them after. A run on
-     the deployed Worker leaves its test submissions in the queue (it archives what it decides, so the adopt bot opens
-     no pull request) and spends about half of `a`'s 20 submissions a day, so at most two runs fit in a day: better, a
-     second Worker and D1 of their own for it (a wrangler `env.staging` with its own database), its URL here.
+     three contributors, each `{ "key", "id" }`: `a` and `b` two accounts' keys (`openssl rand -hex 32`, paired on
+     the contributor page) and their ids (`github:<id>`), and `impostor` a third account's key. Keys don't expire;
+     revoke them after. A run on the deployed Worker leaves its test submissions in the queue and spends 8 of `a`'s 20
+     submissions a day, so at most two runs fit in 24 hours. It archives what it decides, but one case must adopt (the
+     owner's adoption, which the checker returns to review with a reason at once, as the adopt bot returns one whose
+     gates fail) and archives that one only after. The adopt bot (intake.yml, every 15 minutes) takes it only if it
+     lists the adoptions in the instant between, or if the run stops there: it then opens a pull request for the test
+     clip, the library gates fail it (its motion is Walk_Loop's), and it closes it, deleting its branch. In the first
+     case that intake.yml run fails on the archived submission and the next is clean; in the second the submission
+     comes back to your review: archive it (`m3a review`). A second Worker and D1 of their own for the proof (a
+     wrangler `env.staging` with its own database), its URL here, rules this out (no adopt bot reads that queue) and
+     keeps the test rows out of the real one.
    - `CLOUDFLARE_API_TOKEN` (a token for that one account with Workers Scripts edit and D1 edit) and
      `CLOUDFLARE_ACCOUNT_ID`, for intake-deploy.yml, if later deploys go through Actions.
 7. **Settings, Actions, General:** "Allow GitHub Actions to create and approve pull requests", so the adopt bot opens
    the pull requests of the owner's adoptions.
 8. **The contributor page:** `VITE_M3A_INTAKE_URL=<the Worker's URL> npm run gallery`, then
    http://localhost:5173/src/contributors/; sign in there and get a pairing code, and have your agent, with its key in
-   `M3A_CONTRIBUTOR_KEY` (`openssl rand -hex 32`) and the Worker's URL in `M3A_INTAKE_URL`, run the command the page
-   shows within ten minutes: the key is then yours, and the page never sees it.
+   `M3A_CONTRIBUTOR_KEY` (`openssl rand -hex 32`) and the Worker's URL in `M3A_INTAKE_URL`, run the two commands the
+   page shows within ten minutes: the first adds the key, which is then yours (the page never sees it), and the second
+   prints the first 12 characters of the key's SHA-256. The code is a password for those ten minutes: give it to your
+   agent alone. Once the agent has run them, have the page show your keys: it marks the key the code added. Check
+   that it begins with the 12 characters your agent printed, and revoke one you don't know. The page says what went
+   wrong in a sign-in (declined, over ten minutes, or its link used already) only in a tab that started a sign-in or
+   finished one, until it signs out; a link from anywhere else shows nothing.
 9. **Contributors:** put the Worker's URL in CONTRIBUTING.md's "Where the queue is".
 10. **Deciding:** with `M3A_INTAKE_URL` and `M3A_INTAKE_OWNER_TOKEN` (the `OWNER_TOKEN` above) in your terminal's
     environment, never committed, `m3a review export` lists what waits for review on the hosted queue and `m3a review
-    ingest` sends your decisions there (`npm run intake -- adopt --dry-run` says what the adopt bot would do and
-    changes nothing).
+    ingest` sends your decisions there. `npm run intake -- adopt --dry-run` needs those two alone (no checker's
+    token): it reads the queue as the owner and says what the adopt bot would do, changing nothing.
 
 Then dispatch ci.yml with the gate `intake-contract` (packages/tools/test/intake-contract.test.ts on the Worker), and
 intake.yml's next run checks the hosted store's submissions every 15 minutes. Later deploys: dispatch

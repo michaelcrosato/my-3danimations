@@ -119,13 +119,18 @@ describe("the hosted IntakeStore's client", () => {
   const worker = (reply: (url: URL, init: RequestInit) => Response) => {
     const sent: { url: string; init: RequestInit }[] = [];
     const f = (async (input: string | URL | Request, init: RequestInit = {}) => (sent.push({ url: String(input), init }), reply(new URL(String(input)), init))) as typeof fetch;
-    return { sent, as: (o: { token?: string; key?: string }) => hostedStore({ url: "https://intake.test/", fetch: f, ...o }) };
+    return { sent, f, as: (o: { token?: string; key?: string; setting?: string }) => hostedStore({ url: "https://intake.test/", fetch: f, ...o }) };
   };
   const res = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  const code = (q: Promise<unknown>) => q.then(() => "resolved", (e: IntakeError) => `${e.code}: ${e.message}`);
   const SUB = { id: "s-0123456789abcdef", contributor: UID, kind: "clip", text: TEXT, improves: null, content: contentHash(TEXT), motion: null, state: "adopted", reason: null, report: null, decision: { as: "adopt", hash: contentHash(TEXT), note: "then", by: "github:1000", date: "2026-10-19" }, date: "2026-10-19" };
+  const TOKEN = "owner-token-0123456789abcdef0123456789";
+  /** What each call the store makes says, on store `s`: get, list, submit, advance, decide. */
+  const every = (s: ReturnType<ReturnType<typeof worker>["as"]>) => Promise.all([s.get(SUB.id), s.list(), s.submit({ kind: "clip", text: TEXT }), s.advance(SUB.id, "checking"), s.decide(SUB.id, { as: "adopt", hash: SUB.content, note: "", date: "2026-10-19" })].map(code));
+  const WRONG = "check M3A_INTAKE_URL: it is the intake Worker's root URL";
 
   it("submits and reads with the contributor's key, moves and decides with a token, each at its route", async () => {
-    const w = worker((url) => res(200, url.pathname === "/owner" ? { owner: "github:1000" } : url.pathname === "/submissions" ? { submissions: [SUB] } : url.pathname.endsWith("/decide") ? { submission: SUB, applied: true } : { submission: SUB }));
+    const w = worker((url) => res(200, url.pathname === "/owner" ? { owner: "github:1000" } : url.pathname === "/submissions" ? { submissions: [SUB], next: null } : url.pathname.endsWith("/decide") ? { submission: SUB, applied: true } : { submission: SUB }));
     expect(await w.as({ key: KEY }).submit({ kind: "clip", text: TEXT, improves: "QUATERNIUS_3D2DGE/Walk_Loop" })).toEqual(SUB);
     expect([w.sent[0]!.url, w.sent[0]!.init.method, w.sent[0]!.init.headers, JSON.parse(String(w.sent[0]!.init.body))]).toEqual(["https://intake.test/submit", "POST", { "content-type": "application/json", "x-m3a-key": KEY }, { kind: "clip", text: TEXT, improves: "QUATERNIUS_3D2DGE/Walk_Loop", motion: motionOfText("clip", TEXT) }]);
     expect(await w.as({ key: KEY }).list({ state: "awaiting review", contributor: UID })).toEqual([SUB]);
@@ -134,7 +139,9 @@ describe("the hosted IntakeStore's client", () => {
     expect([w.sent[2]!.url, w.sent[2]!.init.headers, JSON.parse(String(w.sent[2]!.init.body))]).toEqual([`https://intake.test/submissions/${SUB.id}/advance`, { "content-type": "application/json", authorization: "Bearer checker" }, { to: "bounced", reason: "a foot slides", report: { gates: "fail" } }]);
     expect((await w.as({ token: "owner" }).decide(SUB.id, { as: "adopt", hash: SUB.content, note: "then", date: "2026-10-19" })).applied).toBe(true);
     expect(w.sent[3]!.url).toBe(`https://intake.test/submissions/${SUB.id}/decide`);
-    expect(await hostedOwner({ url: "https://intake.test", token: "checker", fetch: (i, init) => (w.sent.push({ url: String(i), init: init ?? {} }), Promise.resolve(res(200, { owner: "github:1000" }))) })).toBe("github:1000");
+    expect(await hostedOwner({ url: "https://intake.test", token: "checker", fetch: w.f })).toBe("github:1000");
+    // no request follows a redirect
+    expect(w.sent.map((x) => x.init.redirect)).toEqual(Array(5).fill("manual"));
   });
 
   it("reads the Worker's coded refusals and its statuses back as IntakeErrors; a submission it won't show is none", async () => {
@@ -146,7 +153,6 @@ describe("the hosted IntakeStore's client", () => {
       "/owner": res(403, "forbidden"),
     };
     const w = worker((url) => answers[url.pathname]!.clone());
-    const code = (q: Promise<unknown>) => q.then(() => "resolved", (e: IntakeError) => `${e.code}: ${e.message}`);
     expect(await code(w.as({ token: "owner" }).decide("s-0123456789abcdef", { as: "adopt", hash: "0".repeat(64), note: "", date: "2026-10-19" }))).toBe("E_STALE: s-0123456789abcdef changed since the decision was made");
     expect(await code(w.as({}).list())).toBe("E_ROLE: anonymous gets nothing from the intake store");
     expect(await w.as({ key: KEY }).get("s-0123456789abcdef")).toBeNull();
@@ -156,26 +162,130 @@ describe("the hosted IntakeStore's client", () => {
     expect(await code(hostedStore({ url: "https://intake.test", key: KEY, fetch: () => Promise.reject(Object.assign(new TypeError("fetch failed"), { cause: { code: "ENOTFOUND" } })) }).list())).toMatch(/^E_STORE: the hosted store can't be reached \(ENOTFOUND\); check M3A_INTAKE_URL/);
   });
 
-  it("names a wrong URL and a page that isn't the Worker's, and refuses a key no header carries, never saying the key", async () => {
-    const code = (q: Promise<unknown>) => q.then(() => "resolved", (e: IntakeError) => `${e.code}: ${e.message}`);
-    // a key of two lines (a key file read whole): refused before any request, naming the setting, not its value
-    const twoLines = `${KEY}\nsecond-line`;
-    let said = "";
-    try {
-      hostedStore({ url: "https://intake.test", key: twoLines });
-    } catch (e) {
-      said = `${(e as IntakeError).code}: ${(e as IntakeError).message}`;
+  it("names a wrong URL and a page that isn't the Worker's, and refuses a key or token no request can carry, never saying it", async () => {
+    // a key of two lines (a key file read whole), or with a space, or short: refused before any request, naming the
+    // setting, not its value
+    for (const bad of [`${KEY}\nsecond-line`, `${KEY} more`, "k".repeat(31)]) {
+      let said = "";
+      try {
+        hostedStore({ url: "https://intake.test", key: bad });
+      } catch (e) {
+        said = `${(e as IntakeError).code}: ${(e as IntakeError).message}`;
+      }
+      expect([said, said.includes(KEY)], bad).toEqual(["E_KEY: M3A_CONTRIBUTOR_KEY isn't a contributor key: one line of 32 or more visible ASCII characters, no spaces (make one with openssl rand -hex 32, then pair it on the gallery's contributor page)", false]);
     }
-    expect([said, said.includes(KEY)]).toEqual(["E_KEY: the contributor key (M3A_CONTRIBUTOR_KEY) holds a character no header carries: one line, no spaces", false]);
-    expect(() => hostedStore({ url: "https://intake.test", token: "tok en" })).toThrow(/^the token holds a character no header carries/);
-    // fetch's own words can quote a header: only their kind is said
+    // a token is named by the setting it came from
+    expect(() => hostedStore({ url: "https://intake.test", token: "tok en" })).toThrow(/^the token holds a character no token has/);
+    for (const setting of ["M3A_INTAKE_OWNER_TOKEN", "M3A_INTAKE_CHECKER_TOKEN"]) {
+      expect(() => hostedStore({ url: "https://intake.test", token: `${TOKEN}\n`, setting })).toThrow(`${setting} holds a character no token has: one line of visible ASCII characters, no spaces`);
+      await expect(hostedOwner({ url: "https://intake.test", token: "tok en", setting })).rejects.toThrow(`${setting} holds a character no token has`);
+    }
+    // fetch's own words can quote a header: only their kind is said, whatever is thrown
     const leaky = hostedStore({ url: "https://intake.test", key: KEY, fetch: () => Promise.reject(new TypeError(`Headers.append: "${KEY}" is an invalid header value.`)) });
     const leaked = await code(leaky.list());
     expect([leaked, leaked.includes(KEY)]).toEqual(["E_STORE: the hosted store can't be reached (TypeError); check M3A_INTAKE_URL: it is the intake Worker's root URL", false]);
-    // a URL that answers a page (the gallery's, a sign-in page a redirect led to): no JSON, so the URL is wrong
-    expect(await code(worker(() => new Response("<!doctype html><p>the gallery</p>", { status: 200 })).as({ key: KEY }).list())).toBe("E_STORE: the hosted store answered 200 with no JSON; check M3A_INTAKE_URL: it is the intake Worker's root URL");
+    for (const thrown of [null, undefined, "a string", { cause: null }]) expect(await code(hostedStore({ url: "https://intake.test", key: KEY, fetch: () => Promise.reject(thrown) }).list())).toBe(`E_STORE: the hosted store can't be reached (an error); ${WRONG}`);
+    // a URL that answers a page (the gallery's): no JSON, so the URL is wrong
+    expect(await code(worker(() => new Response("<!doctype html><p>the gallery</p>", { status: 200 })).as({ key: KEY }).list())).toBe(`E_STORE: the hosted store answered 200 with no JSON; ${WRONG}`);
     // a 404 that isn't the Worker's "no submission" (a path under the URL, a host that has no such route): the URL
     for (const r of [res(404, { error: "E_INPUT: no route GET /intake/submissions/s-0123456789abcdef" }), new Response("Not Found", { status: 404 })])
-      expect(await code(worker(() => r.clone()).as({ key: KEY }).get("s-0123456789abcdef"))).toBe("E_STORE: the hosted store has no /submissions/s-0123456789abcdef (404); check M3A_INTAKE_URL: it is the intake Worker's root URL");
+      expect(await code(worker(() => r.clone()).as({ key: KEY }).get("s-0123456789abcdef"))).toBe(`E_STORE: the hosted store has no /submissions/s-0123456789abcdef (404); ${WRONG}`);
+    // a URL with a query or a fragment hides every path behind it (the Worker's root answers JSON): refused as it is
+    for (const url of ["https://intake.test/?", "https://intake.test/#", "https://intake.test/?x=1"]) expect(() => hostedStore({ url, key: KEY })).toThrow("M3A_INTAKE_URL holds a query or a fragment (? or #): it is the intake Worker's root URL, with nothing after it");
+  });
+
+  it("follows no redirect: neither the key nor the token, nor a submission, goes to the host it names", async () => {
+    // a stand-in for fetch: it follows a redirect unless told not to, resending the request's headers to the new host
+    // (across origins fetch drops only authorization: the contributor's key would go)
+    const elsewhere: string[] = [];
+    const f = (async (input: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
+      if (new URL(String(input)).host === "elsewhere.test") return (elsewhere.push(JSON.stringify([init.headers, init.body ?? null])), new Response("<p>sign in</p>", { status: 200 }));
+      if (init.redirect !== "manual" && init.redirect !== "error") return f("https://elsewhere.test/login", init);
+      return new Response(null, { status: 302, headers: { location: "https://elsewhere.test/login" } });
+    }) as typeof fetch;
+    const said = `E_STORE: the hosted store answered a redirect (302), which the Worker never does, and it wasn't followed; ${WRONG}`;
+    expect(await every(hostedStore({ url: "https://intake.test", fetch: f, key: KEY }))).toEqual(Array(5).fill(said));
+    const [get, list, , advance, decide] = await every(hostedStore({ url: "https://intake.test", fetch: f, token: TOKEN }));
+    expect([get, list, advance, decide, await code(hostedOwner({ url: "https://intake.test", token: TOKEN, fetch: f }))]).toEqual(Array(5).fill(said));
+    expect(elsewhere).toEqual([]);
+  });
+
+  it("holds each answer to the shape the Worker gives, naming the URL: never a false 'no submission' or decision", async () => {
+    // a wrong URL that answers JSON to any path (another service; the Worker's own root)
+    for (const body of [null, { ok: true }, [], "a string", { submission: "x" }, { submission: { ...SUB, id: "../owner" } }, { submissions: [{ ...SUB, state: "lost" }], next: null }, { submissions: [SUB] }, { service: "m3a intake" }]) {
+      const w = worker(() => res(200, body)), got = [...(await every(w.as({ key: KEY }))), await code(hostedOwner({ url: "https://intake.test", token: TOKEN, fetch: w.f }))];
+      for (const x of got) expect(x, JSON.stringify(body)).toMatch(/^E_STORE: the hosted store.*; check M3A_INTAKE_URL: it is the intake Worker's root URL$/);
+    }
+    const one = (body: unknown) => worker(() => res(200, body));
+    expect(await code(one(null).as({ key: KEY }).list())).toBe(`E_STORE: the hosted store answered 200 with no JSON object; ${WRONG}`);
+    expect(await code(one({ ok: true }).as({ key: KEY }).get(SUB.id))).toBe(`E_STORE: the hosted store's answer holds no submission; ${WRONG}`);
+    expect(await code(one({ submissions: [SUB] }).as({ key: KEY }).list())).toBe(`E_STORE: the hosted store's list isn't one; ${WRONG}`);
+    // a decision's answer holds the submission and whether it was applied
+    expect(await code(one({ submission: SUB }).as({ token: TOKEN }).decide(SUB.id, { as: "adopt", hash: SUB.content, note: "", date: "2026-10-19" }))).toBe(`E_STORE: the hosted store's answer says nothing of the decision; ${WRONG}`);
+  });
+
+  it("holds a list's pages to their keyset order, stopping at the first that breaks it", async () => {
+    const id = (n: number) => `s-${n.toString(16).padStart(16, "0")}`, row = (n: number) => ({ ...SUB, id: id(n) }), num = (s: string | null) => (s === null ? -1 : parseInt(s.slice(2), 16));
+    /** A server's pages: each its rows and next, from the `after` asked; how many requests it took. */
+    const run = async (page: (after: string | null) => { submissions: unknown[]; next: string | null }) => {
+      const w = worker((url) => res(200, page(url.searchParams.get("after"))));
+      return [await w.as({ token: TOKEN }).list().then((x) => x.length, (e: IntakeError) => `${e.code}: ${e.message.replace(/; check M3A_INTAKE_URL.*$/, "")}`), w.sent.length];
+    };
+    // the Worker's own: 250 rows, 100 a page
+    const rows = (from: number, to: number) => Array.from({ length: Math.max(0, to - from) }, (_, i) => row(from + i));
+    expect(await run((a) => ({ submissions: rows(num(a) + 1, Math.min(num(a) + 101, 250)), next: num(a) + 101 < 250 ? id(num(a) + 100) : null }))).toEqual([250, 3]);
+    // a full last page names a next page when more rows may follow (R1): the empty page after it, next null, ends the
+    // list; so does an empty queue's one page
+    expect(await run((a) => (num(a) < 199 ? { submissions: rows(num(a) + 1, num(a) + 101), next: id(num(a) + 100) } : { submissions: [], next: null }))).toEqual([200, 3]);
+    expect(await run(() => ({ submissions: [], next: null }))).toEqual([0, 1]);
+    // a proxy that answers one page to every query, two cursors in turn, a next before `after`, rows that ignore it,
+    // a page that starts at `after` (>=), rows out of order, a next with no rows
+    expect(await run(() => ({ submissions: [row(0)], next: id(0) }))).toEqual([`E_STORE: the hosted store's page 2 lists ${id(0)} after ${id(0)}, out of the list's order`, 2]);
+    expect(await run((a) => ({ submissions: [row(1)], next: a === id(5) ? id(6) : id(5) }))).toEqual(["E_STORE: the hosted store's page 1 names a next page that isn't after its last row", 1]);
+    expect(await run((a) => ({ submissions: [row(1)], next: a === null ? id(1) : id(num(a) - 1) }))).toEqual([`E_STORE: the hosted store's page 2 lists ${id(1)} after ${id(1)}, out of the list's order`, 2]);
+    expect(await run((a) => ({ submissions: [row(1), row(2)], next: num(a) < 10 ? id(2) : null }))).toEqual([`E_STORE: the hosted store's page 2 lists ${id(1)} after ${id(2)}, out of the list's order`, 2]);
+    expect(await run((a) => ({ submissions: rows(Math.max(0, num(a)), Math.min(Math.max(0, num(a)) + 100, 250)), next: num(a) + 100 < 250 ? id(Math.max(0, num(a)) + 99) : null }))).toEqual([`E_STORE: the hosted store's page 2 lists ${id(99)} after ${id(99)}, out of the list's order`, 2]);
+    expect(await run(() => ({ submissions: [row(2), row(1)], next: null }))).toEqual([`E_STORE: the hosted store's page 1 lists ${id(1)} after ${id(2)}, out of the list's order`, 1]);
+    expect(await run(() => ({ submissions: [], next: id(3) }))).toEqual(["E_STORE: the hosted store's page 1 names a next page that isn't after its last row", 1]);
+  });
+
+  it("names only the kind of an answer cut off mid-body, a refusal's as a list's", async () => {
+    // the connection dropped as the body came down: the stream errors as Node's fetch does, its words quoting the key
+    const cut = (status: number) => () => new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('{"submissions":[{"id":"s-')); c.error(new TypeError(`terminated ${KEY}`, { cause: Object.assign(new Error(`other side closed ${KEY}`), { code: "UND_ERR_SOCKET" }) })); } }), { status });
+    for (const status of [200, 401, 500]) {
+      const said = await code(worker(cut(status)).as({ key: KEY }).list());
+      expect([said, said.includes(KEY)], String(status)).toEqual(["E_STORE: the hosted store's answer broke off (UND_ERR_SOCKET); send it again", false]);
+    }
+  });
+
+  it("never quotes the key or the token a server echoed back, and names the setting a refused one came from", async () => {
+    // a key holding the characters JSON, a URL and HTML escape: a 401 or 403 that isn't the Worker's coded JSON (a
+    // proxy's page, a wrong URL's) is never quoted, whatever it holds
+    const odd = 'm3a"test\\key_<0123456789abcdef>&0123456789', echo = (status: number, text: string) => worker(() => new Response(text, { status }));
+    const html = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    for (const status of [401, 403])
+      for (const text of [`{"error":${JSON.stringify(`no key ${odd} here`)}}`, `{"headers":{"x-m3a-key":${JSON.stringify(odd)}}}`, `key=${encodeURIComponent(odd)}`, `E_KEY: ${odd} is unknown`, `<pre>x-m3a-key: ${html(odd)}</pre>`, "<p>Forbidden</p>"])
+        expect(await code(echo(status, text).as({ key: odd }).list()), text).toBe(`E_ROLE: the hosted store refused this role (${status}, in words not the Worker's, so they aren't quoted) (sent as M3A_CONTRIBUTOR_KEY); use the key or token the role needs, and ${WRONG}`);
+    // the Worker's coded refusal, and any other status's answer, is quoted with the key taken out in any case: as
+    // itself, as JSON, a URL and HTML write it, and cut short (any run of 16 or more of its characters)
+    const forms = [odd, JSON.stringify(odd).slice(1, -1), encodeURIComponent(odd), html(odd), odd.toUpperCase(), html(odd.toUpperCase()).replace(/&quot;/g, "&#34;"), encodeURIComponent(odd).toLowerCase(), `${odd.slice(0, 30)}...`, `...${odd.slice(-20)}`];
+    /** Whether `said` holds 16 or more of the key's characters in a row, in any case, or a form of it whole. */
+    const leaks = (said: string) => Array.from({ length: odd.length - 15 }, (_, i) => odd.slice(i, i + 16).toLowerCase()).some((run) => said.toLowerCase().includes(run)) || forms.slice(0, 7).some((f) => said.toLowerCase().includes(f.toLowerCase()));
+    for (const form of forms) {
+      for (const [status, text] of [[401, JSON.stringify({ error: `E_KEY: no key ${form} here` })], [500, `<pre>x-m3a-key: ${form}</pre>`], [502, JSON.stringify({ error: `echo ${form}` })]] as const) {
+        const said = await code(echo(status, text).as({ key: odd }).list());
+        expect([leaks(text), leaks(said), said.includes("<M3A_CONTRIBUTOR_KEY>")], `${status} ${text}: ${said}`).toEqual([true, false, true]);
+      }
+    }
+    expect(await code(echo(401, JSON.stringify({ error: `E_KEY: no key ${html(odd)} here` })).as({ key: odd }).list())).toBe("E_KEY: no key <M3A_CONTRIBUTOR_KEY> here (sent as M3A_CONTRIBUTOR_KEY)");
+    // a 64-hex key echoed upper-cased or cut short on a 500 page; a token, the same
+    const hex = "0123456789abcdef".repeat(4);
+    expect(await code(echo(500, `X-M3A-KEY: ${hex.toUpperCase()}; key ${hex.slice(0, 40)}...`).as({ key: hex }).list())).toBe("E_STORE: the hosted store answered 500: X-M3A-KEY: <M3A_CONTRIBUTOR_KEY>; key <M3A_CONTRIBUTOR_KEY>...");
+    expect(await code(echo(503, `authorization: BEARER ${TOKEN.toUpperCase()}`).as({ token: TOKEN, setting: "M3A_INTAKE_CHECKER_TOKEN" }).list())).toBe("E_STORE: the hosted store answered 503: authorization: BEARER <M3A_INTAKE_CHECKER_TOKEN>");
+    // the Worker's own refusal of a token, with the setting it came from
+    const w = worker(() => res(401, { error: "E_ROLE: that token is unknown or expired; sign in again on the gallery's contributor page" }));
+    expect(await code(w.as({ token: TOKEN, setting: "M3A_INTAKE_OWNER_TOKEN" }).list())).toBe("E_ROLE: that token is unknown or expired; sign in again on the gallery's contributor page (sent as M3A_INTAKE_OWNER_TOKEN)");
+    const as = worker(() => res(403, { error: "E_ROLE: only the owner decides; this request comes from the checker" })).as({ token: TOKEN, setting: "M3A_INTAKE_OWNER_TOKEN" });
+    expect(await code(as.decide(SUB.id, { as: "adopt", hash: SUB.content, note: "", date: "2026-10-19" }))).toBe("E_ROLE: only the owner decides; this request comes from the checker (sent as M3A_INTAKE_OWNER_TOKEN)");
   });
 });

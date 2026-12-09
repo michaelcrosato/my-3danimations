@@ -1,8 +1,9 @@
 // A stand-in for Cloudflare's D1 over node:sqlite (D156), for the tests of the intake Worker
 // (services/intake/src/worker.ts): a fresh in-memory database with every migration in services/intake/migrations
 // applied in order, statements bound by position, a batch run as one transaction, and the Worker's environment around
-// it (the owner, the checker's and the owner's tokens, the sign-in's GitHub app and the pages that may sign in).
-// SQLite is what D1 runs, so the schema's checks and triggers act here as they do there.
+// it (the owner, the checker's and the owner's tokens, the sign-in's GitHub app and the pages that may sign in), and
+// wrangler.jsonc read as wrangler reads it. SQLite is what D1 runs, so the schema's checks and triggers act here as
+// they do there.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
@@ -58,4 +59,34 @@ export function workerFetch(env: Env, now: () => Date, github: typeof fetch = ()
 /** Adds a contributor key's hash for `uid` straight to the database, as signing in and adding it would. */
 export function seedKey(env: Env & { DB: ReturnType<typeof sqliteD1> }, uid: string, keyHash: string, at = 0): void {
   env.DB.sql.prepare("insert into contributor_keys (hash, uid, label, created_at) values (?, ?, ?, ?)").run(keyHash, uid, "test", at);
+}
+
+/** `text` read as wrangler reads a .jsonc file (services/intake/wrangler.jsonc): one byte-order mark first, then JSON
+ *  with line comments (to the end of the line, LF or CR), block comments and a comma after an object's or an array's
+ *  last value dropped, outside strings. Anything else JSON refuses is refused, as JSON.parse throws it. */
+export function readJsonc(text: string): unknown {
+  let out = "", at = text.startsWith("\uFEFF") ? 1 : 0, comma = -1, last = "";
+  while (at < text.length) {
+    const c = text[at]!;
+    if (c === '"') {
+      // a string as it stands, escapes and all (one not closed runs to the end, which JSON refuses)
+      let end = at + 1;
+      while (end < text.length && text[end] !== '"') end += text[end] === "\\" ? 2 : 1;
+      out += text.slice(at, end + 1);
+      [at, comma, last] = [end + 1, -1, c];
+    } else if (c === "/" && text[at + 1] === "/") {
+      while (at < text.length && text[at] !== "\n" && text[at] !== "\r") at++;
+    } else if (c === "/" && text[at + 1] === "*") {
+      const end = text.indexOf("*/", at + 2);
+      if (end < 0) throw new SyntaxError("a block comment is never closed (no */)");
+      [out, at] = [`${out} `, end + 2];
+    } else {
+      // a comma waits for what follows it: dropped before a closing bracket, if a value came before it
+      if ((c === "}" || c === "]") && comma >= 0) out = out.slice(0, comma) + out.slice(comma + 1);
+      if (c !== " " && c !== "\t" && c !== "\n" && c !== "\r") [comma, last] = [c === "," && last !== "" && !"[{,".includes(last) ? out.length : -1, c];
+      out += c;
+      at++;
+    }
+  }
+  return JSON.parse(out);
 }

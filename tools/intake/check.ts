@@ -9,7 +9,7 @@
 // judge, packages/tools/src/tools/judge.ts: no fail finding the body adds). A failure is bounced with its reason; a
 // pass gets its preview sheet, drawn by the sensors' raster, and waits for the owner (`awaiting review`). One
 // submission's failure is its own: a gate that throws bounces it, a store that refuses its move leaves it for the next
-// run, and the batch goes on. Submission text is data: no reason quotes it.
+// run, named with the refusal, and the batch goes on. Submission text is data: no reason quotes it.
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -18,7 +18,7 @@ import { format, type Bound, type Clip, type Rest } from "@m3a/core";
 import { DedupIndex, hitText, LibraryError } from "@m3a/library";
 import { metrics, sheet } from "@m3a/sensors";
 import { png } from "@m3a/sensors/node";
-import type { IntakeStore, Submission } from "../../packages/tools/src/intake/index.ts";
+import { IntakeError, type IntakeStore, type Submission } from "../../packages/tools/src/intake/index.ts";
 import type { LibraryAccess } from "../../packages/tools/src/registry/registry.ts";
 import { onBody } from "../../packages/tools/src/tools/judge.ts";
 import { bounceReason, clipGates, clipOf, gateInput, INTAKE_SETS, licenseRule, type Gate, type GateInput } from "../../packages/tools/src/tools/library-submit.ts";
@@ -32,8 +32,11 @@ export const CHECKER = "m3a-intake-check@1";
 /** The reference rigs a submission is retargeted onto: a generated test character and G4's two real CC0 rigs, of two
  *  authors and two rig conventions (`npm run fixtures -- fetch` caches them). */
 export const REFERENCE_RIGS: readonly string[] = ["gen-0", "quaternius-mannequin-m", "kaykit-knight"];
-/** The states of a submission the owner has decided or is deciding: a motion among them is no new submission. */
-const PRIOR: readonly Submission["state"][] = ["awaiting review", "adopted", "archived", "rejected"];
+/** The states of a submission the owner has decided or is deciding: a motion among them is no new submission. Listed
+ *  in this order, one list after another, then `awaiting review` again (the lists are no snapshot, each its own
+ *  requests): a row the owner decides while they run is in `awaiting review`'s list or in its decided state's, read
+ *  after it, and one the adopt bot returns from `adopted` is in the last list if it was in neither before. */
+const PRIOR: readonly Submission["state"][] = ["awaiting review", "adopted", "archived", "rejected", "awaiting review"];
 
 /** cl100k tokens of a text, as the doctrine's budgets count catalog rows. */
 export const cl100k = (t: string): number => encode(t).length;
@@ -102,12 +105,16 @@ export function trimmed(r: CheckReport): CheckReport {
   return { ...r, gates: r.gates.map((g) => ({ ...g, why: cut(g.why) })), rigs: r.rigs.map((x) => ({ ...x, why: cut(x.why) })) };
 }
 
-/** One submission checked: its id, the state it moved to, the reason when bounced, and the report. */
+/** One submission checked: its id, the state it moved to, the reason when bounced, and the report; or, when the store
+ *  refused its move (for any reason a shorter report doesn't answer), the state it was left in (`submitted` when the
+ *  move to `checking` was refused, else `checking`; the next run takes it again), with the refusal, "E_CODE: message",
+ *  and the report it would have gone with (no gate in it when it never reached `checking`). */
 export interface Checked {
   id: string;
-  state: "bounced" | "awaiting review";
+  state: "bounced" | "awaiting review" | "submitted" | "checking";
   reason: string | null;
   report: CheckReport;
+  refused?: string;
 }
 
 /** A submission read for the gates: its clip (null when it is none: `problem` says why) and the gates' input. */
@@ -229,27 +236,43 @@ function dedup(batch: readonly Read[], prior: readonly Read[], c: Checker): { pr
  *  do. */
 const CANT = "schema: the checker's gates couldn't read it (one threw on it): send a clip the validator and m3a lint pass, made on a library rest";
 
+/** A report with nothing in it yet: no gate run. */
+const unread = (): CheckReport => ({ checker: CHECKER, gates: [], motion: null, sensors: null, rigs: [], joins: null, sheet: null });
+
+/** A store's refusal as a run names it: "E_CODE: message", E_STORE for anything not an IntakeError, cut short. */
+const refusalOf = (e: unknown): { code: string; said: string } => {
+  const code = e instanceof IntakeError ? e.code : "E_STORE";
+  return { code, said: `${code}: ${e instanceof Error ? e.message : String(e)}`.slice(0, 300) };
+};
+
 /**
  * Checks every new submission in `store` (the checker's role) on checker `c`: each moved to `checking`, gated, then
  * bounced with its reason or moved to `awaiting review` with its report and preview sheet (a PNG in `sheets`, the local
  * store's directory, when given). One at a time, in id order; the batch's near-duplicates are read together, and one
  * that waits for review holds the later ones to it. A gate that throws on a submission bounces it; a store that
- * refuses a move leaves that one (it is taken again next run) and goes on.
+ * refuses a move leaves that one where it was, named in the result with the refusal (`refused`; the next run takes it
+ * again), and goes on, unless the refusal is the report's size (E_SIZE), when the report goes cut short, then a bounce
+ * goes without it. Every submission new to the run is in the result: an empty one means there was nothing to check.
  */
 export async function check(store: IntakeStore, c: Checker, opts: { sheets?: string | null } = {}): Promise<Checked[]> {
   // what is new first, by state, so a run with nothing to do reads no other submission (the hosted store's text)
-  const todo = [...(await store.list({ state: "submitted" })), ...(await store.list({ state: "checking" }))].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)), moved: Submission[] = [];
+  const todo = [...(await store.list({ state: "submitted" })), ...(await store.list({ state: "checking" }))].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)), moved: Submission[] = [], out: Checked[] = [];
   if (!todo.length) return [];
   for (const s of todo) {
     if (s.state === "checking") moved.push(s);
     else
       await store.advance(s.id, "checking").then(
         () => moved.push(s),
-        () => {}, // left for the next run
+        // left for the next run, named with the refusal
+        (e: unknown) => out.push({ id: s.id, state: "submitted", reason: null, report: unread(), refused: refusalOf(e).said }),
       );
   }
-  const earlier = (await Promise.all(PRIOR.map((state) => store.list({ state })))).flat().sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  const batch = moved.map((s) => read(s, c)), prior = earlier.map((s) => read(s, c)), twins = dedup(batch, prior, c), out: Checked[] = [];
+  if (!moved.length) return out;
+  // each prior submission once, by id, as the later list has it
+  const seen = new Map<string, Submission>();
+  for (const state of PRIOR) for (const s of await store.list({ state })) seen.set(s.id, s);
+  const earlier = [...seen.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const batch = moved.map((s) => read(s, c)), prior = earlier.map((s) => read(s, c)), twins = dedup(batch, prior, c);
   for (const r of batch) {
     let got: Checked;
     try {
@@ -257,23 +280,31 @@ export async function check(store: IntakeStore, c: Checker, opts: { sheets?: str
     } catch {
       got = { id: r.s.id, state: "bounced", reason: CANT, report: { checker: CHECKER, gates: [{ gate: "schema", ok: false, why: [CANT.slice(8)] }], motion: null, sensors: null, rigs: [], joins: null, sheet: null } };
     }
-    const move = (x: Checked, report: unknown) => store.advance(r.s.id, x.state, { ...(x.reason ? { reason: x.reason } : {}), report, ...(x.report.motion ? { motion: x.report.motion } : {}) }).then(() => true, () => false);
-    // a store that refuses the move (what it won't hold, as the hosted store's cap on a report): the report with each
-    // gate's reasons cut short, then a bounce with its own reason and no report, then with the plain reason; anything
-    // else left in `checking`, taken again next run
-    const short = { ...got, report: trimmed(got.report) }, tries: [Checked, CheckReport | null][] = [[got, got.report], [short, short.report]];
-    if (got.state === "bounced") tries.push([got, null], [{ ...got, reason: CANT }, null]);
-    let sent = false;
-    for (const [x, report] of tries)
-      if ((sent = await move(x, report))) {
+    // the move made (null), or the store's refusal
+    const move = (x: Checked, report: unknown) => store.advance(r.s.id, x.state, { ...(x.reason ? { reason: x.reason } : {}), report, ...(x.report.motion ? { motion: x.report.motion } : {}) }).then(() => null, refusalOf);
+    // a store that refuses the report's size (E_SIZE: the hosted store's cap on a report): the report with each gate's
+    // reasons cut short, then a bounce with its own reason and no report; any other refusal (an outage, a conflict),
+    // or the last of these, leaves it in `checking`, named with the refusal, taken again next run with its whole report
+    const short = { ...got, report: trimmed(got.report) }, tries: [Checked, CheckReport | null][] = [[got, got.report]];
+    if (JSON.stringify(short.report) !== JSON.stringify(got.report)) tries.push([short, short.report]);
+    if (got.state === "bounced") tries.push([got, null]);
+    let no: ReturnType<typeof refusalOf> | null = null;
+    for (const [x, report] of tries) {
+      no = await move(x, report);
+      if (no === null) {
         got = x;
         break;
       }
-    if (!sent) continue;
+      if (no.code !== "E_SIZE") break;
+    }
+    if (no) {
+      out.push({ ...got, state: "checking", reason: null, refused: no.said });
+      continue;
+    }
     if (got.state === "awaiting review") twins.passed(r);
     out.push(got);
   }
-  return out;
+  return out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 /** One submission through every gate on checker `c`: its outcome, report and preview sheet (in `sheets`, when given). */

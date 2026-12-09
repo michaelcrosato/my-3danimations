@@ -7,7 +7,8 @@
 // checker's and owner's tokens, each contributor a { key, id }) in Actions and it runs there, again on every run: its
 // texts carry the run's nonce (GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT, else the clock), since a text sent again is the
 // submission already there, decided or bounced by the run before. `agent` submits with `a`'s contributor key alone,
-// as an agent does (§5.9); on the hosted store every contributor is its key.
+// as an agent does (§5.9); on the hosted store every contributor is its key. Last, what the runbook
+// (services/intake/README.md) says of the Worker's doors is held to the Worker in this process.
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,7 +17,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { contentHash, hostedStore, IntakeError, localStore, MAX_BYTES, motionHash, submissionId, type IntakeStore } from "../src/intake/index.ts";
 import { intakeFiles } from "../src/node/intake.ts";
 import { CHECKER, OWNER, seedKey, testEnv, workerFetch } from "./intake-d1.ts";
-import { sha256 } from "../../../services/intake/src/handler.ts";
+import { KEY_IS, sha256 } from "../../../services/intake/src/handler.ts";
+import { challengeOf } from "../../../services/intake/src/signin.ts";
 
 /** One backend's stores, a role each, over one store; `a` and `b` are the contributors' identities. */
 interface Stores {
@@ -69,9 +71,11 @@ const NONCE = process.env.M3A_INTAKE_HOSTED ? ` ${process.env.GITHUB_RUN_ID ? `$
 const clipText = (tag: string): string => serialize({ ...WALK, desc: `walks (${tag}${NONCE})` });
 const refusal = async (p: Promise<unknown>): Promise<string> => p.then(() => "resolved", (e: unknown) => (e instanceof IntakeError ? e.code : `not an IntakeError: ${String(e)}`));
 
-/** The contract's cases on the stores `open` gives. */
 /** The contract on the stores `open` makes; `live` for a deployed Worker, whose adopt bot takes any adoption the owner
- *  records, so there the decided submissions are archived instead (it opens no pull request for a test). */
+ *  records: there the owner's decision is an archive, and the one adoption the contract needs (the adopt bot's return
+ *  of it) is returned at once and archived, so the bot sees it only if it lists adoptions in that instant or the run
+ *  stops there (services/intake/README.md, step 6, says what then happens). Every case runs there too: G9's proof is
+ *  the whole contract on the deployed Worker. */
 function contract(name: string, open: () => Stores | Promise<Stores>, live = false): void {
   describe(`the intake store's contract on ${name}`, () => {
     let s!: Stores;
@@ -167,3 +171,52 @@ contract("hosted (the Worker on a stand-in D1)", worker);
 const deployedStores = deployed();
 if (deployedStores) contract("hosted (the deployed Worker)", deployedStores, true);
 else it.skip("the intake store's contract on the deployed Worker: a deferred proof (G9, once O8's Worker is deployed; set M3A_INTAKE_HOSTED)", () => {});
+
+// What the runbook (services/intake/README.md) says of the Worker's doors, held to the Worker in this process: a key
+// of another shape is refused by every route the runbook names as taking a key, and a sign-in writes nothing before
+// GitHub names the account.
+describe("services/intake/README.md on the Worker in this process", () => {
+  const readme = readFileSync(join(import.meta.dirname, "../../../services/intake/README.md"), "utf8").replace(/\s+/g, " ");
+  const at = () => new Date("2026-10-19T12:00:00Z"), page = "http://localhost:4177/src/contributors/";
+
+  it("names every route that takes a key, and each refuses a key of another shape, an empty one too, with 401 E_KEY", async () => {
+    const said = /Every route that takes a key refuses any other in `x-m3a-key`, an empty one too, with 401 `E_KEY`: ([^;]+);/.exec(readme)?.[1] ?? "";
+    const named = [...said.matchAll(/`(\/[^`]*)`( and the routes under it)?/g)].map((m) => ({ path: m[1]!, under: m[2] !== undefined }));
+    const id = "s-0123456789abcdef", routes: [string, string, unknown?][] = [
+      ["POST", "/submit", { kind: "clip", text: "{}" }], ["GET", "/submissions"], ["GET", `/submissions/${id}`],
+      ["POST", `/submissions/${id}/advance`, { to: "checking" }], ["POST", `/submissions/${id}/decide`, {}], ["GET", "/owner"],
+      ["GET", "/me"], ["POST", "/auth/signout"], ["GET", "/keys"], ["POST", "/keys", {}], ["POST", `/keys/${"a".repeat(64)}/revoke`],
+      ["POST", "/keys/pair", { code: "0".repeat(32) }],
+    ];
+    expect(routes.filter(([, p]) => !named.some((n) => p === n.path || (n.under && p.startsWith(`${n.path}/`)))).map((r) => r.slice(0, 2).join(" "))).toEqual([]);
+    const f = workerFetch(testEnv(), at);
+    for (const key of ["", "k".repeat(31), "a key with spaces, 32 characters or more", `${"k".repeat(31)}é`]) {
+      for (const [method, path, body] of routes) {
+        const r = await f(`https://intake.test${path}`, { method, headers: { "x-m3a-key": key, "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+        const error = String(((await r.json()) as { error?: unknown }).error);
+        // the shape's own refusal, which says what a key is, not the lookup's
+        expect([method, path, key, r.status, error.startsWith("E_KEY: ") && error.includes(KEY_IS)]).toEqual([method, path, key, 401, true]);
+      }
+    }
+  });
+
+  it("says a sign-in writes nothing to the database before GitHub names the account, its callback reading one row first, by its state", async () => {
+    expect(readme).toMatch(/a signed state, so starting one touches no table/);
+    expect(readme).toMatch(/a few sign-ins, none of which writes to the database before GitHub names the account \(its callback reads one row first, by its state, to tell a sign-in used already\)/);
+    const env = testEnv(), prepare = env.DB.prepare, read: string[] = [], changes = () => Number((env.DB.sql.prepare("select total_changes() as n").get() as { n: number }).n);
+    env.DB.prepare = (q) => (read.push(q.replace(/\s+/g, " ").trim()), prepare(q));
+    const before = changes(), asked: [number, number][] = [];
+    // GitHub, asked for the token, refuses the code: it names no account
+    const f = workerFetch(env, at, async () => (asked.push([read.length, changes()]), new Response(JSON.stringify({ error: "bad_verification_code" }))));
+    const started = await f(`https://intake.test/auth/github?redirect_to=${encodeURIComponent(page)}&challenge=${await challengeOf("v".repeat(50))}`, { redirect: "manual" });
+    expect([started.status, read]).toEqual([302, []]);
+    const state = new URL(started.headers.get("location")!).searchParams.get("state")!;
+    const back = await f(`https://intake.test/auth/github/callback?code=forged&state=${encodeURIComponent(state)}`, { redirect: "manual" });
+    expect([back.status, back.headers.get("location"), asked, read, changes()]).toEqual([302, `${page}#error=github`, [[1, before]], [expect.stringMatching(/^select \S+(?: as \w+)? from signins where state = \?1$/)], before]);
+  });
+
+  it("describes the pairing commands' second, which prints the first 12 characters of the key's SHA-256, without quoting it", () => {
+    expect(readme).toMatch(/the second, a line of Node \(an m3a agent has Node; macOS has no `sha256sum`\), prints the first 12 characters of the key's SHA-256 and nothing else/);
+    expect(readme).not.toMatch(/sha256sum \||createHash|cut -c1-12/);
+  });
+});

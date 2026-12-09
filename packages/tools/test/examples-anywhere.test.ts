@@ -10,15 +10,18 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { help, runCli, writtenBy } from "../src/cli.ts";
 import { nodeHost } from "../src/node.ts";
+import { nodeContributor, nodeReviewHost } from "../src/node/intake.ts";
 import { EXIT } from "../src/registry/index.ts";
 import { tools } from "../src/tools/index.ts";
 import { SAMPLES } from "../src/tools/samples.ts";
 import { exampleCwd, ROOT, words } from "./helpers/surfaces.ts";
 
-/** A command line run through the CLI in `cwd`: its exit code and its text. */
+/** A command line run through the CLI in `cwd`: its exit code and its text (its intake stores the local ones, whatever
+ *  the shell's M3A_INTAKE_* and M3A_CONTRIBUTOR* say). */
 async function m3a(cwd: string, argv: readonly string[]): Promise<{ code: number; text: string }> {
   let text = "";
-  const code = await runCli(tools, argv, { print: (x) => void (text += x), write: () => {}, host: nodeHost(cwd) });
+  const host = { ...nodeHost(cwd), intake: () => nodeReviewHost(cwd, { env: {} }), contributor: () => nodeContributor(cwd, {}) };
+  const code = await runCli(tools, argv, { print: (x) => void (text += x), write: () => {}, host });
   return { code, text };
 }
 

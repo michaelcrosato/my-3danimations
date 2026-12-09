@@ -9,7 +9,8 @@
 // OAuth app's secret, so no one can fill a table or spend the database's reads by starting sign-ins; a row is written
 // only once GitHub has named an account, keyed by the state, so a state is used once. Every secret is stored as its
 // SHA-256. GitHub's token is used once, to read who signed in, and dropped. What went wrong goes back to the page as
-// a fixed code (`declined`, `github`), never as text a link could carry.
+// a fixed code (`declined`, `github`, `expired`, `used`), never as text a link could carry. Signing out ends the
+// session and the account's pairing codes still open.
 import type { D1Database } from "./d1.ts";
 import { sha256 } from "./handler.ts";
 import { Refusal } from "./store.ts";
@@ -81,18 +82,19 @@ async function signState(env: SigninEnv, st: State): Promise<string> {
   return `${body}.${base64url(new Uint8Array(await crypto.subtle.sign("HMAC", await stateKey(env), text.encode(body))))}`;
 }
 
-/** The state `raw` carries when its HMAC checks, it hasn't expired at `now` and its page is still one of PAGE_ORIGINS;
- *  else null. */
-async function stateOf(env: SigninEnv, raw: string, now: number): Promise<State | null> {
+/** The state `raw` carries when its HMAC checks and its page is still one of PAGE_ORIGINS, and whether it has expired
+ *  at `now`; else null. */
+async function stateOf(env: SigninEnv, raw: string, now: number): Promise<{ st: State; expired: boolean } | null> {
   const m = /^([A-Za-z0-9_-]{1,600})\.([A-Za-z0-9_-]{43})$/.exec(raw);
-  // one spelling a state: base64url leaves spare bits in its last character, which no altered copy may use
-  if (!m || base64url(unbase64url(m[1]!)) !== m[1] || base64url(unbase64url(m[2]!)) !== m[2]) return null;
+  if (!m) return null;
   try {
+    // one spelling a state: base64url leaves spare bits in its last character, which no altered copy may use (and a
+    // body of 4k+1 characters is no base64 at all: atob throws on it, which lands below as any bad state)
+    if (base64url(unbase64url(m[1]!)) !== m[1] || base64url(unbase64url(m[2]!)) !== m[2]) return null;
     if (!(await crypto.subtle.verify("HMAC", await stateKey(env), unbase64url(m[2]!), text.encode(m[1]!)))) return null;
     const st = JSON.parse(new TextDecoder().decode(unbase64url(m[1]!))) as Partial<State>;
-    if (typeof st.c !== "string" || !B64URL43.test(st.c) || typeof st.e !== "number" || st.e < now || st.e > now + SIGNIN_MS || typeof st.r !== "string") return null;
-    const page = pageOf(env, st.r);
-    return page === st.r ? (st as State) : null;
+    if (typeof st.c !== "string" || !B64URL43.test(st.c) || typeof st.e !== "number" || st.e > now + SIGNIN_MS || typeof st.r !== "string") return null;
+    return pageOf(env, st.r) === st.r ? { st: st as State, expired: st.e < now } : null;
   } catch {
     return null;
   }
@@ -116,13 +118,17 @@ export async function start(req: Request, env: SigninEnv, now: number): Promise<
 }
 
 /** GET /auth/github/callback?code&state: GitHub's answer. Names the account, then sends the browser back to the page
- *  with a one-time grant (or with what went wrong). */
+ *  with a one-time grant (or with what went wrong). A state this Worker didn't sign answers 400; one it signed goes
+ *  back to its page, so a sign-in that took GitHub over ten minutes, or a Back to a used one, lands there. */
 export async function callback(req: Request, env: SigninEnv, f: typeof fetch, now: number): Promise<Response> {
   if (!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET) throw unset();
-  const q = new URL(req.url).searchParams, state = q.get("state") ?? "", st = await stateOf(env, state, now);
-  if (!st) throw new Refusal(400, "E_KEY", "this sign-in expired or isn't one this Worker started; start again from the contributor page");
+  const q = new URL(req.url).searchParams, state = q.get("state") ?? "", signed = await stateOf(env, state, now);
+  if (!signed) throw new Refusal(400, "E_KEY", "this sign-in expired or isn't one this Worker started; start again from the contributor page");
+  const { st } = signed, hash = await sha256(state);
   // a fixed code, never GitHub's words: the page says what each means
-  const fail = (why: "declined" | "github") => redirect(`${st.r}#${new URLSearchParams({ error: why })}`);
+  const fail = (why: "declined" | "github" | "expired" | "used") => redirect(`${st.r}#${new URLSearchParams({ error: why })}`);
+  if (signed.expired) return fail("expired");
+  if (await env.DB.prepare("select 1 as x from signins where state = ?1").bind(hash).first()) return fail("used");
   if (q.get("error")) return fail(q.get("error") === "access_denied" ? "declined" : "github");
   const code = q.get("code");
   if (!code) return fail("github");
@@ -142,9 +148,9 @@ export async function callback(req: Request, env: SigninEnv, f: typeof fetch, no
     env.DB.prepare("delete from signins where created_at < ?1").bind(now - SIGNIN_MS),
     env.DB.prepare("insert into contributors (id, login, seen_at) values (?1, ?2, ?3) on conflict (id) do update set login = excluded.login, seen_at = excluded.seen_at").bind(uid, login, now),
     env.DB.prepare("insert into signins (state, challenge, redirect, created_at, uid, login, grant_hash) values (?1, ?2, ?3, ?4, ?5, ?6, ?7) on conflict (state) do nothing")
-      .bind(await sha256(state), st.c, st.r, now, uid, login, await sha256(grant)),
+      .bind(hash, st.c, st.r, now, uid, login, await sha256(grant)),
   ]);
-  if (!named!.meta.changes) throw new Refusal(400, "E_KEY", "this sign-in was used already; start again from the contributor page");
+  if (!named!.meta.changes) return fail("used"); // another callback with this state got here first
   return redirect(`${st.r}#${new URLSearchParams({ grant })}`);
 }
 
@@ -155,7 +161,7 @@ export async function session(body: { grant?: unknown; verifier?: unknown }, env
   if (typeof grant !== "string" || typeof verifier !== "string" || verifier.length < 43 || verifier.length > 128) throw new Refusal(400, "E_INPUT", "send { grant, verifier }: the grant the sign-in sent back and the page's verifier");
   const h = await sha256(grant), row = await env.DB.prepare("select state, challenge, uid, login, created_at from signins where grant_hash = ?1").bind(h).first<{ state: string; challenge: string; uid: string; login: string; created_at: number }>();
   if (!row) throw new Refusal(401, "E_KEY", "this sign-in expired or was used already; sign in again");
-  // one try, right or wrong; the row stays (spent) until its ten minutes are up, so a callback with its state is refused
+  // one try, right or wrong; the row stays (spent) for its ten minutes, so a callback with its state is refused
   const used = await env.DB.prepare("update signins set spent = 1 where state = ?1 and spent = 0").bind(row.state).run();
   if (!used.meta.changes || row.created_at < now - SIGNIN_MS || (await challengeOf(verifier)) !== row.challenge) throw new Refusal(401, "E_KEY", "this sign-in expired or was started in another browser; sign in again");
   const token = secret(), expires = now + SESSION_MS;
@@ -171,7 +177,12 @@ export async function sessionOf(env: SigninEnv, token: string, now: number): Pro
   return env.DB.prepare("select uid, login from sessions where token = ?1 and expires_at > ?2").bind(await sha256(token), now).first<Session>();
 }
 
-/** Ends the session a bearer token names. */
+/** Ends the session a bearer token names, and its account's pairing codes still open (a code shown before signing out
+ *  adds no key after). */
 export async function signOut(env: SigninEnv, token: string): Promise<void> {
-  await env.DB.prepare("delete from sessions where token = ?1").bind(await sha256(token)).run();
+  const h = await sha256(token);
+  await env.DB.batch([
+    env.DB.prepare("delete from pairings where uid = (select uid from sessions where token = ?1)").bind(h),
+    env.DB.prepare("delete from sessions where token = ?1").bind(h),
+  ]);
 }
