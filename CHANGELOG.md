@@ -4,6 +4,21 @@ One version for every `@m3a` package and the spec (`node tools/version.ts`). Whi
 features, patch for fixes. One line per change, under the part it touched (**Spec**, **Core**, **Sensors**, **IO**,
 **Library**, **Three**, **Tools**, **Repo**, **Docs**).
 
+## 0.66.1 · 2026-12-09
+
+O8 deployed (D157): the hosted intake on 52in1's Cloudflare account, at https://m3a-intake.michael-crosato.workers.dev,
+signing in through a GitHub App.
+
+### Repo
+- `node tools/intake/github-app.ts --worker <the Worker's URL>` registers the intake's GitHub App from a manifest and
+  pipes its client secret into the Worker (`wrangler secret put GITHUB_CLIENT_SECRET`, three tries), keeping it in
+  `~/.config/m3a/github-app.env` (mode 600) and printing only the app's public facts; `services/intake/wrangler.jsonc`
+  names the app's client id.
+
+### Docs
+- CONTRIBUTING.md's "Where the queue is" names the hosted queue's URL; the intake's README signs in with the GitHub App
+  (steps 4 and 5) and keeps deploys by hand on that account; README and TESTING say the queue is deployed.
+
 ## 0.66.0 · 2026-12-08
 
 The hosted intake moves to Cloudflare (the owner's word of 2026-12-08, "we now centralized everything with

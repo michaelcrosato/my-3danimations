@@ -3,9 +3,9 @@
 // is the runbook: create the D1 database and put its id below, set the vars and the secrets, then deploy.
 //
 // Secrets (`npx wrangler@4.151.2 secret put NAME --config services/intake/wrangler.jsonc`, piped in, never printed or
-// committed): GITHUB_CLIENT_SECRET (the GitHub OAuth app's), CHECKER_TOKEN (intake.yml's M3A_INTAKE_CHECKER_TOKEN) and
-// OWNER_TOKEN (the owner's, for deciding from a terminal), each 32 characters or more (`openssl rand -hex 32`); a
-// missing one turns its part off.
+// committed): GITHUB_CLIENT_SECRET (the GitHub app's, sent by tools/intake/github-app.ts), CHECKER_TOKEN (intake.yml's
+// M3A_INTAKE_CHECKER_TOKEN) and OWNER_TOKEN (the owner's, for deciding from a terminal), each 32 characters or more
+// (`openssl rand -hex 32`); a missing one turns its part off.
 {
   "name": "m3a-intake",
   "main": "src/index.ts",

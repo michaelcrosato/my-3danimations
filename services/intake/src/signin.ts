@@ -6,7 +6,7 @@
 // for a session token it keeps in memory (an hour). So a grant that leaks is worth nothing without the browser that
 // started the sign-in, the page is only ever one of PAGE_ORIGINS, and no token is ever in a link. Starting a sign-in
 // reads and writes nothing: its state carries the challenge, the page and its expiry, signed with an HMAC under the
-// OAuth app's secret, so no one can fill a table or spend the database's reads by starting sign-ins; a row is written
+// GitHub app's secret, so no one can fill a table or spend the database's reads by starting sign-ins; a row is written
 // only once GitHub has named an account, keyed by the state, so a state is used once. Every secret is stored as its
 // SHA-256. GitHub's token is used once, to read who signed in, and dropped. What went wrong goes back to the page as
 // a fixed code (`declined`, `github`, `expired`, `used`), never as text a link could carry. Signing out ends the
@@ -64,7 +64,7 @@ function pageOf(env: SigninEnv, raw: string | null): string | null {
 }
 
 const text = new TextEncoder();
-/** The HMAC key a sign-in's state is signed with: derived from the OAuth app's secret, for this use alone. */
+/** The HMAC key a sign-in's state is signed with: derived from the GitHub app's client secret, for this use alone. */
 const stateKey = (env: SigninEnv) => crypto.subtle.importKey("raw", text.encode(`m3a-intake sign-in state\n${env.GITHUB_CLIENT_SECRET ?? ""}`), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
 const unbase64url = (s: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 
@@ -103,7 +103,7 @@ async function stateOf(env: SigninEnv, raw: string, now: number): Promise<{ st: 
 const web = (env: SigninEnv) => (env.GITHUB_WEB ?? "https://github.com").replace(/\/+$/, ""), api = (env: SigninEnv) => (env.GITHUB_API ?? "https://api.github.com").replace(/\/+$/, "");
 const redirect = (to: string) => new Response(null, { status: 302, headers: { location: to, "cache-control": "no-store", "referrer-policy": "no-referrer" } });
 
-const unset = () => new Refusal(503, "E_STORE", "signing in isn't set up here yet (the Worker's GitHub OAuth app, services/intake/README.md)");
+const unset = () => new Refusal(503, "E_STORE", "signing in isn't set up here yet (the Worker's GitHub app, services/intake/README.md)");
 
 /** GET /auth/github?redirect_to=<page>&challenge=<S256 of the page's verifier>: starts a sign-in, sending the browser to
  *  GitHub with a signed state. It touches no database. */
