@@ -26,7 +26,7 @@ The current state on one screen (at most 40 lines; `npm run doctrine` checks it 
 
 ## Next
 
-- Testing (2026-12-08): testers get `docs/TESTING.md`; the owner's: the repo's homepage, the batch.
+- F.28 to merge, then O8's deploy (HANDOFF's first section); testers: `docs/TESTING.md`; the owner's: homepage, batch.
 
 ## Blocked on the owner
 
