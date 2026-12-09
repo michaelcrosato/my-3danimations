@@ -6379,3 +6379,48 @@ michaelcrosato/my-3danimations#1 to #3 and asked for its execution on 2026-10-11
   on wrong keys (a key is 32 random characters or more, so guessing one isn't a threat a throttle would change).
 - **Answered:** the move, by the owner; the design without a response, to review.
 - **Landed in:** 0.66.0
+
+## D157 · 2026-12-09 · O8 deployed: the intake on 52in1's Cloudflare account, signing in through a GitHub App
+
+- **Principle:** 15 (one intake queue, the repository the library), §5.9, D156
+- **Call:** the owner's, 2026-12-09: the intake on 52in1's Cloudflare account, kept apart from 52in1's own accounts
+  for now ("whatever is the simplest to do and possibly undo", since m3a is untested yet); then "going forward, you
+  need to make the decisions", and the owner types no secret. Deployed by the session from the owner's box (wrangler
+  logged in to that account), each step checked live:
+  - **The database and the Worker:** D1 `m3a-intake` with migration 0001 (`contributors`, `signins`, `sessions`,
+    `contributor_keys`, `pairings`, `submissions`, `decisions`); the Worker `m3a-intake` at
+    https://m3a-intake.michael-crosato.workers.dev, its vars the committed ones (`OWNER` `github:58404198`,
+    `PAGE_ORIGINS` `http://localhost:5173`).
+  - **Its three secrets:** `CHECKER_TOKEN` and `OWNER_TOKEN` (`openssl rand -hex 32`, piped in, never printed) and
+    `GITHUB_CLIENT_SECRET`; the repository's Actions secrets `M3A_INTAKE_URL` and `M3A_INTAKE_CHECKER_TOKEN` ("Allow
+    GitHub Actions to create and approve pull requests" was on already). intake.yml's first run on the hosted queue
+    passed (an empty queue). The two tokens, the URL and the owner's agent's key are kept on the owner's box in
+    `~/.config/m3a/intake.env` (mode 600), for `m3a review` and the adopt bot's dry run.
+  - **Sign-in is a GitHub App, not D156's OAuth app** (reversible): an OAuth app's client secret is made on GitHub's
+    page alone, for a person to copy. A GitHub App registered from a manifest comes back through the API with its
+    credentials: `tools/intake/github-app.ts` serves the manifest form on 127.0.0.1, takes GitHub's code back (good
+    an hour), converts it once, prints only the app's public facts, pipes the client secret into `wrangler secret
+    put` (three tries: Cloudflare's API answered the PUT with a 500, code 10013, twice running, and took it 20 s
+    later) and keeps it in `~/.config/m3a/github-app.env` (mode 600); the app's private key and webhook secret are
+    dropped. The app, `m3a-intake` (michaelcrosato's, public), asks for no permissions and no events, its webhook off;
+    GitHub's consent screen asks only to verify the account. The Worker is unchanged: the same web flow (a GitHub
+    App's user authorization is OAuth's), the app's client id in `GITHUB_CLIENT_ID`, GitHub's token used once for
+    `GET /user` and dropped. The OAuth app made first (`m3a intake`) is unused.
+  - **No Cloudflare API token in Actions:** the account also holds 52in1's production Worker and database, and a token
+    that deploys Workers and edits D1 there would sit in this public repository's CI. intake-deploy.yml stays as it is
+    (by dispatch alone, failing without its secrets); deploys are by hand from the owner's box (the README's step 3)
+    until the intake has an account of its own or a token scoped to it alone exists.
+- **Checked:** `GET /` 200; with the checker's token `GET /owner` the owner's id and `GET /submissions` none;
+  `POST /submit` with an unpaired key 401 `E_KEY`; sign-in's start a 302 to GitHub with the app's client id;
+  `npm run intake -- adopt --dry-run` with the owner's token moves nothing. Then the owner's account signed in on the
+  contributor page (the session, in the owner's Chrome) and paired a key (`Claude on my-agent-box-4`, its SHA-256
+  beginning `28d6402daa72`, the 12 characters the agent printed); `m3a library status` with it: 0 submissions, on
+  the hosted store.
+- **Why:** the owner's platform and the owner's word to deploy; a GitHub App made from a manifest is how a GitHub
+  sign-in's secret reaches the Worker with no person or transcript seeing it.
+- **Open:** G9's contract run (a staging Worker and three accounts' keys, D156); the first adoption through the bot;
+  52in1's accounts as the intake's sign-in (the owner's idea, once m3a is proven: a service binding to 52in1's Worker
+  whose RPC entrypoint names the account); deleting the unused OAuth app.
+- **Answered:** the deploy and keeping it apart, by the owner; the GitHub App and no token in Actions, by the session
+  under the owner's delegation, each reversible (delete the app and make an OAuth app; add the two Actions secrets).
+- **Landed in:** 0.66.1

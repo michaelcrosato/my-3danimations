@@ -76,8 +76,10 @@ Ask testers to keep their game's code and secrets out of it: the report is about
 
 ## What doesn't work yet: don't ask it of testers
 
-- **Sending clips to the owner.** The hosted intake (a Cloudflare Worker, D156) isn't deployed yet, so `m3a library submit` only writes to the tester's own `.cache/intake/`. Nothing
-  reaches the owner. Ask for the report instead.
+- **Sending clips to the owner.** The hosted intake is deployed (a Cloudflare Worker, D156, D157), but sending to it
+  takes a clone of this repository, a GitHub sign-in on its contributor page and a paired key (CONTRIBUTING.md's
+  "Where the queue is"). Without them `m3a library submit` only writes to the tester's own `.cache/intake/`, and
+  nothing reaches the owner. Ask for the report instead.
 - **Installing by name.** `npm install @m3a/tools` fails (404) until npm publishing, and `npx m3a` outside an install
   would run whatever npm holds under the name `m3a` (nobody has claimed it yet, so today it fails).
 - **An agent with no shell.** `npm run pack` also writes `.cache/pack/single/m3a.js`, one ES module with the tools

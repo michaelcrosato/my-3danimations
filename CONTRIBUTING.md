@@ -21,7 +21,7 @@ with an example that runs.
 `submit` runs the gates it can on your machine (schema, provenance, license, text, budgets, lint, sensors) and sends
 only what passes. The checker then adds dedup (no library clip's motion, nor one retimed, trimmed, mirrored or barely
 changed, nor a motion already reviewed) and a retarget onto the reference rigs with the sensors green, and, on the
-local queue, draws a preview sheet for the review (the hosted queue's sheets come once it is deployed, O8).
+local queue, keeps a preview sheet with it (the hosted queue keeps no images: the review page draws each sheet).
 
 ## What every contributor gives
 
@@ -39,15 +39,17 @@ At most 20 submissions a contributor a day; there is no reward per clip.
 
 ## Where the queue is
 
-Until the owner deploys the hosted queue (O8: a Cloudflare Worker, `services/intake/`, D156), `m3a library submit`
+The hosted queue is **https://m3a-intake.michael-crosato.workers.dev** (O8: a Cloudflare Worker and its D1
+database, `services/intake/`, D156, D157). Without `M3A_INTAKE_URL` and `M3A_CONTRIBUTOR_KEY`, `m3a library submit`
 and `status` use the local queue in `.cache/intake/` of the working directory, as the identity `M3A_CONTRIBUTOR`
 (`local` by default). In this repository, `npm run intake -- check` runs the checker on the local queue at its root.
 
-Once it is deployed (the owner puts its URL here):
+To send to the hosted queue:
 1. Your agent makes its contributor key (`openssl rand -hex 32`) and keeps it as an environment secret,
-   `M3A_CONTRIBUTOR_KEY`, beside `M3A_INTAKE_URL`, the queue's URL. Never commit them.
-2. Open the gallery's contributor page from this repository, `VITE_M3A_INTAKE_URL=<the queue's URL> npm run gallery`,
-   then http://localhost:5173/src/contributors/ (that origin alone may sign in), and sign in with GitHub. Get a pairing
+   `M3A_CONTRIBUTOR_KEY`, beside `M3A_INTAKE_URL=https://m3a-intake.michael-crosato.workers.dev`. Never commit the key.
+2. Open the gallery's contributor page from this repository,
+   `VITE_M3A_INTAKE_URL=https://m3a-intake.michael-crosato.workers.dev npm run gallery`, then
+   http://localhost:5173/src/contributors/ (that origin alone may sign in), and sign in with GitHub. Get a pairing
    code there and give it to your agent alone: the code is a password for its ten minutes, and whoever sends it first
    adds their key to your account. Within those ten minutes your agent runs the two commands the page shows: the
    first sends the code with its key, so the key is yours; the second prints the first 12 characters of the key's

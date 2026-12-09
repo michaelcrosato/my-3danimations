@@ -108,15 +108,23 @@ then `whoami` to check the account), from the repository's root. Every wrangler 
    then `npx wrangler@4.151.2 deploy`. Its URL is `https://m3a-intake.<your workers.dev subdomain>.workers.dev` (the
    account's subdomain is claimed once, in the dashboard's Workers & Pages), or a custom domain added in the
    dashboard.
-4. **Sign-in:** a GitHub OAuth app (GitHub, Settings, Developer settings, OAuth Apps, New): its homepage is the
-   gallery's, its callback `https://<the Worker's host>/auth/github/callback`. Put its client id in `GITHUB_CLIENT_ID`
-   and the gallery's origin (where the contributor page is served: with no hosted site since D149, the local one,
-   `http://localhost:5173`, `npm run gallery`'s, which takes no other port) in `PAGE_ORIGINS`, commas between; commit
-   both, and deploy again.
-5. **The Worker's secrets**, each piped in, never printed or committed, the tokens from `openssl rand -hex 32`:
-   `GITHUB_CLIENT_SECRET` (the OAuth app's), `CHECKER_TOKEN` (the checker's) and `OWNER_TOKEN` (yours, for deciding
-   from a terminal): `printf %s "$T" | npx wrangler@4.151.2 secret put CHECKER_TOKEN`. A token under 32 characters
-   counts as unset.
+4. **Sign-in:** a GitHub App, made from a manifest so its client secret goes from GitHub's API to the Worker and no
+   one sees it (D157): `node tools/intake/github-app.ts --worker <the Worker's URL> [--name <the app's name>]`, then
+   open http://127.0.0.1:5199/ in a browser signed in to GitHub as the app's owner and press its button. GitHub asks
+   for the name (unique on GitHub) and to confirm it's you, makes the app (public, no permissions, no events, its
+   callback `https://<the Worker's host>/auth/github/callback`) and sends the browser back to the script, which reads
+   the app's credentials once, prints its public facts (id, slug, client id), pipes the client secret into
+   `wrangler secret put GITHUB_CLIENT_SECRET` (three tries) and keeps it in `~/.config/m3a/github-app.env` (mode 600;
+   the script refuses to run while that file exists); the app's private key and webhook secret are dropped (the
+   intake uses neither). If wrangler didn't take it, send it from that file:
+   `sed -n 's/^GITHUB_CLIENT_SECRET=//p' ~/.config/m3a/github-app.env | tr -d '\n' | npx wrangler@4.151.2 secret put
+   GITHUB_CLIENT_SECRET`. Put the client id in `GITHUB_CLIENT_ID` and the gallery's origin (where the contributor page
+   is served: with no hosted site since D149, the local one, `http://localhost:5173`, `npm run gallery`'s, which takes
+   no other port) in `PAGE_ORIGINS`, commas between; commit both, and deploy again. A GitHub OAuth app works the same
+   way (its client id and a client secret made on its page), for whoever would rather type the secret.
+5. **The Worker's other secrets**, each piped in, never printed or committed, from `openssl rand -hex 32`:
+   `CHECKER_TOKEN` (the checker's) and `OWNER_TOKEN` (yours, for deciding from a terminal):
+   `printf %s "$T" | npx wrangler@4.151.2 secret put CHECKER_TOKEN`. A token under 32 characters counts as unset.
 6. **The repository's Actions secrets:**
    - `M3A_INTAKE_URL` (the Worker's URL) and `M3A_INTAKE_CHECKER_TOKEN` (the `CHECKER_TOKEN` above), for
      intake.yml's checker and adopt bot.
@@ -155,7 +163,8 @@ then `whoami` to check the account), from the repository's root. Every wrangler 
 
 Then dispatch ci.yml with the gate `intake-contract` (packages/tools/test/intake-contract.test.ts on the Worker), and
 intake.yml's next run checks the hosted store's submissions every 15 minutes. Later deploys: dispatch
-`intake-deploy.yml` (migrations, then the Worker), or step 3's two commands by hand.
+`intake-deploy.yml` (migrations, then the Worker), or step 3's two commands by hand (on the account m3a is on, by
+hand alone: D157 keeps a Cloudflare API token out of Actions).
 
 ## Before D156
 

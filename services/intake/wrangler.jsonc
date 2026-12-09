@@ -3,9 +3,9 @@
 // is the runbook: create the D1 database and put its id below, set the vars and the secrets, then deploy.
 //
 // Secrets (`npx wrangler@4.151.2 secret put NAME --config services/intake/wrangler.jsonc`, piped in, never printed or
-// committed): GITHUB_CLIENT_SECRET (the GitHub OAuth app's), CHECKER_TOKEN (intake.yml's M3A_INTAKE_CHECKER_TOKEN) and
-// OWNER_TOKEN (the owner's, for deciding from a terminal), each 32 characters or more (`openssl rand -hex 32`); a
-// missing one turns its part off.
+// committed): GITHUB_CLIENT_SECRET (the GitHub app's, sent by tools/intake/github-app.ts), CHECKER_TOKEN (intake.yml's
+// M3A_INTAKE_CHECKER_TOKEN) and OWNER_TOKEN (the owner's, for deciding from a terminal), each 32 characters or more
+// (`openssl rand -hex 32`); a missing one turns its part off.
 {
   "name": "m3a-intake",
   "main": "src/index.ts",
@@ -19,16 +19,17 @@
       "binding": "DB",
       "database_name": "m3a-intake",
       // `npx wrangler@4.151.2 d1 create m3a-intake` prints it; not a secret
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "59d35260-f1c6-490d-906f-df64ec5270d0",
       "migrations_dir": "migrations"
     }
   ],
   "vars": {
     // the owner's GitHub account, github:<numeric id> (gh api users/<login> --jq .id): never a login, which can change
-    "OWNER": "",
-    // the GitHub OAuth app's client id (public); its callback URL is this Worker's /auth/github/callback
-    "GITHUB_CLIENT_ID": "",
+    "OWNER": "github:58404198",
+    // the GitHub App's client id (public), made with tools/intake/github-app.ts (D157), which sends its secret to the
+    // Worker; the app's callback URL is this Worker's /auth/github/callback
+    "GITHUB_CLIENT_ID": "Iv23libTgJWoxpFRVn8B",
     // the pages that may sign in here: the gallery's origin, comma-separated
-    "PAGE_ORIGINS": ""
+    "PAGE_ORIGINS": "http://localhost:5173"
   }
 }

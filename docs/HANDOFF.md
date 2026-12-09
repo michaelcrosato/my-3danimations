@@ -1,4 +1,4 @@
-# Handoff: every phase built; the follow-ups after G10 built (F.1 to F.28); F.28 merged (#40), O8 to deploy (2026-12-09)
+# Handoff: every phase built; the follow-ups after G10 built (F.1 to F.28); F.28 merged (#40), O8 deployed (D157)
 
 Phase 7 merged before its gate (michaelcrosato/my-3danimations#13, D103); G7 passed on run 2 on
 michaelcrosato/my-3danimations#14 (D107); Phase 8 merged on michaelcrosato/my-3danimations#15 (G8's commands, D111);
@@ -22,55 +22,44 @@ Worker and D1 (WP-F.28, D156, 0.66.0) on the branch `claude/wonderful-sagan-zsfx
 adversarial review of it confirmed (pairing codes, a stateless sign-in start, paging, deciding from a terminal), then
 the 60 that four rounds re-running each fix found (keys' shape, checking which key a code added, pages sized in bytes
 on named indexes, the checker's races and refusals, the hosted client's answers, the deploy guard's JSONC), merged as
-michaelcrosato/my-3danimations#40. This file is what the next session needs; the section just below is where it starts.
+michaelcrosato/my-3danimations#40; on 2026-12-09 O8 was deployed on 52in1's Cloudflare account (D157, 0.66.1). This
+file is what the next session needs; the section just below is where it starts.
 
-## The next session (2026-12-09): merge F.28, then O8 on Cloudflare
+## The next session (2026-12-09): after O8's deploy, the Dependabot alerts and the tester's report
 
-The owner moves this work to a Claude Code session that has git, GitHub and Cloudflare connected, to commit, push and
-merge it. Where it stands:
+O8 is deployed (D157, 0.66.1, from the branch `claude/o8-intake-on-cloudflare`): the Worker `m3a-intake` at
+https://m3a-intake.michael-crosato.workers.dev on 52in1's Cloudflare account, D1 `m3a-intake` with migration 0001,
+its three secrets, the Actions secrets `M3A_INTAKE_URL` and `M3A_INTAKE_CHECKER_TOKEN`; sign-in through the GitHub
+App `m3a-intake`, made by `tools/intake/github-app.ts` (its client secret piped from GitHub's API into wrangler); the
+check that leaves no rows passed; the owner signed in on the contributor page and paired a key. The owner delegated
+the technical calls to the session ("going forward, you need to make the decisions") and handles no secret: a
+session may, kept out of chat and out of every file but the owner's `~/.config/m3a/`.
 
-- **The branch** `claude/wonderful-sagan-zsfxgc`: six commits on main's 385e514 (#39's merge), 6f32d6a to this
-  handoff's, WP-F.28 (D156, 0.66.0) and its records; nothing deployed; pull request michaelcrosato/my-3danimations#40.
-  Checked in the cloud container (4 cores): T0 passes; T1 1,472 passed in 77.6 s; T2 40 of 41, the one
-  `three.e2e.ts:169` (WebGPU on SwiftShader's fallback adapter), which fails the same at main in a cloud container (the
-  follow-ups below); the Worker on workerd (`wrangler@4.151.2 dev --local`, nothing sent) through sign-in, pairing, the
-  day's cap of keys, submit, every list filter, the checker's moves, a decision, revoke, and the seven triggers'
-  refusals. CI's T0 and T1 are green on each push (its T2 runs on the pull request).
-- **What F.28 is:** CHANGELOG 0.66.0 says it in short, D156 at length: the Worker and its D1 schema
-  (`services/intake/`), the `hosted` client, the checker and the contributor page pointed at it, intake-deploy.yml,
-  the Supabase backend gone; then an adversarial review's 21 findings and the 60 that four rounds re-running each fix
-  found, each fixed with a test or a doc line.
-
-1. **Check it out and run the tiers:** `git fetch origin claude/wonderful-sagan-zsfxgc`, `git checkout
-   claude/wonderful-sagan-zsfxgc`, the SessionStart hook (or `npm ci` and `npm run fixtures -- fetch`), then `npm run
-   check`, `npm test` and `npm run e2e`.
-2. **The pull request** into `main`, as #39's: the template's four headings under `<!-- m3a-session -->`. What
-   changed: WP-F.28, from CHANGELOG 0.66.0. Verify output: WP-F.28's Verify and the tiers. Decisions made without an
-   answer: D156's design (the move is the owner's; the design, among it the pairing codes, the stateless sign-in, the
-   key's shape and no throttle on wrong keys, was made without an answer, to review). Version: 0.66.0 (`node
-   tools/version.ts --check`). Its CI adds T2, the full rate sweep and three r186. Then, in one commit on the branch,
-   its number in the records: PLAN.md §14's F.28 row (its commits), `docs/PROGRESS.md` (`F.28 (D156, #<n>)`) and this
-   file's opening paragraph (`merged as michaelcrosato/my-3danimations#<n>`). Squash-merge once CI is green: the only
-   method the repository allows, and it deletes the branch.
-3. **O8 on Cloudflare, the owner's calls first, each write to Cloudflare asked in chat before it is made:** which
-   account (52in1's, or another: the cloud session's connector reached an empty one); then `services/intake/README.md`,
-   "Deploying it", steps 1 to 10: the D1 database; the vars committed (`OWNER` as `github:<id>`, `GITHUB_CLIENT_ID`,
-   `PAGE_ORIGINS`, the `database_id`: intake-deploy.yml refuses a file without them); the GitHub OAuth app; the
-   Worker's secrets, piped in, never printed or committed; the Actions secrets; the contributor page; the queue's URL
-   in CONTRIBUTING.md. No account id goes in the repository (`CLOUDFLARE_ACCOUNT_ID` is an Actions secret). G9's
-   contract run on the deployed Worker (ci.yml dispatched with the gate `intake-contract`) leaves test rows, spends 8
-   of a contributor's 20 submissions a day and adopts one for a moment: a staging Worker of its own rules that out
-   (README step 6).
-4. **The owner's, outside the repository:** the repository's homepage, still https://my-3danimations-ten.vercel.app
-   (gone, D149; the showcase is https://52in1.com/lab/#/g/m3a), its description and topics; deleting the Supabase
-   project `m3a-intake`, which holds nothing (its organization also holds `bmbptv-records`, not m3a's, installed
-   through Vercel's marketplace, so removing that integration deletes both); the repository's stale Vercel deployment
-   records and environments, if the owner wants them gone.
-5. **Learned here:** workerd outlives `npx`'s kill and keeps answering on port 8787 over a deleted database (`E_STORE`
-   on every route): stop it (`pkill -f workerd`) before the next run. The pinned wrangler and the compatibility date
-   move together (a test holds both). Migration 0001 is applied nowhere yet: edit it in place until the first deploy,
-   then only add numbered files. Never run Playwright against 52in1.com; leave no branch, stash or pull request in
-   52in1's repository.
+- **On the owner's box** (`~/.config/m3a/`, mode 600, never printed): `intake.env` holds `M3A_INTAKE_URL`,
+  `M3A_INTAKE_CHECKER_TOKEN`, `M3A_INTAKE_OWNER_TOKEN` and the owner's agent's `M3A_CONTRIBUTOR_KEY` (load it with
+  `set -a; . ~/.config/m3a/intake.env; set +a`); `github-app.env` holds the app's client secret.
+- **Next, in order** (the owner's goal of 2026-12-09): the 11 Dependabot alerts on main (development scope:
+  cross-spawn, hono, @hono/node-server, minimatch), each moved to its patched version in a commit of its own (an npm
+  override where a parent pins it), T0, T1 and T2 green; then the tester's report ("Follow-ups recorded" below,
+  D154's final check), each defect fixed with a test as a WP; then the records.
+- **Deploys** stay by hand from the owner's box (`npx --yes wrangler@4.151.2 deploy --config
+  services/intake/wrangler.jsonc`, with `npm_config_ignore_scripts=true WRANGLER_SEND_METRICS=false`): no Cloudflare
+  API token in Actions, since the account also holds 52in1's production (D157).
+- **Done outside the repository (2026-12-09):** the repository's 239 Vercel deployment records (vercel[bot]'s) and its
+  `Preview` and `Production` environments (no secrets, no variables) deleted, at the owner's word. The owner's still:
+  the Supabase project `m3a-intake`, which no connector here reaches (the Supabase connector's one organization has no
+  projects, the Vercel connector's team no projects and no integrations): delete that project alone, never the
+  integration, which also holds `bmbptv-records`; the repository's homepage (the dead Vercel site), description and
+  topics.
+- **Learned here:** on the owner's box T2 runs with
+  `CHROMIUM_PATH=$HOME/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome` (build 1194 isn't there), and
+  `three.e2e.ts:169` fails there as in the cloud container while CI's T2 passes it: the local browser's, not three's.
+  Git has no identity there: commit as `Claude <noreply@anthropic.com>`, per commit. workerd outlives `npx`'s kill and
+  keeps answering on port 8787 over a deleted database (`E_STORE` on every route): stop it (`pkill -f workerd`) before
+  the next run. The pinned wrangler and the compatibility date move together (a test holds both). Never run
+  Playwright against 52in1.com; leave no branch, stash or pull request in 52in1's repository.
+  Cloudflare's API can answer a secret's PUT with a 500 (code 10013): it took it 20 s later. Making a GitHub App asks
+  for GitHub's sudo mode (the owner's GitHub Mobile or passkey): the one step of it a session can't do.
 
 ## The standing goal (the owner's)
 
@@ -292,7 +281,7 @@ none of their triggers has fired). Add `ultracode` to the goal to run its WPs in
 
 ## Next, in order
 
-0. **First:** F.28's pull request and merge, then O8 on Cloudflare (the next session's section above). The ask of
+0. **First:** the Dependabot alerts, then the tester's report (the next session's section above). The ask of
    2026-12-08 (above, D150 to D154): built; testers' reports come back as issues (`docs/TESTING.md`).
    The goal of 2026-10-27 (D147, D148): done on #36 and #37, the owner's asks posted on #37 once.
 1. Whatever the owner sends back: their verdict on Pick_Up_Basket (above), the batch's review file (`npx m3a review

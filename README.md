@@ -100,7 +100,7 @@ and supply chain an agent needs. Plug models that generate motion into a socket 
 | `spec/` | The motion format, the legend, the skeleton profile, recipes, graphs, actions and sims, the conformance vectors and kit |
 | [`library/`](library/README.md) | 11 licensed sets of clips with their catalogs, licenses, baselines and the registry index |
 | `apps/` | The gallery (the owner's ground station) and the labs |
-| `services/intake/` | The hosted intake queue: a Cloudflare Worker and its D1 database (not deployed yet) |
+| `services/intake/` | The hosted intake queue: a Cloudflare Worker and its D1 database, at https://m3a-intake.michael-crosato.workers.dev (D157) |
 | `tools/`, `bench/` | The repository's commands ([`AGENTS.md`](AGENTS.md) lists them) and the fresh-agent benchmark |
 | [`docs/TESTING.md`](docs/TESTING.md) | For the owner and testers: what to hand a testing agent, and where its report goes |
 | [`docs/MIGRATING.md`](docs/MIGRATING.md), [`spec/conformance/CERTIFYING.md`](spec/conformance/CERTIFYING.md) | For a repository adopting the package, or certifying its own implementation |
