@@ -6,7 +6,7 @@
 // over the library and the workshop, with the bounds on a recipe (its running length, steps, samples, the samples its
 // clip's keys are fitted to, and the list points its steps read at each sample) that compiling it needs.
 import { format, recipe, validate, validation, type Clip, type Rest } from "@m3a/core";
-import { LibraryError, tierOf, type SourceAbout, type Tier } from "@m3a/library";
+import { LibraryError, packHint, tierOf, type SourceAbout, type Tier } from "@m3a/library";
 import { ToolError, type LibraryAccess, type ToolContext } from "../registry/registry.ts";
 import { closest, quote } from "../registry/schema.ts";
 import { absolute, arg, call, count, oneLine } from "./common.ts";
@@ -198,9 +198,18 @@ export function suggestId(lib: LibraryAccess, id: string): string | undefined {
   return begins ?? pool.find((x) => nameOf(x) === near);
 }
 
-/** A library refusal as a tool's: an unknown clip or set (usage, naming the closest visible id), a tier the game hasn't
- *  opted in to (usage, naming the line to add to game.json), or a tampered file (an error). */
+/** A set an opt-in pack holds that this install lacks (`Library#missingPack`), said alike by every tool: that pack named,
+ *  as `packHint` adds it, and the opt-in too when the game's `tiers` leave the set's tier out (`instead`: what else the
+ *  caller may do then). */
+export const lacked = (set: string, tier: Tier, tiers: readonly Tier[], instead: string): string =>
+  `${set} is a ${tier} set this install lacks${tiers.includes(tier) ? "" : `, and this game opts into ${tiers.join(", ")}: opt in and add its pack, or ${instead}`}; ${packHint(tier)}`;
+
+/** A library refusal as a tool's: an unknown clip or set (usage, naming the closest visible id, or the pack that holds a
+ *  set this install lacks: lacked), a tier the game hasn't opted in to (usage, naming the line to add to game.json), or
+ *  a tampered file (an error). */
 export function refusal(err: LibraryError, id: string, lib?: LibraryAccess): ToolError {
+  const set = id.split("/")[0]!, apart = lib && id.includes("/") && (err.code === "E_NO_SET" || err.code === "E_NO_CLIP") ? lib.library.missingPack(set) : null;
+  if (apart) return new ToolError("E_NO_SET", lacked(set, apart, lib!.tiers, "use a clip from those tiers"), true);
   const said = err.message.replace(/^library: /, ""), near = lib && err.code !== "E_TIER" && err.code !== "E_TAMPERED" ? suggestId(lib, id) : undefined;
   const hint = near ? `; did you mean ${quote(near)}?` : "";
   if (err.code === "E_TAMPERED") return new ToolError(err.code, said);

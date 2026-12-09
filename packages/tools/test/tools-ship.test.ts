@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { nodeHost } from "../src/node.ts";
 import { libraryAccess } from "../src/node/library.ts";
 import { Registry, type Reply } from "../src/registry/index.ts";
-import { SHIP } from "../src/tools/index.ts";
+import { CHECK, FIND, SHIP } from "../src/tools/index.ts";
 import { exampleCwd, ROOT, runExamples } from "./helpers/surfaces.ts";
 import { workshopClip } from "./helpers/workshop.ts";
 
@@ -184,7 +184,8 @@ describe("ship", () => {
       // opted in to cc-by: the pack named (as the warning on top names it for the tier), not a did-you-mean; no block
       const opted = await call({ clips: [AKIMBO], tiers: ["cc0", "cc-by"] });
       expect([opted.status, opted.lines, block(opted)]).toEqual(["findings", [`warning: library: no cc-by set is installed: ${PACK}`, `fail ${AKIMBO}: STYLE100 is a cc-by set this install lacks; ${PACK}`], ""]);
-      expect(opted.next).toBe(`fix each failing line as it says (each names its fix), then \`license.check --clips '["${AKIMBO}"]' --tiers '["cc0","cc-by"]'\` again: it gives the credits block once it passes`);
+      // (the registry's own reply names the call as the API takes it, tools.call's two arguments)
+      expect(opted.next).toBe(`fix each failing line as it says (each names its fix), then \`license.check {"clips":["${AKIMBO}"],"tiers":["cc0","cc-by"]}\` again: it gives the credits block once it passes`);
       // not opted in: the opt-in too; a clip missing from a set this install has keeps its did-you-mean
       const cc0Only = await call({ clips: [AKIMBO, "QUATERNIUS_3D2DGE/Walk_Lop"] });
       expect([found(cc0Only), cc0Only.lines.at(-1), block(cc0Only)]).toEqual([["findings", [
@@ -198,6 +199,9 @@ describe("ship", () => {
       // what the install has passes, with its block
       const walk = await call({ clips: ["MESH2MOTION/Walk"] });
       expect([walk.status, walk.lines, block(walk)]).toEqual(["ok", ["Motion: CC0 clips from the m3a library; no credit is owed."], "Motion: CC0 clips from the m3a library; no credit is owed."]);
+      // the clip tools name that pack too, as license.check words it, not a did-you-mean (this game opts into cc0)
+      const clipTools = new Registry([...FIND, ...CHECK]), lacks = `STYLE100 is a cc-by set this install lacks, and this game opts into cc0: opt in and add its pack, or use a clip from those tiers; ${PACK}`;
+      for (const tool of ["describe", "metrics", "sheet"]) expect((await clipTools.call(tool, { clip: AKIMBO }, { host })).error, tool).toMatchObject({ code: "E_NO_SET", message: lacks });
     } finally {
       rm();
     }

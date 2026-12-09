@@ -9,10 +9,10 @@
 // named with that pack (its lock says which sets the others hold), not a did-you-mean. Only a check that passes gives
 // the credits block: a failed one's credits may be short of what the game owes.
 import type { Clip } from "@m3a/core";
-import { checkGame, checkSets, credited, creditsBlock, packHint, tierOf, TIERS, type Credit, type LicenseFinding, type LicenseReport, type Tier } from "@m3a/library";
+import { checkGame, checkSets, credited, creditsBlock, tierOf, TIERS, type Credit, type LicenseFinding, type LicenseReport, type Tier } from "@m3a/library";
 import { defineTool, ToolError, type ToolContext } from "../registry/registry.ts";
 import { didYouMean, quote } from "../registry/schema.ts";
-import { fits, libraryClips, namedBy, parts, readClip, suggestId } from "./clips.ts";
+import { fits, lacked as lackedBy, libraryClips, namedBy, parts, readClip, suggestId } from "./clips.ts";
 import { absolute, arg, call, capped, count, more, output, ROW_CHARS } from "./common.ts";
 
 /** A given id as a finding echoes it (D92): as given when it is a plain id of at most 60 characters, else JSON-quoted
@@ -78,7 +78,7 @@ export const licenseCheck = defineTool<{ clips?: string[]; tiers?: Tier[]; ships
     const own: (LicenseFinding & { i: number })[] = [], mine: Credit[] = [], end = clips?.length ?? 0, at = `this game opts into ${tiers.join(", ")}`;
     const fail = (where: string, message: string, i: number) => own.push({ level: "fail", where, message, i }), seen = new Set<Tier>(); // the tiers of what is checked
     // a set an opt-in pack holds that this install lacks: that pack named, and the opt-in too when the game hasn't made it
-    const lacked = (set: string, tier: Tier, instead: string) => `${set} is a ${tier} set this install lacks${tiers.includes(tier) ? "" : `, and ${at}: opt in and add its pack, or ${instead}`}; ${packHint(tier)}`;
+    const lacked = (set: string, tier: Tier, instead: string) => lackedBy(set, tier, tiers, instead);
     let r: LicenseReport, what: string, stray = false;
     if (a.set !== undefined) {
       const apart = a.set === "library" ? null : lib.library.missingPack(a.set);
