@@ -40,7 +40,7 @@ export const validate = defineTool<{ path?: string; text?: string; mode: "read" 
       data = JSON.parse(text);
     } catch (err) {
       const message = `not JSON: ${oneLine(err)}`;
-      return { verdict: `validate ${what}: FAIL, ${message}`, data: { ok: false, errors: [{ code: "E_JSON", severity: "error", message }], warnings: [] }, findings: true, next: "write the clip as JSON (spec/MOTION.md), then validate again" };
+      return { verdict: `validate ${what}: FAIL, ${message}`, data: { ok: false, errors: [{ code: "E_JSON", severity: "error", message }], warnings: [] }, findings: true, next: "write the clip as JSON (the verdict says where the parser stopped), then validate again" };
     }
     const r = validateData(data, { mode: a.mode }), count = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
     return {
@@ -48,7 +48,7 @@ export const validate = defineTool<{ path?: string; text?: string; mode: "read" 
       data: { ok: r.ok, errors: r.errors, warnings: r.warnings },
       lines: [...r.errors, ...r.warnings].flatMap((i) => validation.formatIssue(i).split("\n")),
       findings: !r.ok,
-      next: r.ok ? (r.warnings.length ? "a warning is baselined per clip with its reason, or fixed as its fix line says" : "the clip is valid; play it (MANUAL.md, Wire)") : "fix each error as its fix line says, then validate again",
+      next: r.ok ? (r.warnings.length ? "a warning is baselined per clip with its reason, or fixed as its fix line says" : "the clip is valid; play it (the manual's \"Wire: layers, events, root motion\")") : "fix each error as its fix line says, then validate again",
     };
   },
 });

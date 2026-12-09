@@ -18,7 +18,7 @@ export function validateSet(data: unknown, opts: ValidateOptions = {}): Result {
   const need = (name: string, type: "string" | "object") => {
     const v = data[name];
     const ok = type === "object" ? isObj(v) : typeof v === "string";
-    if (!ok) f.add("M2-E101", at(name), `"${name}" is ${v === undefined ? "missing" : `not ${type === "object" ? "an object" : "a string"}`}`, "spec/MOTION.md §9.1 lists the fields");
+    if (!ok) f.add("M2-E101", at(name), `"${name}" is ${v === undefined ? "missing" : `not ${type === "object" ? "an object" : "a string"}`}`, "a set's _set.json has set, title, format, legend, tier, content, sources, credit and producer");
     return ok;
   };
   if (need("set", "string") && !/^[A-Z0-9_]+$/.test(data.set as string)) f.add("M2-E102", at("set"), `set ${JSON.stringify(data.set)} is not upper case A-Z, 0-9 and _`);
@@ -32,7 +32,7 @@ export function validateSet(data: unknown, opts: ValidateOptions = {}): Result {
   if (need("content", "object")) {
     const c = data.content as Record<string, unknown>;
     if (typeof c.edition !== "string" || typeof c.importer !== "string") f.add("M2-E101", at("content"), "content is { edition, importer, sha256 }");
-    if (typeof c.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(c.sha256)) f.add("M2-E102", at("content.sha256"), "content.sha256 is 64 lower-case hex digits (spec/MOTION.md §9.2)");
+    if (typeof c.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(c.sha256)) f.add("M2-E102", at("content.sha256"), "content.sha256 is 64 lower-case hex digits: the SHA-256 content id of the set's clip files");
   }
   if (need("sources", "object")) {
     const s = data.sources as Record<string, unknown>;
@@ -44,8 +44,8 @@ export function validateSet(data: unknown, opts: ValidateOptions = {}): Result {
       }
       for (const k of ["label", "origin", "license", "url"]) if (typeof src[k] !== "string") f.add("M2-E101", at(`sources.${id}.${k}`), `sources.${id}.${k} is ${src[k] === undefined ? "missing" : "not a string"}`);
       for (const k of ["terms", "credit", "audit", "file", "rig"]) if (src[k] !== undefined && typeof src[k] !== "string") f.add("M2-E101", at(`sources.${id}.${k}`), `sources.${id}.${k} is not a string`);
-      if (!isObj(src.rest) || typeof src.rest.H0 !== "number") f.add("M2-E101", at(`sources.${id}.rest`), "a source carries its measured rest body (H0, the frames, the lengths, the shares)", "spec/MOTION.md §3.2");
-      else if (!(src.rest.H0 > 0) || !Number.isFinite(src.rest.H0)) f.add("M2-E101", at(`sources.${id}.rest.H0`), `rest.H0 ${src.rest.H0} is not a positive height`, "H0 is the pelvis's standing height in millimetres (spec/MOTION.md §3.2)");
+      if (!isObj(src.rest) || typeof src.rest.H0 !== "number") f.add("M2-E101", at(`sources.${id}.rest`), "a source carries its measured rest body (H0, the frames, the lengths, the shares)", "import measures it from the source's rest pose");
+      else if (!(src.rest.H0 > 0) || !Number.isFinite(src.rest.H0)) f.add("M2-E101", at(`sources.${id}.rest.H0`), `rest.H0 ${src.rest.H0} is not a positive height`, "H0 is the pelvis's standing height in millimetres");
     }
   }
   need("credit", "string");

@@ -17,6 +17,7 @@ import { format, recipe as recipes, serialize, validate, validation, type Clip, 
 import { capturedSpeed, catalogRow, LibraryError, measureClipFacts, ROW_BUDGET, tagConflicts, tierOf, type Library, type Tier, type Tokens } from "@m3a/library";
 import { checks, describe, metrics } from "@m3a/sensors";
 import { contentHash, IntakeError, MAX_BYTES, motionHash, STATES, type IntakeStore, type Kind, type Submission } from "../intake/index.ts";
+import { REPOSITORY, repositoryFile } from "../intake/types.ts";
 import { defineTool, ToolError, type LibraryAccess, type Tool, type ToolContext } from "../registry/registry.ts";
 import { allowlisted } from "../sources/deliver.ts";
 import { restFor } from "./clips.ts";
@@ -299,7 +300,7 @@ export function clipGates(i: GateInput): Gate[] {
   const out = [gate("schema", schema)];
   if (schema.length) return out;
   const R = i.rest!, budgets: string[] = [], bytes = new TextEncoder().encode(serialize(c)).length, row = catalogRow(c, i.tokens), n = (i.tokens ?? ((t: string) => Math.ceil(t.length / 2)))(row);
-  if (bytes > MAX_BYTES) budgets.push(`the clip is ${bytes} bytes, over the ${MAX_BYTES} a submission takes: split it (spec/MOTION.md §8)`);
+  if (bytes > MAX_BYTES) budgets.push(`the clip is ${bytes} bytes, over the ${MAX_BYTES} a submission takes: split it`);
   if (n > ROW_BUDGET) budgets.push(`its catalog row is ${n} tokens, past ${ROW_BUDGET} even with its description cut: shorten its tags or name`);
   try {
     boundHolds({ ...c, contacts: c.contacts ?? measureClipFacts(c, R).contacts }, "it");
@@ -493,7 +494,7 @@ export const LOCAL_ONLY = "in .cache/intake/: no one else sees it";
 /** How a submission kept in the local store reaches the owner: an issue on the repository with the clip attached, or the
  *  hosted queue (O8, D157) with a contributor key; CONTRIBUTING.md, which says how a key is paired, is named by its URL,
  *  since an installed package has no copy. */
-export const SEND_ON = "to send it to the owner, attach the clip to an issue at https://github.com/michaelcrosato/my-3danimations/issues, or submit it again with M3A_INTAKE_URL and a contributor key paired to your GitHub account as M3A_CONTRIBUTOR_KEY (the hosted queue: https://github.com/michaelcrosato/my-3danimations/blob/main/CONTRIBUTING.md#where-the-queue-is)";
+export const SEND_ON = `to send it to the owner, attach the clip to an issue at ${REPOSITORY}/issues, or submit it again with M3A_INTAKE_URL and a contributor key paired to your GitHub account as M3A_CONTRIBUTOR_KEY (the hosted queue: ${repositoryFile("CONTRIBUTING.md")}, "Where the queue is")`;
 
 /** `library submit <clip | recipe>`: the clip read (its intake record set aside) and given the intake's provenance, who
  *  or what made it from --by or the record (refused with neither: the format requires it), the local gates run, and

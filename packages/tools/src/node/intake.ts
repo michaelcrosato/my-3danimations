@@ -16,6 +16,7 @@ import { parseClip, type Clip } from "@m3a/core";
 import { setFiles, TIERS, type LibraryLock } from "@m3a/library";
 import { defaultSets, openLibrary } from "@m3a/library/node";
 import { DOCS, IntakeError, hostedStore, localStore, type IntakeStore, type ReviewHost, type StoreFiles } from "../intake/index.ts";
+import { repositoryFile } from "../intake/types.ts";
 import { errno, lockAt, under, writeAtomic } from "./files.ts";
 
 /** Where the local intake store keeps its records, under the working directory. */
@@ -59,7 +60,7 @@ export function nodeContributor(cwd: string, env: NodeJS.ProcessEnv = process.en
   const url = env.M3A_INTAKE_URL?.trim(), key = env.M3A_CONTRIBUTOR_KEY?.trim();
   if (url && key) return { store: hostedStore({ url, key }), today };
   const missing = CONTRIBUTOR_ENV.filter((k) => !env[k]?.trim());
-  if (missing.length < CONTRIBUTOR_ENV.length) throw new IntakeError("E_KEY", `the hosted store is half linked: ${missing.join(", ")} missing; set ${CONTRIBUTOR_ENV.join(", ")} to send to the hosted queue (CONTRIBUTING.md, "Where the queue is"), or unset the hosted settings to use the local one`);
+  if (missing.length < CONTRIBUTOR_ENV.length) throw new IntakeError("E_KEY", `the hosted store is half linked: ${missing.join(", ")} missing; set ${CONTRIBUTOR_ENV.join(", ")} to send to the hosted queue (${repositoryFile("CONTRIBUTING.md")}, "Where the queue is"), or unset the hosted settings to use the local one`);
   const dir = under(resolve(cwd), INTAKE_DIR, "keep .cache/intake/ in the working directory");
   return { store: localStore({ files: intakeFiles(dir), role: "contributor", id: env.M3A_CONTRIBUTOR?.trim() || "local", today }), today };
 }
@@ -108,7 +109,7 @@ export function nodeReviewHost(cwd: string, opts: ReviewHostOptions = {}): Revie
   const url = env.M3A_INTAKE_URL?.trim(), token = env.M3A_INTAKE_OWNER_TOKEN?.trim();
   if (token && !url) throw new IntakeError("E_KEY", `the hosted store is half linked for the owner: M3A_INTAKE_URL missing; set ${OWNER_ENV.join(", ")} to review the hosted queue, or unset M3A_INTAKE_OWNER_TOKEN to review the local one`);
   const local = () => localStore({ files: intakeFiles(under(base, INTAKE_DIR, "keep .cache/intake/ in the working directory")), role: "owner", id: by, today });
-  const note = "M3A_INTAKE_URL is set without M3A_INTAKE_OWNER_TOKEN, so this is the local queue under .cache/intake/: set M3A_INTAKE_OWNER_TOKEN (the owner's token, services/intake/README.md) to review the hosted one";
+  const note = `M3A_INTAKE_URL is set without M3A_INTAKE_OWNER_TOKEN, so this is the local queue under .cache/intake/: set M3A_INTAKE_OWNER_TOKEN (the owner's token, ${repositoryFile("services/intake/README.md")}) to review the hosted one`;
   const store: IntakeStore = url && token ? hostedStore({ url, token, setting: "M3A_INTAKE_OWNER_TOKEN", ...(opts.fetch ? { fetch: opts.fetch } : {}) }) : url ? { ...local(), note } : local();
   const library = openLibrary({ dir: checkout ? sets : defaultSets(), tiers: TIERS, packs: {}, warn: () => {} });
   return {

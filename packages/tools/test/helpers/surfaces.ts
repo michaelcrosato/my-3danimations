@@ -5,8 +5,11 @@
 // exit code), MCP (structuredContent valid against replySchema, isError; tools/list without outputSchema) and the
 // console handle; the CLI's and MCP's text each its reply as render() writes it; and each call its next names (in
 // backticks) runs as written there: the CLI's parsed as the m3a command parses it (common.ts call), MCP's and the API's
-// read as a tool and its arguments in JSON, each within its tool's schema. Four calls an example, where WP-7.1's sweep
-// makes eight: its own suite proves the verbose rendering.
+// read as a tool and its arguments in JSON, each within its tool's schema; and each text it carries cites only what an
+// install carries (unshipped: the manual, by a section it has). Four calls an example, where WP-7.1's sweep makes
+// eight: its own suite proves the verbose rendering.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { expect, it } from "vitest";
 import { commandLine, help, parseCall, runCli, writtenBy } from "../../src/cli.ts";
@@ -15,7 +18,7 @@ import { nodeHost } from "../../src/node.ts";
 import { nodeContributor, nodeReviewHost } from "../../src/node/intake.ts";
 import { check, consoleHandle, describeTool, EXIT, memoryStore, Registry, render, replySchema, type Reply, type Tool } from "../../src/registry/index.ts";
 import { tools } from "../../src/tools/index.ts";
-import { exampleCwd } from "./cwd.ts";
+import { exampleCwd, ROOT } from "./cwd.ts";
 
 export { exampleCwd, ROOT, SEED } from "./cwd.ts";
 
@@ -54,6 +57,26 @@ export function words(line: string): string[] {
   }
   if (w !== null) out.push(w);
   return out;
+}
+
+/** The manual's sections by their headings: what a reply's `the manual's "<section>"` names. */
+const SECTIONS = new Set([...readFileSync(join(ROOT, "packages/tools/MANUAL.md"), "utf8").matchAll(/^## (.+)$/gm)].map((m) => m[1]!));
+/** The documents an install carries that a reply may name: @m3a/tools's manual and skill (its package.json "files"). */
+export const SHIPPED_DOCS: readonly string[] = ["MANUAL.md", "SKILL.md", "skills/m3a/SKILL.md"];
+
+/** What a text cites that an install doesn't carry (D154's final check: replies citing spec/MOTION.md and
+ *  spec/RECIPE.md): each Markdown file it names outside a URL but SHIPPED_DOCS (a repository's document goes by its URL,
+ *  intake/types.ts repositoryFile), and each `the manual's "<section>"` the manual has no heading for. */
+export function unshipped(text: string): string[] {
+  const files = [...text.replace(/https?:\/\/\S+/g, "").matchAll(/(?<![\w./-])(?:[\w.-]+\/)*[\w-]+\.md\b/g)].map((m) => m[0]);
+  const sections = [...text.matchAll(/the manual's "([^"]+)"/g)].map((m) => m[1]!).filter((s) => !SECTIONS.has(s));
+  return [...files.filter((f) => !SHIPPED_DOCS.includes(f)), ...sections.map((s) => `the manual's "${s}"`)];
+}
+
+/** Every text a reply carries: its verdict, lines, error and next, and each string in its data. */
+export function replyTexts(r: Reply): string[] {
+  const strings = (v: unknown): string[] => (typeof v === "string" ? [v] : v !== null && typeof v === "object" ? Object.values(v).flatMap(strings) : []);
+  return [r.verdict, ...r.lines, r.error?.message ?? "", r.next, ...strings(r.data)];
 }
 
 /** Each call `next` (or a refusal's text) names, in backticks: its tool and the arguments the m3a command parses from
@@ -157,7 +180,9 @@ export function runExamples(group: readonly Tool[]): void {
           // a value it leaves to the caller says where it comes from (`<its license>`, `<the clip's JSON>`), never a bare
           // word no caller can fill (the tester's `<script>` and `<copy>`); a WORKSHOP copy's <Name> is the caller's own
           expect(cli.next.match(/<\w+>/g)?.filter((p) => p !== "<Name>") ?? [], cli.next).toEqual([]);
-          const m =((await mcpServer(reg, { host }).handle({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: mcpName(t.name), arguments: args, _meta: META } })) as { result: Record<string, unknown> }).result;
+          // it cites what an install carries: the manual by a section it has, never the repository's spec/ or docs/
+          expect(replyTexts(cli).flatMap(unshipped), cli.verdict).toEqual([]);
+          const m = ((await mcpServer(reg, { host }).handle({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: mcpName(t.name), arguments: args, _meta: META } })) as { result: Record<string, unknown> }).result;
           expect([m.structuredContent, m.isError]).toEqual([mcp, api.status === "usage" || api.status === "error"]);
           expect(ajv.validate(replySchema(t.output), m.structuredContent), ajv.errorsText()).toBe(true);
           expect((m.content as { text: string }[])[0]!.text).toBe(render(mcp, { verbose, more: "call again with verbose: true" }));

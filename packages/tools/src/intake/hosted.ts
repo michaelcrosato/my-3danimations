@@ -7,7 +7,7 @@
 // no refusal quotes the key or the token, whatever the server said: a 401 or 403 quotes only the Worker's own coded
 // words, and any other answer is quoted with the key or token taken out, in any case and however it was escaped.
 import { motionOfText } from "./hash.ts";
-import { IntakeError, STATES, VERDICTS, checkInput, isHash, isSubmissionId, type IntakeStore, type ListFilter, type State, type Submission } from "./types.ts";
+import { IntakeError, STATES, VERDICTS, checkInput, isHash, isSubmissionId, repositoryFile, type IntakeStore, type ListFilter, type State, type Submission } from "./types.ts";
 
 /** How the hosted store is reached: the Worker's URL; the caller's contributor key (a contributor) or token (the
  *  checker's, the owner's, or a signed-in session's; neither for anonymous); the setting the key or token came from,
@@ -177,7 +177,7 @@ export function hostedStore(opts: HostedOptions): IntakeStore {
     backend: "hosted",
     async submit(input) {
       checkInput(input);
-      if (!o.key) throw new IntakeError("E_KEY", "submitting takes a contributor key: sign in once on the gallery's contributor page to add one (CONTRIBUTING.md)");
+      if (!o.key) throw new IntakeError("E_KEY", `submitting takes a contributor key: sign in once on the gallery's contributor page to add one (${repositoryFile("CONTRIBUTING.md")})`);
       return submissionIn(await post<{ submission?: unknown }>("/submit", { kind: input.kind, text: input.text, improves: input.improves ?? null, motion: motionOfText(input.kind, input.text) }));
     },
     async get(id) {

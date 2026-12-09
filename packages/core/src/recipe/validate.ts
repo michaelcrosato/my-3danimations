@@ -67,7 +67,7 @@ const maskOf: Check = (v) => {
   return "group names or { field: weight }";
 };
 const path: Check = (v) => (Array.isArray(v) && v.length > 0 && v.every((p) => Array.isArray(p) && p.length === 4 && p.every(isNum) && (p[0] as number) >= 0) && rising(v) ? null : "[[t, forward, right, up], …] in s and mm, t rising");
-const eventList: Check = (v) => (Array.isArray(v) && v.length > 0 && v.every((e) => e && typeof e === "object" && isNum((e as { t: unknown }).t) && typeof (e as { name: unknown }).name === "string" && /^[a-z][a-z0-9_-]*$/.test((e as { name: string }).name)) ? null : "[{ t, name }, …] (a name: lower-case letters, digits, _ and -, as a clip's events, MOTION.md §7.2)");
+const eventList: Check = (v) => (Array.isArray(v) && v.length > 0 && v.every((e) => e && typeof e === "object" && isNum((e as { t: unknown }).t) && typeof (e as { name: unknown }).name === "string" && /^[a-z][a-z0-9_-]*$/.test((e as { name: string }).name)) ? null : "[{ t, name }, …] (a name: lower-case letters, digits, _ and -, as a clip's events)");
 const contactsAdd: Check = (v) => (v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length > 0 && Object.entries(v).every(([end, iv]) => ["footL", "footR", "handL", "handR"].includes(end) && Array.isArray(iv) && iv.every((p) => Array.isArray(p) && p.length === 2 && isNum(p[0]) && isNum(p[1]) && p[0] >= 0 && p[1] > p[0]))) ? null : "{ footL | footR | handL | handR: [[from, to], …] }";
 
 /** What a needed field is, for R-E003's fix. */
@@ -152,7 +152,7 @@ export function validateRecipe(r: unknown): RecipeIssue[] {
       const near = typeof s.op === "string" ? nearest(s.op, Object.keys(OPS)) : undefined;
       out.push({ code: "R-E002", step: at, field: "op", message: `no operation ${JSON.stringify(s.op)}`, fix: near ? `did you mean "${near}"?` : `one of ${Object.keys(OPS).join(", ")}` });
     } else {
-      for (const f of spec.needs) if (s[f] === undefined) out.push({ code: "R-E003", step: at, field: f, message: `${s.op} needs ${f}`, fix: `add "${f}" (${FIELD_HELP[f] ?? "see spec/RECIPE.md §2"})` });
+      for (const f of spec.needs) if (s[f] === undefined) out.push({ code: "R-E003", step: at, field: f, message: `${s.op} needs ${f}`, fix: `add "${f}" (${FIELD_HELP[f] ?? "the manual's \"Make: recipes and edits\" shows each step"})` });
       if (spec.oneOf && spec.oneOf.filter((f) => s[f] !== undefined).length !== 1) out.push({ code: "R-E003", step: at, message: `${s.op} takes exactly one of ${spec.oneOf.join(", ")}`, fix: `keep one of ${spec.oneOf.join(", ")}` });
       if (s.op === "pose") poseParts(s, at, out);
       for (const [f, v] of Object.entries(s)) {
