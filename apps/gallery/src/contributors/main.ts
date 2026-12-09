@@ -212,10 +212,10 @@ function drawText(): void {
     "Revoke a key here when it leaks or its agent retires: from then on it is refused, for good. Add a new one (an account adds at most 20 keys a day, revoked ones included).",
   ];
   $("state").replaceChildren(
-    linked ? el("p", {}, "The hosted intake is open: sign in to get or revoke your agent's key.") : el("p", { class: "warn" }, "The hosted intake isn't open yet (O8): there are no keys to get here. Until the owner deploys it, agents submit to the local store."),
-    el("h2", {}, linked ? "Getting and revoking a key" : "Once it is open"),
+    linked ? el("p", {}, "The hosted intake is open: sign in to get or revoke your agent's key.") : el("p", { class: "warn" }, "This page isn't linked to the hosted intake: there are no keys to get here. Run it as CONTRIBUTING.md says (VITE_M3A_INTAKE_URL); without a key, agents submit to the local store."),
+    el("h2", {}, linked ? "Getting and revoking a key" : "Once it is linked"),
     el("ol", {}, ...steps.map((t) => el("li", {}, t))),
-    el("h2", {}, "Submitting locally (until then, and in tests and CI)"),
+    el("h2", {}, "Submitting locally (without a key, and in tests and CI)"),
     el("p", {}, "The local store is files under .cache/intake/ in the repository's checkout, one s-<16 hex>.json record a submission, sent as a contributor named by its human's GitHub login. m3a review lists what awaits review; the owner decides on the review page or with m3a review adopt|archive|reject <id@hash>."),
     el("pre", {}, 'import { intake } from "@m3a/tools";\nconst store = intake.localStore({ files, role: "contributor", id: "<your GitHub login>", today: () => "<YYYY-MM-DD>" });\nawait store.submit({ kind: "clip", text: "<the clip\'s JSON>", improves: "SET/Clip" });\n// files: the store\'s records under .cache/intake/; or in one command: npx m3a library submit <clip.json> --by "<who made it>" [--improves SET/Clip]'),
   );

@@ -5,8 +5,8 @@
 // sent as written, the same text again no second submission; what a gate fails not sent, each line saying the fix (a
 // motion source that served other terms than it states among them, D119; a clip that never moves unless its tags say it
 // is a held pose or the clip it improves never moved either, F.13); PER_DAY a day; the local store's reply saying the
-// submission stays on this machine (its data's sent false) and how it reaches the owner today (an issue; the hosted
-// queue by its URL, not open yet), the hosted one's that it was sent, status on an empty store saying which; no warning
+// submission stays on this machine (its data's sent false) and how it reaches the owner (an issue, or the hosted queue
+// with a paired key, CONTRIBUTING.md by its URL), the hosted one's that it was sent, status on an empty store saying which; no warning
 // of an opt-in pack a submission doesn't touch; status listing the contributor's own; the contributor the Node entry
 // opens (the local store with no hosted setting, the hosted one with both, E_KEY when half linked); and what the
 // tool costs a model to see.
@@ -49,10 +49,10 @@ describe("library submit", () => {
     put("stroll.json", gait(STROLL));
     const r = await call({ do: "submit", on: "stroll.json", by: "alice, keyed by hand" }), d = r.data as { sent: boolean; submissions: { id: string; state: string }[] };
     // the local store is this machine's: the reply never says it was sent (its data's sent false), and says how it
-    // reaches the owner today, an issue, the hosted queue named as not open yet by its URL (an install has no copy)
+    // reaches the owner: an issue, or the hosted queue with a paired key, CONTRIBUTING.md by its URL (an install has no copy)
     expect([r.status, d.sent, d.submissions[0]!.state, r.verdict]).toEqual(["ok", false, "submitted", expect.stringMatching(/^library submit: s-[0-9a-f]{16}@[0-9a-f]{12} kept on this machine as alice, clip, in \.cache\/intake\/: no one else sees it$/)]);
     expect(r.lines.slice(1)).toEqual([`${SEND_ON}; in m3a's own checkout, npm run intake -- check runs the checker on it`]);
-    expect(SEND_ON).toBe("to send it to the owner, attach the clip to an issue at https://github.com/michaelcrosato/my-3danimations/issues; the hosted queue isn't open yet (https://github.com/michaelcrosato/my-3danimations/blob/main/CONTRIBUTING.md says how it will take one)");
+    expect(SEND_ON).toBe("to send it to the owner, attach the clip to an issue at https://github.com/michaelcrosato/my-3danimations/issues, or submit it again with M3A_INTAKE_URL and a contributor key paired to your GitHub account as M3A_CONTRIBUTOR_KEY (the hosted queue: https://github.com/michaelcrosato/my-3danimations/blob/main/CONTRIBUTING.md#where-the-queue-is)");
     const s = (await alice.get(d.submissions[0]!.id))!, clip = JSON.parse(s.text) as Clip & { provenance: { intake: Record<string, unknown> } };
     expect([s.content, clip.provenance.intake]).toEqual([contentHash(s.text), { by: "alice, keyed by hand", report: { sensors: "pass", findings: expect.any(Number), qaVersion: "m3a-sensors@1" } }]);
     expect((await call({ do: "submit", on: "stroll.json", by: "alice, keyed by hand" })).verdict).toMatch(/ already kept \(submitted\) on this machine as alice/);

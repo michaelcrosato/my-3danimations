@@ -486,10 +486,10 @@ function packsUnneeded(lib: LibraryAccess, clip: unknown, improves: string | und
 
 /** Where the local store keeps a submission: on this machine, where nothing sends it on. */
 export const LOCAL_ONLY = "in .cache/intake/: no one else sees it";
-/** How a submission kept in the local store reaches the owner today: an issue on the repository with the clip attached.
- *  The hosted queue isn't open until the owner links it (O8); CONTRIBUTING.md is named by its URL, since an installed
- *  package has no copy. */
-export const SEND_ON = "to send it to the owner, attach the clip to an issue at https://github.com/michaelcrosato/my-3danimations/issues; the hosted queue isn't open yet (https://github.com/michaelcrosato/my-3danimations/blob/main/CONTRIBUTING.md says how it will take one)";
+/** How a submission kept in the local store reaches the owner: an issue on the repository with the clip attached, or the
+ *  hosted queue (O8, D157) with a contributor key; CONTRIBUTING.md, which says how a key is paired, is named by its URL,
+ *  since an installed package has no copy. */
+export const SEND_ON = "to send it to the owner, attach the clip to an issue at https://github.com/michaelcrosato/my-3danimations/issues, or submit it again with M3A_INTAKE_URL and a contributor key paired to your GitHub account as M3A_CONTRIBUTOR_KEY (the hosted queue: https://github.com/michaelcrosato/my-3danimations/blob/main/CONTRIBUTING.md#where-the-queue-is)";
 
 /** `library submit <clip | recipe>`: the clip read (its intake record set aside) and given the intake's provenance, who
  *  or what made it from --by or the record (refused with neither: the format requires it), the local gates run, and

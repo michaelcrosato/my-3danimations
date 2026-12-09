@@ -1,6 +1,6 @@
 // The `local` IntakeStore backend (PLAN.md §5.9, WP-8.2a): one JSON record a submission (`<id>.json`), kept through a
 // StoreFiles (the Node entry's are files under .cache/intake/, written atomically, behind a lock file), used by tests,
-// CI, the benchmark and every WP until O8's hosted queue is deployed. It holds itself to the same roles as the hosted
+// CI, the benchmark and `m3a library submit` without a contributor key (O8's hosted queue takes one). It holds itself to the same roles as the hosted
 // store's Worker: the role is the store's, given when it is opened, never read from a record or a name.
 // Dates come from the clock it is given; nothing it hashes reads one.
 import { contentHash, motionOfText, submissionId } from "./hash.ts";

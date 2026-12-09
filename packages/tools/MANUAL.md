@@ -365,7 +365,7 @@ mine.clip("MOCAP/Wave_Short").tier;                               // "local"
 ## Grow: contribute to the library
 
 `m3a library submit <clip> --by "<who made it>"` sends a clip (compiled: a recipe takes no `--by`) to the intake queue
-(`.cache/intake/` until the hosted one opens); `m3a library status [<id>]` lists yours: `submitted`, then `bounced`
+(`.cache/intake/` without a paired contributor key); `m3a library status [<id>]` lists yours: `submitted`, then `bounced`
 (with the fix) or `awaiting review`: the owner adopts each. It is `CC0-1.0`, or keeps the license and credit of the
 CC BY or CMU clip it derives from; its provenance gives its method and tool (`recipe.compile` writes them), who made it
 (`--by`: an agent with its human), a model's prompt (`--prompt`) and a learned motion model's training-data
