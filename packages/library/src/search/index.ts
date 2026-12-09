@@ -3,9 +3,10 @@
 // tags, its name and its description, through a vocabulary of concepts (moving, fighting, reacting, working, gesturing,
 // resting) and the idioms that mean one thing, the moment's verb and rare words counting most; numeric filters
 // (`speed>1.5` in m/s on a body with 0.95 m hips, `dur<2`), `loop` and `once`, `set:`, `tier:` and `tag:`. It answers
-// with at most 40 short rows, the core list's clips (the 40 or so a game usually needs) first among equals, and a
-// `next` hint: the nearest tags when nothing matches (not an error), a closer match in a tier the game hasn't opted
-// into, and the CMU ledger's takes when the library has nothing close.
+// with at most 40 short rows, among equals the plain motion the query names first (the clip whose tags, then name, it
+// accounts for: Walk before a strafe tagged walk) and then the core list's clips (the 40 or so a game usually needs),
+// and a `next` hint: the nearest tags when nothing matches (not an error), a closer match in a tier the game hasn't
+// opted into, and the CMU ledger's takes when the library has nothing close.
 import type { CatalogRow, Tier } from "../load/index.ts";
 
 /** A catalog row with its set's tier. */
@@ -253,22 +254,49 @@ const passes = (it: SearchItem, f: Filter): boolean => {
   return f.op === "<" ? v < f.value : f.op === "<=" ? v <= f.value : f.op === ">" ? v > f.value : f.op === ">=" ? v >= f.value : v === f.value;
 };
 
-/** An item's words by where they come from: tags weigh most, then its name, then its description. */
+/** An item's words by where they come from: tags weigh most, then its name, then its description; and the words of its
+ *  tags and of its name that say what it does (focus reads them). */
 interface Indexed {
   it: SearchItem;
   tags: Set<string>;
   name: Set<string>;
   desc: Set<string>;
+  does: { tags: string[]; name: string[] };
 }
+/** Words in a clip's tags or name that say how it is cut, carried or grouped, not what it does: the filters' `loop` and
+ *  `once`, `fwd` (forward, a gait's own way, as STOP has it), its travel carried or not (`RM`, root-motion, inplace), and
+ *  `emote`, a game's word for a clip its other tags name (a dance, a cheer, a shake of the head). */
+const UNSAID = new Set(["loop", "once", "fwd", "rm", "root-motion", "inplace", "emote"]);
+/** Of a clip's tags or name's words, those that say what it does, stemmed: not stop words, particles, UNSAID's or a
+ *  take's marks (a number or a lone letter: Death01's 01, Turn_Left_90's 90, Idle_A's A). */
+const doing = (words: readonly string[]): string[] => [...new Set(words.map((w) => w.replace(/\d+/g, "")).filter((w) => !STOP.has(w)).map(stem))].filter((w) => w.length > 1 && !AFTER.has(w) && !UNSAID.has(w));
 const cache = new WeakMap<readonly SearchItem[], Indexed[]>();
 function index(items: readonly SearchItem[]): Indexed[] {
   let ix = cache.get(items);
   if (!ix) {
-    ix = items.map((it) => ({ it, tags: new Set(it.tags.map(stem)), name: new Set(wordsOf(it.id.split("/")[1] ?? it.id).map(stem)), desc: new Set(wordsOf(it.desc).filter((w) => !STOP.has(w)).map(stem)) }));
+    ix = items.map((it) => {
+      const name = wordsOf(it.id.split("/")[1] ?? it.id);
+      return { it, tags: new Set(it.tags.map(stem)), name: new Set(name.map(stem)), desc: new Set(wordsOf(it.desc).filter((w) => !STOP.has(w)).map(stem)), does: { tags: doing(it.tags), name: doing(name) } };
+    });
     cache.set(items, ix);
   }
   return ix;
 }
+/** Each stemmed word of the vocabulary: the concepts it is in, said or the library's. */
+const IN = new Map<string, Set<number>>();
+for (const [i, c] of CONCEPTS.entries()) for (const w of `${c.say} ${c.lib}`.split(" ").map(stem)) IN.set(w, (IN.get(w) ?? new Set()).add(i));
+/** Whether a word said answers a word a clip is known by: the same word, or one the vocabulary puts in a concept with it
+ *  ("slash" answers attack, "jog" run, "crouch" stealth). */
+const answers = (w: string, known: string) => w === known || [...(IN.get(w) ?? [])].some((c) => IN.get(known)?.has(c));
+/** The share of the words that the query's words answer (0 for none). */
+const share = (known: readonly string[], words: readonly string[]) => (known.length ? known.filter((k) => words.some((w) => answers(w, k))).length / known.length : 0);
+/**
+ * How much of a clip the query accounts for: the share of its tags the query's words answer, then of its name's words,
+ * each 1 for the plain motion the query names (Walk for "walk", Sword_Attack for "sword slash") and less for a clip that
+ * is more than that (a strafe or a turn tagged walk, a sword's block); clips the words answer alike rank by it. Tags
+ * come first, as the catalogs write them alike; a name's words then part the walks (Walk before Walk_Backwards).
+ */
+const focus = (x: Indexed, words: readonly string[]): readonly [number, number] => [share(x.does.tags, words), share(x.does.name, words)];
 /** How well one item answers one word: its tags 3, name 2.5, description 1; through a synonym 0.7 of that for the
  *  concept's first library word ("cut" is a sword's), 0.5 for its others (an attack's). */
 function wordScore(x: Indexed, w: string): number {
@@ -280,8 +308,8 @@ function wordScore(x: Indexed, w: string): number {
 }
 /** Scores every item for the query's words: each word's best match times how rare the word is (the first word, the
  *  moment's verb, half again: "sneaks past a guard" is a sneak), and a third more for an item that answers every word. */
-function scored(ix: Indexed[], words: string[]): Map<SearchItem, number> {
-  const out = new Map<SearchItem, number>(), n = ix.length;
+function scored(ix: Indexed[], words: string[]): Map<Indexed, number> {
+  const out = new Map<Indexed, number>(), n = ix.length;
   const idf = words.map((w) => {
     const df = ix.filter((x) => wordScore(x, w) > 0).length;
     return 1 + Math.log((n + 1) / (df + 1));
@@ -293,7 +321,7 @@ function scored(ix: Indexed[], words: string[]): Map<SearchItem, number> {
       if (v === 0) all = false;
       s += v * idf[i]! * (i === 0 ? 1.5 : 1);
     });
-    if (s > 0) out.set(x.it, all && words.length > 1 ? s * 1.3 : s);
+    if (s > 0) out.set(x, all && words.length > 1 ? s * 1.3 : s);
   }
   return out;
 }
@@ -312,8 +340,10 @@ const edit = (a: string, b: string): number => {
 export function search(items: readonly SearchItem[], query: string, opts: SearchOptions = {}): SearchResult {
   const tiers = opts.tiers ?? ["cc0"], limit = Math.max(1, Math.min(40, opts.limit ?? 10)), { words, filters } = parseQuery(query);
   const ix = index(items), ok = (it: SearchItem) => filters.every((f) => passes(it, f));
-  const scores = words.length ? scored(ix, words) : new Map(ix.map((x) => [x.it, CORE.includes(x.it.id) ? 1 : 0.1]));
-  const ranked = [...scores].filter(([it]) => ok(it)).sort((a, b) => b[1] - a[1] || (CORE.includes(a[0].id) ? -1 : 0) - (CORE.includes(b[0].id) ? -1 : 0) || (a[0].id < b[0].id ? -1 : 1));
+  const scores = words.length ? scored(ix, words) : new Map(ix.map((x) => [x, CORE.includes(x.it.id) ? 1 : 0.1]));
+  // best first; among equals the plainest (its focus: tags, then name), then the core list's, then by id
+  const ranked = [...scores].filter(([x]) => ok(x.it)).map(([x, s]) => [x.it, s, focus(x, words)] as const)
+    .sort((a, b) => b[1] - a[1] || b[2][0] - a[2][0] || b[2][1] - a[2][1] || (CORE.includes(a[0].id) ? -1 : 0) - (CORE.includes(b[0].id) ? -1 : 0) || (a[0].id < b[0].id ? -1 : 1));
   const mine = ranked.filter(([it]) => tiers.includes(it.tier)), other = ranked.find(([it]) => !tiers.includes(it.tier));
   const rows = mine.slice(0, limit).map(([it, s]): SearchHit => ({ id: it.id, tier: it.tier, dur: it.dur, loop: it.loop, speed: mps(it.speed), tags: it.tags, desc: it.desc.length > 90 ? `${it.desc.slice(0, 87)}...` : it.desc, score: Math.round(s * 10) / 10, ...(CORE.includes(it.id) ? { core: true as const } : {}) }));
   const notes: string[] = [];

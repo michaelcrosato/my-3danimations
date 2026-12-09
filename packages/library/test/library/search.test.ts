@@ -1,7 +1,8 @@
 // Search (WP-5.5): for 40 game moments put in words, a fitting clip is in the top 5 for at least 32, and for 10 held-out
 // queries (a verifier subagent's, written without the synonym table or the 40) for at least 8, every tier opted in; the
 // CC0-only scores are reported. Round 1's held-out queries, kept as a record (D65), are all still answered. A game that hasn't opted in sees only CC0 rows and is told of a closer match elsewhere;
-// no match is zero rows and the nearest tags; filters, the limit, the core list and the ledger's takes.
+// no match is zero rows and the nearest tags; the plain motion a query names first among equals ("walk", "sword
+// slash"); filters, the limit, the core list and the ledger's takes.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -56,6 +57,21 @@ describe("search", () => {
     expect(all.search("attack tag:sword", { limit: 40 }).rows.every((x) => x.tags.includes("sword"))).toBe(true);
     // filters alone list what passes them, the core list first
     expect(cc0.search("loop tag:walk").rows[0]!.core).toBe(true);
+  });
+  it("puts the plain motion a query names first among equals: walks before strafes and turns, attacks before a sword's block (D154's final check)", () => {
+    for (const lib of [cc0, all]) {
+      // every clip tagged walk scores alike for "walk": the walks lead, no strafe or turn above a clip that is only a walk
+      const walk = lib.search("walk", { limit: 40 }).rows, lastPlain = walk.findLastIndex((r) => r.tags.join(" ") === "walk");
+      expect(walk.slice(0, 2).map((r) => r.id)).toEqual(["MESH2MOTION/Walk", "QUATERNIUS_3D2DGE/Walk_Loop"]);
+      expect(walk.slice(0, lastPlain).filter((r) => r.tags.includes("strafe") || r.tags.includes("turn")).map((r) => r.id)).toEqual([]);
+      // the manual's call gives five sword attacks, the core one first; the block and the sword's idle come below every
+      // clip that is only a sword attack
+      const five = lib.search("sword slash", { limit: 5 }).rows;
+      expect([five[0]!.id, five.filter((r) => r.tags.includes("sword") && r.tags.includes("attack")).length]).toEqual(["QUATERNIUS_3D2DGE/Sword_Attack", 5]);
+      const slash = lib.search("sword slash", { limit: 40 }).rows, at = (id: string) => slash.findIndex((r) => r.id === id);
+      const lastAttack = slash.findLastIndex((r) => r.tags.filter((t) => t !== "root-motion").sort().join(" ") === "attack sword");
+      expect([at("QUATERNIUS_3D2DGE/Sword_Block"), at("MESH2MOTION/Idle_Sword")].every((i) => i > lastAttack)).toBe(true);
+    }
   });
   it("returns at most 40 short rows, the core list's clips first among equals, and says how many more there are", () => {
     const r = all.search("walk", { limit: 100 });
