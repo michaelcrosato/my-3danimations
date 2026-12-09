@@ -189,7 +189,7 @@ test("previews: a build asked to bundle a batch holding a submission, or anythin
       ["review-text", (x) => (x.clips[1]!.review = { state: "approved", by: "owner", date: "2026-10-22", motion: x.clips[1]!.hash, text: "REVIEW_LEAK" }), `row ${id}: its review has keys a sampled clip's row hasn't: text`],
       ["ref-value", (x) => (x.clips[1]!.ref = "REF_LEAK"), `row ${id}: its ref isn't its id@ and its hash's first 12 digits`],
       ["verdict-value", (x) => (x.clips[1]!.numbers.verdict = "VERDICT_LEAK"), `row ${id}: its numbers' verdict isn't one of pass, warn, fail`],
-      ["store-value", (x) => (x.store = "STORE_LEAK"), "its store isn't local or supabase"],
+      ["store-value", (x) => (x.store = "STORE_LEAK"), "its store isn't local or hosted"],
       ["submission-row", (x) => (x.clips[1]!.id = "s-0123456789abcdef"), "a row isn't a library clip's: "],
       ["no-clip", (x) => Object.assign(x.clips[1]!, { id: "QUATERNIUS_3D2DGE/No_Such_Clip", ref: `QUATERNIUS_3D2DGE/No_Such_Clip@${String(x.clips[1]!.hash).slice(0, 12)}` }), "row QUATERNIUS_3D2DGE/No_Such_Clip is no clip in the library"],
     ];

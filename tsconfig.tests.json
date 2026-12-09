@@ -1,5 +1,5 @@
 {
-  "//": "Tests, repo tools, services (the intake's submit function, Deno-style: fetch types, no Deno API but its entry's own declaration) and configs: Node types allowed. The packages' own sources are checked by their projects.",
+  "//": "Tests, repo tools, services (the intake Worker: fetch-API types; src/d1.ts declares the part of D1 it calls) and configs: Node types allowed. The packages' own sources are checked by their projects.",
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "outDir": ".cache/tsc/tests",

@@ -8,7 +8,7 @@
 // submission stays on this machine (its data's sent false) and how it reaches the owner today (an issue; the hosted
 // queue by its URL, not open yet), the hosted one's that it was sent, status on an empty store saying which; no warning
 // of an opt-in pack a submission doesn't touch; status listing the contributor's own; the contributor the Node entry
-// opens (the local store with no hosted setting, the hosted one with all three, E_KEY when half linked); and what the
+// opens (the local store with no hosted setting, the hosted one with both, E_KEY when half linked); and what the
 // tool costs a model to see.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -151,14 +151,14 @@ describe("library submit", () => {
     expect([by.status, by.error?.message]).toEqual(["usage", "a recipe's provenance is its steps, so it takes no by: compile it (recipe.compile) and submit the clip"]);
   });
   it("on the hosted store says it was sent and that the checker takes it next, with no line about sending it on", async () => {
-    const hosted: IntakeStore = { ...co.store("contributor", "erin"), backend: "supabase" }, r2 = new Registry([libraryTool(() => ({ store: hosted, today: () => TODAY }))]);
+    const hosted: IntakeStore = { ...co.store("contributor", "erin"), backend: "hosted" }, r2 = new Registry([libraryTool(() => ({ store: hosted, today: () => TODAY }))]);
     // status on an empty store says where a submission goes: sent from the hosted one, kept on this machine by the local
     const empty = new Registry([libraryTool(() => ({ store: co.store("contributor", "fay"), today: () => TODAY }))]);
     expect([(await r2.call("library", {}, { host: co.host })).next, (await empty.call("library", {}, { host: co.host })).next]).toEqual(["`library submit <a clip or recipe>` sends one", "`library submit <a clip or recipe>` keeps one on this machine"]);
     put("lope.json", gait({ ...STROLL, name: "lope", speed: 125 }));
     const r = await r2.call("library", { do: "submit", on: "lope.json", by: "erin" }, { host: co.host });
     expect([r.status, (r.data as { sent: boolean }).sent, r.verdict, r.lines.length]).toEqual(["ok", true, expect.stringMatching(/^library submit: s-[0-9a-f]{16}@[0-9a-f]{12} sent as erin, clip; the checker takes it next$/), 1]);
-    expect(r.lines.join("\n")).not.toMatch(/this machine|M3A_SUPABASE_URL|issue/);
+    expect(r.lines.join("\n")).not.toMatch(/this machine|M3A_INTAKE_URL|issue/);
   });
   it("warns of no opt-in pack a CC0 submission doesn't touch; a clip under CC BY keeps the cc-by warning alone", async () => {
     const NO = (t: string) => `library: no ${t} set is installed: the ${t} sets ship apart from the CC0 default pack (D10); add the m3a-library-${t} tarball npm run pack writes to the install (m3a's README, "Use it"), or npm install @m3a/library-${t} once published`;
@@ -193,14 +193,16 @@ describe("library submit", () => {
 });
 
 describe("the contributor the Node entry opens", () => {
-  it("is the local store with no hosted setting, the hosted one with all three, and E_KEY when half linked, nothing sent", async () => {
-    const H = { M3A_SUPABASE_URL: "https://x.supabase.co", M3A_SUPABASE_ANON_KEY: "anon", M3A_CONTRIBUTOR_KEY: "a-key" };
-    expect([nodeContributor(co.cwd, {}).store.backend, nodeContributor(co.cwd, { M3A_CONTRIBUTOR: "carol", M3A_CONTRIBUTOR_KEY: " " }).store.backend, nodeContributor(co.cwd, H).store.backend]).toEqual(["local", "local", "supabase"]);
-    // one setting missing or blank, one alone, or a token with none: refused, naming what is missing
+  it("is the local store with no hosted setting, the hosted one with both, and E_KEY when half linked, nothing sent", async () => {
+    const H = { M3A_INTAKE_URL: "https://intake.example", M3A_CONTRIBUTOR_KEY: "a-contributor-key-0123456789abcdef" };
+    expect([nodeContributor(co.cwd, {}).store.backend, nodeContributor(co.cwd, { M3A_CONTRIBUTOR: "carol", M3A_CONTRIBUTOR_KEY: " " }).store.backend, nodeContributor(co.cwd, H).store.backend]).toEqual(["local", "local", "hosted"]);
+    // one setting missing or blank: refused, naming what is missing
     const { M3A_CONTRIBUTOR_KEY: _, ...noKey } = H;
-    for (const [env, missing] of [[noKey, "M3A_CONTRIBUTOR_KEY"], [{ ...H, M3A_SUPABASE_ANON_KEY: "  " }, "M3A_SUPABASE_ANON_KEY"], [{ M3A_CONTRIBUTOR_KEY: "a-key" }, "M3A_SUPABASE_URL, M3A_SUPABASE_ANON_KEY"], [{ M3A_CONTRIBUTOR_TOKEN: "t" }, "M3A_SUPABASE_URL, M3A_SUPABASE_ANON_KEY, M3A_CONTRIBUTOR_KEY"]] as const) {
+    for (const [env, missing] of [[noKey, "M3A_CONTRIBUTOR_KEY"], [{ ...H, M3A_INTAKE_URL: "  " }, "M3A_INTAKE_URL"], [{ M3A_CONTRIBUTOR_KEY: H.M3A_CONTRIBUTOR_KEY }, "M3A_INTAKE_URL"]] as const) {
       expect(() => nodeContributor(co.cwd, env), missing).toThrow(expect.objectContaining({ code: "E_KEY", message: expect.stringMatching(new RegExp(`^the hosted store is half linked: ${missing} missing; set `)) }));
     }
+    // a key that isn't one (a space in it, too short): refused by its setting's name, never quoted
+    for (const key of ["a contributor key 0123456789abcdef", "k".repeat(31)]) expect(() => nodeContributor(co.cwd, { ...H, M3A_CONTRIBUTOR_KEY: key }), key).toThrow(expect.objectContaining({ code: "E_KEY", message: expect.stringMatching(/^M3A_CONTRIBUTOR_KEY isn't a contributor key: one line of 32 or more visible ASCII characters, no spaces/) }));
     // m3a library submit says so, and sends nothing to the local queue
     put("saunter.json", gait({ ...STROLL, name: "saunter", speed: 100 }));
     const dave = co.store("contributor", "local"), before = (await dave.list()).length;

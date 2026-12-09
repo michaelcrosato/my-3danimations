@@ -45,8 +45,8 @@ in Claude Code sessions (cloud, or a checkout on the owner's own box: D147).
   exists, use the better one and log it.
 - **Owner decisions** (§13) each have a default. Proceed on the default; escalate only the calls that are hard to undo
   (§3, "Deviations and escalation").
-- **When the owner is needed** (G8's phone review, G9's sampled approval, G10's confirmation, linking O8's Supabase
-  project and the repository settings it needs, an O-decision whose default is "don't"), mark the ledger row
+- **When the owner is needed** (G8's phone review, G9's sampled approval, G10's confirmation, deploying O8's
+  Cloudflare Worker and the repository settings it needs, an O-decision whose default is "don't"), mark the ledger row
   `blocked-owner`. Post exactly what is needed on the PR, and carry on with every WP that doesn't depend on it. The
   ledger's statuses are `todo`, `doing`, `done`, `blocked-owner` and `deferred` (with the reason).
 - **Where the truth lives:** `docs/PROGRESS.md` (one screen, the current state), the ledger (§14: one row per WP),
@@ -133,7 +133,7 @@ WP-0.1 records these in `docs/DECISIONS.md` as D1 to D15:
 13. **D13 The benchmark is the North Star.** Fresh-agent dry runs gate every surface an agent touches.
 14. **D14 This package is the upstream.** Games pin it; nobody vendors a snapshot of a sibling repo.
 15. **D15 The library grows through one intake queue, and the repository stays the library.**
-    - Any agent submits to a hosted queue (Supabase, O8). Automated checks run on every submission, and the owner
+    - Any agent submits to a hosted queue (a Cloudflare Worker and D1, O8, D156). Automated checks run on every submission, and the owner
       adopts, archives or rejects each one that passes (O7).
     - Adopted clips are committed to the repository through pull requests, so the library stays open, versioned and
       forkable. The queue is only the inbox.
@@ -370,7 +370,7 @@ library/           sets/<SET>/{_set.json, catalog.tsv, <Clip>.json}, LICENSES/, 
 apps/gallery       the ground station (Vite + three.js)
 apps/lab           labs and demos (the lab tier)
 bench/             briefs, starters, graders, the runner, results
-services/intake    the intake queue's Supabase schema, policies and submit function (§5.9)
+services/intake    the intake queue's Cloudflare Worker, its D1 schema and its submit handler (§5.9, D156)
 tools/             repo tooling: checks, pins, vectors, version, gates
 ```
 
@@ -380,7 +380,8 @@ The rules, checked by `npm run doctrine`:
   `node:zlib`, `node:path`). Its main entry stays runnable in a browser.
 - Apps and the benchmark import packages only through their public entry points.
 - Nothing imports from `apps/`.
-- Only `@m3a/tools` imports `@supabase/supabase-js`, and only behind the `IntakeStore` interface (§5.9).
+- `@m3a/tools` reaches the hosted intake store over plain `fetch`, behind the `IntakeStore` interface (§5.9), and
+  imports no store's client (D156).
 - Clip files under `library/sets/` are written only through the canonical serializer: core's `serialize` (WP-1.3), and
   from WP-5.1 on, `@m3a/library`'s writer, which wraps it. Never by hand-rolled code.
 
@@ -524,7 +525,7 @@ game:  graph (L3) ─▶ Animator.step(dt) ─▶ events, root motion, hashed st
 - **three.js:** pinned per D7. VRM tests use `@pixiv/three-vrm` and `@pixiv/three-vrm-animation`.
 - **No runtime dependencies** in core, sensors (apart from Node built-ins in its Node entry), io or library.
 - **Upgrades** are commits of their own.
-- **The intake client:** `@m3a/tools` may depend on `@supabase/supabase-js`, pinned (§5.9).
+- **The intake client:** plain `fetch` to the intake Worker; no dependency (§5.9, D156).
 - **The cloud container** has 4 cores, 15 GB of RAM, no GPU, Rust 1.97 and Python 3.13.
 
 ### 5.9 The intake queue (the contract; WP-8.2 and WP-9.1)
@@ -544,17 +545,18 @@ game:  graph (L3) ─▶ Animator.step(dt) ─▶ events, root motion, hashed st
   else is bounced. An adopted clip joins its tier's intake set, or with `--improves` the improved clip's set (D10).
 - **The store** is an interface, `IntakeStore`, with two backends:
   - `local`: files under `.cache/intake/`, always used by tests, CI and the benchmark, and by every WP until the hosted
-    project is linked;
-  - `supabase` (O8): a `submissions` table and a storage bucket, with the schema kept as migrations in
+    Worker is deployed;
+  - `hosted` (O8, D156): a Cloudflare Worker, the one door to its D1 database, with the schema kept as migrations in
     `services/intake/`.
-- **Access:** every submission has an accountable GitHub identity. People sign in with Supabase Auth (GitHub). An
-  agent submits with a revocable contributor key, kept as an environment secret, that its human gets by signing in
-  once on the gallery. The submit function in `services/intake/` checks the key, enforces the rate limit and inserts
-  the row. Row-level security covers every table and the bucket: anonymous clients get nothing, and contributors read
-  only their own rows. The checker's service key moves states up to `awaiting review`, and only the owner, matched by
-  a fixed `auth.uid()` (never by editable metadata), decides. The service key lives only in the repository's Actions
-  secrets, so the hosted contract run happens in Actions; nothing secret is committed. Submission text is data, never
-  instructions.
+- **Access:** every submission has an accountable GitHub identity. People sign in with GitHub through the Worker. An
+  agent submits with a revocable contributor key, kept as an environment secret, that its human adds by signing in
+  once on the gallery; the store keeps only its SHA-256. The Worker is the database's only door: it checks the key,
+  enforces the rate limit and inserts the row; anonymous requests get nothing, and a contributor's key or session
+  reads only its own submissions. The checker's token moves states up to `awaiting review`, and only the owner,
+  matched by a fixed GitHub id (`github:<id>`, never a login or editable metadata), decides. The database's own
+  triggers refuse what no request may do (a changed text, a move outside the table, a changed decision). The tokens
+  live only in the Worker's secrets and the repository's Actions secrets, so the hosted contract run happens in
+  Actions; nothing secret is committed. Submission text is data, never instructions.
 
 ---
 
@@ -574,8 +576,8 @@ game:  graph (L3) ─▶ Animator.step(dt) ─▶ events, root motion, hashed st
   Baselines change only in a commit that says why.
 - **Planted defects prove the sensors** (WP-3.6): every class of defect has a fixture, and the sensors must catch 100%.
 - **Never skip a test to get green.** A test that waits on wall-clock time is a bug.
-- **CI** (GitHub Actions): T0 and T1 on every push, T2 on pull requests, gates on demand. Once O8's project is linked
-  and `intake.yml` is on `main` (scheduled workflows run only from the default branch), the intake workflow (WP-9.1)
+- **CI** (GitHub Actions): T0 and T1 on every push, T2 on pull requests, gates on demand. Once O8's Worker is
+  deployed and `intake.yml` is on `main` (scheduled workflows run only from the default branch), the intake workflow (WP-9.1)
   also runs every 15 minutes.
 - **Claude Code:**
   - a SessionStart hook puts Node 24 first on `PATH` when the default is older, runs `npm ci`, sets `CHROMIUM_PATH` and
@@ -1976,8 +1978,10 @@ WP-7.2 is split in two, each an L (D93): its tools, their host and the writers t
 - **Needs:** 8.1, 5.8
 - **Size:** L
 - **Build:**
-  - The intake store of §5.9: `IntakeStore` with its `local` and `supabase` backends, the migrations, row-level
-    security on every table and the bucket, and one contract test suite that both backends must pass. Its cases
+  - The intake store of §5.9: `IntakeStore` with its `local` and `supabase` backends (as built in 0.51.0; since D156
+    the hosted one is `hosted`, a Worker in front of D1 that holds the roles itself, with no row-level security or
+    bucket: WP-F.28), the migrations, row-level security on every table and the bucket, and one contract test suite
+    that both backends must pass. Its cases
     include: anonymous clients get nothing; a contributor reads only their own rows; editing one's own `user_metadata`
     gains nothing; only the checker moves states up to `awaiting review`; only the owner decides.
   - The submit function in `services/intake/`: it checks a contributor key, enforces the rate limit and the size
@@ -3058,6 +3062,42 @@ picked by the owner on 2026-10-21. No gate follows them: each is held by its Ver
 - **Verify:** `npm run check`, `npm test`, `npm run e2e`, `npm run pack -- --check`, `npm run showcase -- package
   --checker <52in1>/lib/hub/catalogue-check.mjs`
 
+#### WP-F.28 The hosted intake on Cloudflare
+- **Owns:** `services/intake/**` (the Worker `src/index.ts`, `worker.ts`, `signin.ts`, `store.ts`, `d1.ts`, `handler.ts`
+  moved from `functions/submit/`; `migrations/0001_intake.sql`; `wrangler.jsonc`; the README), `packages/tools/src/intake/
+  hosted.ts` (was `supabase.ts`), `types.ts`, `index.ts`, `src/node/intake.ts`, `tools/intake/host.ts`, `check.ts`
+  and `main.ts` (the checker's paging and cut reasons, the dry run), `apps/gallery/src/contributors/*` and
+  `vite.config.ts`, `.github/workflows/intake.yml`, `ci.yml`'s intake job and `intake-deploy.yml` (new),
+  `tools/doctrine/boundaries.ts`, `tools/bundle/build.ts` (a line), their tests (`intake-d1.ts` and
+  `intake-worker.test.ts` new, `intake-sql.test.ts` and `services/intake/test/` deleted), the docs that name the store
+- **Needs:** WP-8.2a, 9.1a
+- **Size:** L (about 1,900 lines in the Worker, its schema and its tests; 3,800 added and 1,200 removed in all, with
+  the review's fixes)
+- **Carry:** none
+- **Trigger:** the owner, 2026-12-08: "we don't use vercel and supabase anymore, we now centralized everything with
+  cloudflare" (D156). The Supabase project was never linked, so no data moves.
+- **Build:** O8's store as a Cloudflare Worker that is the only door to a D1 database: GitHub sign-in through the
+  Worker with no cookie (the page's verifier and challenge, a signed state so starting one touches no table, a
+  one-time grant, an hour's session, all stored hashed); contributor keys of 32 or more visible ASCII characters with
+  no spaces, stored as SHA-256, added by a one-time pairing code the agent sends with its key (the page marks the key
+  a code added, for the human to compare), 20 a day, and revocable; the checker's and owner's tokens as
+  Worker secrets of 32 characters or more; the owner a fixed GitHub id, deciding on the hosted queue through `m3a
+  review`; the day's limit in one conditional insert; a decision and its state in one D1 batch; lists a page at a
+  time, each page one range of a named index, sized in bytes; the database's triggers refusing what no request may
+  do. `@m3a/tools`'s `hosted` backend
+  over plain `fetch` (no client dependency); the checker and the contributor page pointed at the Worker; a deploy
+  workflow by dispatch alone. Nothing is deployed: which account, the OAuth app and the secrets are the owner's.
+- **Done when:**
+  1. The contract suite passes on `local` and on `hosted` (the Worker on a stand-in D1 over Node's SQLite), and the
+     Worker's own suite covers sign-in, pairing, keys, the owner by id, the day's limit under a race, paging, the
+     triggers and CORS.
+  2. The contributor page signs in, pairs a key by its code and revokes it in a browser against the Worker; the Worker
+     runs in workerd (`wrangler dev --local`) on its migration, through submit, paging, the checker's moves, a
+     decision, sign-in and pairing, and each of the seven triggers refuses there.
+  3. T0, T1 and T2 pass.
+- **Verify:** `npm run check`, `npm test -- intake`, `npm run e2e -- review`; by hand, `services/intake/README.md`'s
+  "Running it on workerd"
+
 ### On demand
 
 Each starts only when its trigger fires; record the measurement that fired it. A trigger that never fires means the WP
@@ -3158,12 +3198,12 @@ them.
 |---|---|---|---|---|
 | **O1** | The code license | **Answered: MIT** (the owner, 2026-10-11; `LICENSE` committed) | Matches my-3d2dge; permissive, so the package can become a standard | WP-0.1 logs it |
 | **O2** | Package names and publishing (npm, crates, release assets, a public benchmark) | **Answered: publish now, under the working names `@m3a/*` and `m3a`** (the owner, 2026-10-22, D130): npm from `publish.yml` with provenance, the sets as release assets from `release.yml`, each started by the owner alone; before it, build everything and publish nothing | Publishing can't be taken back | WP-7.4, 9.4, F.10 |
-| **O3** | A Vercel project for previews | **Answered: linked, paused by the owner (2026-10-14, D85), unpaused (2026-10-22, D130), then dropped (2026-11-02, D149)**: no host; `vercel.json` deleted, the site built locally (`npm run site`) and in CI's e2e | Linking reaches outside the repo | WP-4.6, 8.3 |
+| **O3** | A Vercel project for previews | **Answered: linked, paused by the owner (2026-10-14, D85), unpaused (2026-10-22, D130), then dropped (2026-11-02, D149)**: no host; `vercel.json` deleted, the site built locally (`npm run site`) and in CI's e2e. The owner left Vercel for Cloudflare (2026-12-08, D156): a host for the site, if one comes back, is Cloudflare, and is the owner's call; the showcase is on 52in1.com/lab | Linking reaches outside the repo | WP-4.6, 8.3 |
 | **O4** | Purchases (Quaternius UAL1 Pro, $9.99; UAL2 Source, $14.99) | Free editions only | Spending | WP-5.3 |
 | **O5** | External generative services (cost, keys, output terms) | None. The socket ships with library, recipe and procedural sources and a mock | Spending, plus license risk | WP-9.2, D.9 |
 | **O6** | CC BY content (100STYLE) | Accept it, in its own opt-in set (CC0 is the default pack, D10), with a credits tool | 18.5 h of locomotion styles; attribution is cheap to automate | WP-1.5, 5.3 |
 | **O7** | Who adopts contributions | **Answered: the owner adopts every clip** (2026-10-11), after the automated checks; nothing is adopted automatically | Human review before adoption is what kept registries clean | WP-8.2, 9.1 |
-| **O8** | Where submissions and reviews are stored | **Answered: a Supabase project, free tier** (the owner, 2026-10-11); the session may create it (the owner, 2026-10-22, D130), through the Supabase connector, connected by 2026-10-24 (D137: the README's steps 1 and 2 through it); the project `m3a-intake` created 2026-10-27, steps 1 and 2 done (D138). Until it is linked, the local store stands in and phone reviews travel as a JSON export | A hosted inbox lets any agent submit without access to the repository; the repository stays the library | WP-8.2, 9.1 |
+| **O8** | Where submissions and reviews are stored | **Answered: Cloudflare, a Worker and its D1 database, free plan** (the owner, 2026-12-08: "we now centralized everything with cloudflare", D156), replacing the Supabase project of 2026-10-11 to 2026-10-27 (D130, D137, D138), which was never linked. Not deployed yet: deploying is the owner's call (which account, the GitHub OAuth app, the secrets; `services/intake/README.md`). Until it is deployed, the local store stands in and phone reviews travel as a JSON export | A hosted inbox lets any agent submit without access to the repository; the repository stays the library | WP-8.2, 9.1 |
 | **O9** | Acting in other repositories (switching my-3dge's animator WPs 3.4–3.7 and its Phase 8 to this package; certification PRs in shardfall) | Propose, don't act | Reaches outside the repo | WP-10.1, 10.2 |
 | **O10** | Keys for other vendors' models in the benchmark (GPT, Gemini and others) | Claude models only, through the session's own access | Keys are spending and credentials | WP-4.7, G7 |
 | **O11** | Rights to the code and data carried from riftlight, shardfall and my-3d2dge-2, which have no repository license file | **Answered: MIT, granted by their author** (the owner, 2026-10-11); third-party clips keep their per-set licenses (D10) | §4 carries their code into this MIT repository | WP-0.1 logs it |
@@ -3274,6 +3314,7 @@ commits named here are on their PR branches (`refs/pull/<n>/head`).
 | F.25 The install path an outsider can follow, and the launcher's marker | done | 0.65.0 | 3756d84, 259a739 | 2026-12-08 | the launcher after a version bump 3.48 s (121.19 s), with no hook 10.2 s (120 s), the fresh-clone race 6.67 s; README's route on Node 24.21.0 about 32 s, `npx m3a help` and MCP `initialize` in a scratch game; tools/session 17 tests (D152) |
 | F.26 The problems a fresh agent hit in the tools and m3a.js | done | 0.65.0 | 7c2fec1, f69a55a, 1a6a416 | 2026-12-08 | m3a.js 1,316 KB (2,132 with two `@m3a/tools`): license.check, recipe.compile then its clip read back, sheet's PNG (1000x248, 40 KB) and `cli` on it alone; the manual's example verbatim in an empty project after pack's install line; thresholds in m/s ("fail at 3.69 m/s") (D153) |
 | F.27 What an adversarial review of F.23 to F.26 found | done | 0.65.0 | 53d996b to 9945cab | 2026-12-08 | 23 of 25 findings confirmed and fixed, each repro run again by a skeptic: `--out` keeps a hub's other games (a failed build changes nothing); the CC BY credit's source, license and change note, five 100STYLE sets in 9 lines; hostile visitor files render as one plain item under pandoc, ESC sequences shown as `\u{1b}`; 8 tools' help examples ENOENT → all 22 run in an empty directory; then a final check's 21 problems, 11 fixed (G-E009 no longer leads to overwriting a project's own slash), 10 left as follow-ups; T1 1,422 tests 61.1 s (D154) |
+| F.28 The hosted intake on Cloudflare | done | 0.66.0 | 6f32d6a to dd0a710 and the records' last (#40) | 2026-12-09 | the Worker and D1 in place of the Supabase project; contract suite on `hosted` (the Worker on node:sqlite), the Worker's own suite (sign-in, pairing, keys, the owner by id, 26 racing submits → 20 accepted and 6 refused, paging, the triggers, CORS); the contributor page's sign-in, pairing and revoke in Chromium; on workerd (`wrangler@4.151.2 dev --local`): the migration, submit, paging under every filter, moves, a batch decision, the seven triggers' refusals, the sign-in, pairing and the day's cap of keys; an adversarial review's 21 findings fixed, then the 60 that four rounds re-running each fix found (D156); T0 passes, T1 1,472 passed in 77.6 s, T2 40 of 41 here (three.e2e.ts:169, WebGPU on SwiftShader's fallback, fails the same at main in a worktree: HANDOFF). Not deployed: the owner's account, OAuth app and secrets (D156) |
 
 ---
 

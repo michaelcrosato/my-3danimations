@@ -17,5 +17,5 @@ export const REVIEW_ACTIONS: readonly Action[] = [
   { action: "approve or flag a sampled library clip, with a note", tool: "review", call: "m3a review approve|flag <SET/Name@hash> --note '<why>'" },
   { action: "decide a batch at once", tool: "review", call: "m3a review <verdict> <ref>,<ref>,... --note '<why>'" },
   { action: "export the review (the share sheet on a phone, a download on a desk)", tool: "review", call: "m3a review ingest <the review file> applies it (m3a.review/1)" },
-  { action: "get or revoke a contributor key (once O8's project is linked)", tool: null, call: "Supabase Auth (GitHub) and the contributor_keys table, services/intake/migrations; until then agents submit to the local store, .cache/intake/" },
+  { action: "get or revoke a contributor key (once O8's intake Worker is deployed)", tool: null, call: "the intake Worker's GitHub sign-in and /keys, services/intake/src/worker.ts; until then agents submit to the local store, .cache/intake/" },
 ];

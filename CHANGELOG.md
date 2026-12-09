@@ -4,6 +4,83 @@ One version for every `@m3a` package and the spec (`node tools/version.ts`). Whi
 features, patch for fixes. One line per change, under the part it touched (**Spec**, **Core**, **Sensors**, **IO**,
 **Library**, **Three**, **Tools**, **Repo**, **Docs**).
 
+## 0.66.0 · 2026-12-08
+
+The hosted intake moves to Cloudflare (the owner's word of 2026-12-08, "we now centralized everything with
+cloudflare"): WP-F.28 (D156), and what an adversarial review of it found (21 findings) and four rounds that re-ran
+each fix found after them (60 more), each fixed. Nothing is deployed; the owner's account, GitHub OAuth app and secrets
+decide when.
+
+### Tools
+- The hosted intake store is `hosted`: the intake Worker over plain `fetch` (`hostedStore`, `hostedOwner`), in place
+  of the Supabase client. `m3a library submit` and `status` use it when `M3A_INTAKE_URL` and `M3A_CONTRIBUTOR_KEY` are
+  both set (one without the other is `E_KEY`); the key alone reads the contributor's own submissions, so status needs
+  no second token. The queue's and review's `store` is `local` or `hosted`.
+- The checker (`npm run intake -- check`, intake.yml) reaches the Worker with `M3A_INTAKE_URL` and
+  `M3A_INTAKE_CHECKER_TOKEN`; the adopt bot, with the same token, reads the owner's GitHub id from it (`GET /owner`).
+  The checker reads what waits for a check first, and the
+  decided ones only when something does; a bounce's report keeps each gate's first 20 reasons (and says how many
+  more), so a store that caps reports still gets the bounce's own reason. It lists the motions already in the queue
+  one state after another, awaiting review last again, so a decision made meanwhile lets no duplicate through; it
+  cuts a report only when the store refuses its size; a move refused for any other reason leaves the submission in
+  checking for the next run and fails the run naming it, and intake.yml's adopt bot runs all the same (not after a
+  check that threw).
+- `m3a review` decides on the hosted queue as the owner when `M3A_INTAKE_URL` and `M3A_INTAKE_OWNER_TOKEN` are set
+  (the token alone is `E_KEY`), and with the URL alone says it reviews the local queue and which setting reviews the
+  hosted one; `npm run intake -- adopt --dry-run` says what it would move and moves nothing, on the hosted queue with
+  the owner's token alone, refusing before it copies the repository.
+- The hosted client follows the Worker's pages (`next`), checking they rise in id order; refuses a key that isn't 32 or
+  more visible ASCII characters with no spaces, and a token a header can't carry, naming the setting and never
+  printing it (nor quoting an answer that echoes it); follows no redirect, so a key or token never crosses one; says
+  `E_STORE` naming `M3A_INTAKE_URL` for a 404 that isn't "no submission" and an answer that isn't JSON or isn't the
+  shape its call gets, and `E_STORE` asking to send it again for an answer that breaks off; and names a network error
+  by its code.
+- T1 reads none of the developer's own `M3A_INTAKE_*` or `M3A_CONTRIBUTOR_KEY` settings: its tests pass their
+  settings, and a visitor's feedback, which decides nothing, opens no hosted store.
+
+### Repo
+- `services/intake/` is a Cloudflare Worker and its D1 schema: GitHub sign-in through the Worker with no cookie (a
+  verifier and challenge, a signed state so starting one touches no table, a one-time grant, an hour's session, all
+  stored hashed; an expired or used sign-in comes back to the page as `#error=expired` or `#error=used`); contributor
+  keys of 32 or more visible ASCII characters with no spaces (any other refused with 401 `E_KEY` on every route that
+  takes a key, before a lookup), stored as SHA-256, added by a one-time pairing code the agent sends with its key
+  (`POST /keys/pair`, answering the key's SHA-256; a used code's refusal names the key it added, and the key list
+  names the code that added each), revocable, 20 live at most and 20 added a day, the codes forgotten at sign-out;
+  lists a page at a time (`after`, `next`), 100 rows or 524,288 bytes of JSON sized by each row's stored byte count,
+  each read as one range of a named index in id order, so a walk costs a visit or two a row, statistics or none, and
+  lists every row in the filter throughout; a raw control character in a submission's text refused;
+  the checker's and owner's tokens as Worker secrets (32 characters or more, or unset); the owner a GitHub id; the
+  day's limit in one conditional insert; a decision in one D1 batch (the same decision twice at once: the second
+  changes nothing); triggers that refuse a changed text, a move outside the table, a changed or revived key and a
+  changed decision; CORS for the gallery's pages only. Its entry exports its handler alone, on a compatibility date the
+  pinned wrangler's workerd runs.
+- The Supabase schema, edge function, SQL test and its Postgres stub are gone, and the doctrine no longer allows a
+  store client in `@m3a/tools`.
+- The gallery's contributor page signs in with GitHub through the Worker, gets a pairing code (a password for ten
+  minutes, it says) and shows the agent's two commands, one that pairs its key and one, a line of Node, that prints
+  the first 12 hex of the key's SHA-256, then marks in the key list the key the code added, to compare; it revokes
+  keys (built with `VITE_M3A_INTAKE_URL` alone; it never sees a key). A failed key list keeps the session unless the
+  Worker ended it, "It ran" keeps the code until its key comes, and sign-out drops the code. A failed sign-in's
+  message shows only in a tab that started a sign-in or finished one, until it signs out, in the page's own words.
+  `npm run gallery` serves on port 5173 alone, the origin the Worker lets in.
+- `intake-deploy.yml` applies the D1 migrations and deploys the Worker, by manual dispatch only, with wrangler pinned
+  (4.151.2) through npx, after refusing a `wrangler.jsonc` whose vars or database id aren't committed filled in (read
+  as wrangler reads it: comments, trailing commas, a BOM, CR line ends; one that doesn't parse refused on one line);
+  intake.yml's and ci.yml's intake jobs read the Worker's secrets.
+- Tests: Node's SQLite stands in for D1, so the contract suite runs on `hosted` (the Worker in-process), and the
+  Worker's own suite covers sign-in (2,000 starts, no query), pairing, keys, the owner by id, 26 racing submits (20
+  accepted), a decision raced against itself, paging (each statement's plan, with and without statistics; rows that
+  join or leave between a page's two reads; every page's bytes), the key's shape on every route, used codes, the day's
+  cap of keys, the triggers, D1's error words, CORS and the entry workerd starts; the contributor page's sign-in,
+  pairing, marking, revoke and sign-out run in Chromium, its second command in a shell.
+- The pack ships only declarations whose source exists (a renamed source's stale `.d.ts` stayed in `dist/types/`).
+
+### Docs
+- `services/intake/README.md` is the Cloudflare runbook (the database, the owner's id and the vars to commit, the
+  OAuth app, the secrets, the contributor page, deciding from a terminal, the free plan's limits, a contract run's
+  cost, running it on workerd here with nothing sent); CONTRIBUTING, README, TESTING, HANDOFF, FEASIBILITY and PLAN
+  (§5.9, O3, O8, WP-F.28) say Cloudflare, and AGENTS no longer sends a checkout to Postgres 16.
+
 ## 0.65.0 · 2026-12-08
 
 Ready for testers (the owner's ask of 2026-12-08): WP-F.23 (D150) and F.25 (D152), the MCP server that waits for a

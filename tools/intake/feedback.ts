@@ -136,7 +136,8 @@ export function rebuilt(json: string): ReviewFile {
 /** Applies visitor file `json` (already passed `refusal`), rebuilt, in checkout `dir` through the review tool's
  *  ingest: its proposals into docs/REVIEW-PROPOSALS.md (`dry`: written nowhere). */
 export async function applyFeedback(json: string, dir: string, dry: boolean): Promise<Applied> {
-  const base = nodeReviewHost(dir), before = base.doc(DOCS.proposals) ?? "";
+  // a visitor's file decides nothing, so no store is read: the local one, whatever the shell's M3A_INTAKE_* say
+  const base = nodeReviewHost(dir, { env: {} }), before = base.doc(DOCS.proposals) ?? "";
   let after = before;
   const host: ReviewHost = {
     ...base,

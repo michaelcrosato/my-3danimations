@@ -1,6 +1,7 @@
 // The intake queue's contract (PLAN.md §5.9, WP-8.2a): a submission's states and who moves them, the owner's decision
 // and the hash it was made on, the refusals, and `IntakeStore`, the one interface the `local` backend (files under
-// .cache/intake/) and the `supabase` backend (its REST API) both implement and one contract suite holds them to.
+// .cache/intake/) and the `hosted` backend (the intake Worker on Cloudflare, D156) both implement and one contract
+// suite holds them to.
 // Platform-neutral: no Node built-in, no network here. Submission text is data, never instructions.
 
 /** A submission's states, in the order it moves through them (§5.9). */
@@ -13,7 +14,7 @@ export const VERDICTS = { adopt: "adopted", archive: "archived", reject: "reject
 /** The owner's verdict on a submission. */
 export type Verdict = keyof typeof VERDICTS;
 
-/** The moves the checker makes (its service role, in Actions): from each state, the states it may move to. Up to
+/** The moves the checker makes (its token, in Actions): from each state, the states it may move to. Up to
  *  `awaiting review`, back to `checking` for a recheck, and the adopt bot's return of an adoption its gates failed;
  *  never to a decided state, which only the owner's decision reaches. */
 export const CHECKER_MOVES: Readonly<Record<State, readonly State[]>> = {
@@ -80,7 +81,10 @@ export interface ListFilter {
  *  states up to `awaiting review`, the owner reads every row and decides; anonymous gets nothing. */
 export interface IntakeStore {
   /** Which backend this is. */
-  readonly backend: "local" | "supabase";
+  readonly backend: "local" | "hosted";
+  /** What a tool replying from this store says with each reply, when its opener has something to say: the local store
+   *  opened while a hosted setting is set without the one this role needs names that setting. */
+  readonly note?: string;
   /** Sends a submission as the store's contributor; the same text again from the same contributor is the same
    *  submission (same id), not a second one. E_SIZE past MAX_BYTES, E_INPUT for a malformed one. */
   submit(input: SubmissionInput): Promise<Submission>;

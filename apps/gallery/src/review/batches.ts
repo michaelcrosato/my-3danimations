@@ -24,7 +24,7 @@ const QUEUE_KEYS = ["schema", "store", "date", "submissions", "clips"], ROW_KEYS
 const NUMBER_KEYS = ["verdict", "findings", "fail", "dur", "keys", "fit", "metrics"], REVIEW_KEYS = ["state", "by", "date", "motion", "note"];
 /** The values a field may take: the intake's stores, core's tiers and review states (format.TIERS,
  *  format.REVIEW_STATES), the sensors' verdicts (metrics' Report); batches.test.ts holds them equal. */
-export const STORES = ["local", "supabase"], TIERS = ["cc0", "cc-by", "cmu", "local"], REVIEW_STATES = ["approved", "flagged", "unreviewed"], SENSOR_VERDICTS = ["pass", "warn", "fail"];
+export const STORES = ["local", "hosted"], TIERS = ["cc0", "cc-by", "cmu", "local"], REVIEW_STATES = ["approved", "flagged", "unreviewed"], SENSOR_VERDICTS = ["pass", "warn", "fail"];
 
 /** A sampled clip's row as a page carries it: each value read and of its type. */
 export interface BatchRow {

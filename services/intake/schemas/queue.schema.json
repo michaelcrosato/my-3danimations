@@ -23,7 +23,7 @@
   },
   "properties": {
     "schema": { "const": "m3a.review-queue/1" },
-    "store": { "enum": ["local", "supabase"] },
+    "store": { "enum": ["local", "hosted"] },
     "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
     "submissions": {
       "type": "array",

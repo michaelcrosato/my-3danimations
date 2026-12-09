@@ -98,7 +98,10 @@ export const review = defineTool<Args, unknown>({
   examples: [{ args: {} }],
   async run(x, ctx) {
     try {
-      return await act({ ...x, do: x.do ?? "list" }, ctx);
+      // what the store's opener says (the local queue opened while M3A_INTAKE_URL is set: the setting that reviews the
+      // hosted one), first among the reply's lines
+      const h = ctx.intake(), out = await act({ ...x, do: x.do ?? "list" }, ctx, h);
+      return h.store.note ? { ...out, lines: [h.store.note, ...(out.lines ?? [])] } : out;
     } catch (err) {
       // the library's and the store's refusals (E_TAMPERED, E_STORE ...) in their own words, not as a bug
       const code = (err as { code?: unknown }).code;
@@ -108,8 +111,8 @@ export const review = defineTool<Args, unknown>({
 });
 
 /** What `review` does for each `do`. */
-async function act(a: Args & { do: NonNullable<Args["do"]> }, ctx: ToolContext): Promise<ToolOutput> {
-  const h = ctx.intake(), none = { submissions: [], clips: [], outcomes: [], path: null };
+async function act(a: Args & { do: NonNullable<Args["do"]> }, ctx: ToolContext, h: ReviewHost): Promise<ToolOutput> {
+  const none = { submissions: [], clips: [], outcomes: [], path: null };
   if (a.do === "list" || a.do === "export") {
     if ((a.do === "list" && a.on !== undefined) || a.note !== undefined) throw new ToolError("E_ARGS", `${a.do} takes no ${a.note === undefined ? "on" : "note"}`, true);
     // export's `on`: library clips to put first, by id or ref (its hash is the queue's to give)

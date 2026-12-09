@@ -68,7 +68,7 @@ A tool warns when a tier runs over budget and fails it at 1.5×. Never skip a te
 wall-clock time is a bug. In cloud sessions the SessionStart hook puts Node 24 first on `PATH` when the default is
 older, runs `npm ci` unless node_modules was installed from this lockfile (D121, D154), exports `CHROMIUM_PATH`
 and fetches the rigs and the pinned sources by hash (D79); never run `playwright install` there. A local checkout runs
-`CLAUDE_CODE_REMOTE=true .claude/hooks/session-start.sh` once, then Chromium and Postgres 16 as HANDOFF says (D147).
+`CLAUDE_CODE_REMOTE=true .claude/hooks/session-start.sh` once, then Chromium as HANDOFF says (D147).
 
 ## Work rules (`PLAN.md` §8)
 

@@ -39,6 +39,7 @@ import { publishedManifest } from "../../../tools/bundle/build.ts";
 import { BEGIN, END, withToolList } from "../../../tools/manual/toollist.ts";
 import { parseCall, runCli } from "../src/cli.ts";
 import { nodeHost } from "../src/node.ts";
+import { nodeContributor, nodeReviewHost } from "../src/node/intake.ts";
 import { gameTiers } from "../src/node/library.ts";
 import { fileStore } from "../src/node/store.ts";
 import { Registry } from "../src/registry/registry.ts";
@@ -88,6 +89,9 @@ const file = (b: Block) => b.info.find((x) => x !== "norun");
 
 /** The scratch working directory: the named json blocks, a character, a motion file, and the repository's packages. */
 const CWD = mkdtempSync(join(tmpdir(), "m3a-manual-"));
+/** The environment the manual runs in: the shell's, but for the settings that link the intake to a hosted store
+ *  (M3A_INTAKE_*, M3A_CONTRIBUTOR*), so its blocks use the local queue whatever the developer's shell says. */
+const LOCAL_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^M3A_(INTAKE_|CONTRIBUTOR)/.test(k)));
 afterAll(() => rmSync(CWD, { recursive: true, force: true }));
 symlinkSync(join(ROOT, "node_modules"), join(CWD, "node_modules"), "dir");
 writeFileSync(join(CWD, "character.glb"), character(variant(1)).glb);
@@ -325,7 +329,7 @@ function program(blocks: readonly Block[], raw = false): { text: string; checks:
 /** Runs a Node program in the scratch directory: its stdin (the sh blocks run, a line each) and its exit code and
  *  output once it ends. */
 function node(path: string): { stdin: Writable; done: Promise<{ code: number | null; out: string }> } {
-  const p = spawn(process.execPath, ["--no-warnings", path], { cwd: CWD });
+  const p = spawn(process.execPath, ["--no-warnings", path], { cwd: CWD, env: LOCAL_ENV });
   p.stdin.on("error", () => {}); // the program may have failed and ended before the test's last line
   return {
     stdin: p.stdin,
@@ -512,7 +516,8 @@ describe("packages/tools/MANUAL.md", () => {
     const ran = node(join(CWD, "manual.ts"));
     // meanwhile, the m3a calls in order, as the m3a command makes them (its retries kept in .m3a/requests/), the
     // program told after each sh block so a ts block below one runs after it
-    const registry = new Registry(TOOLS, fileStore(CWD)), host = nodeHost(CWD), calls: string[] = [], imports: { at: string; argv: string[] }[] = [];
+    const registry = new Registry(TOOLS, fileStore(CWD)), calls: string[] = [], imports: { at: string; argv: string[] }[] = [];
+    const host = { ...nodeHost(CWD), intake: () => nodeReviewHost(CWD, { env: LOCAL_ENV }), contributor: () => nodeContributor(CWD, LOCAL_ENV) };
     try {
       for (const b of RUN.filter((x) => x.lang === "sh")) {
         for (const line of b.code.split("\n").map(uncommented).filter(Boolean)) {

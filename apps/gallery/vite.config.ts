@@ -12,13 +12,13 @@
 // `committed`: the newest bench/results/gates/<gate>/queue*.json in each gate's directory, when it holds no submission
 // and its rows name library clips; G8's), the same the preview site names (tools/run/site.ts). Each is checked whole
 // (checkBatch): a batch holding a submission, or a key or value a library clip's row hasn't, fails the build, never
-// dropped or trimmed, and the page gets the values read, not the file. A build given a secret intake key fails (the
-// contributor page's keys.ts).
+// dropped or trimmed, and the page gets the values read, not the file. The contributor page takes only the intake
+// Worker's URL (VITE_M3A_INTAKE_URL), no key (D156); the dev server takes port 5173 alone, the origin the Worker lets
+// in.
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import { buildCommit } from "../../tools/run/stamp.ts";
-import { secretKey } from "./src/contributors/keys.ts";
 import { checkBatch, committed, GATES_DIR, type Batch } from "./src/review/batches.ts";
 
 const ROOT = join(import.meta.dirname, "../.."), SETS = join(ROOT, "library/sets"), RIGS = join(ROOT, ".cache/fixtures");
@@ -51,17 +51,6 @@ function reviewBatches(): Batch[] {
     if (!existsSync(file)) throw new Error(`M3A_REVIEW_BATCHES: no batch at ${path}: name committed batches (bench/results/gates/<gate>/queue*.json), commas between`);
     return checkBatch(path, readFileSync(file, "utf8"), has);
   });
-}
-
-/** Fails the build given a secret intake key: Vite inlines VITE_M3A_INTAKE_KEY into the contributor page's bundle,
- *  so the page refusing it at run time would be too late (keys.ts). */
-function noSecret(): Plugin {
-  return {
-    name: "m3a-no-secret",
-    configResolved(config) {
-      if (secretKey(String(config.env.VITE_M3A_INTAKE_KEY ?? ""))) throw new Error("VITE_M3A_INTAKE_KEY is a secret key (sb_secret_..., or a service_role JWT): build with the project's publishable key; a secret never goes into a page");
-    },
-  };
 }
 
 /** The library's sets as modules: the index (manifests, catalogs, file names, the lock, the rigs) and one per set. */
@@ -97,9 +86,10 @@ export default defineConfig({
   root: import.meta.dirname,
   base: "./",
   define: { __COMMIT__: JSON.stringify(buildCommit(ROOT)), __REVIEW_QUEUE__: JSON.stringify(reviewQueue()), __REVIEW_BATCHES__: JSON.stringify(reviewBatches()) },
-  plugins: [noSecret(), library()],
-  // the fixtures may be a link to another checkout's cache
-  server: { fs: { allow: [ROOT, ...(existsSync(RIGS) ? [realpathSync(RIGS)] : [])] } },
+  plugins: [library()],
+  // the fixtures may be a link to another checkout's cache; the dev server's origin is the one the intake Worker's
+  // PAGE_ORIGINS names for the contributor page (services/intake/README.md), so it takes no other port
+  server: { port: 5173, strictPort: true, fs: { allow: [ROOT, ...(existsSync(RIGS) ? [realpathSync(RIGS)] : [])] } },
   build: {
     outDir: "dist", emptyOutDir: true, target: "es2023", chunkSizeWarningLimit: 8192, reportCompressedSize: false,
     rollupOptions: { input: Object.fromEntries(["index.html", "src/review/index.html", "src/contributors/index.html"].map((p) => [p.split("/").at(-2) ?? "gallery", join(import.meta.dirname, p)])) },

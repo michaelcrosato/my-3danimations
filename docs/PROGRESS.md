@@ -4,7 +4,7 @@ The current state on one screen (at most 40 lines; `npm run doctrine` checks it 
 `PLAN.md` §14; decisions are in `docs/DECISIONS.md`.
 
 **Phase:** all eleven built (10 done: G10's commands passed; its confirmation blocked-owner). **Next gate:** none (M4).
-**Version:** 0.65.0. **Mode:** ultracode (D83). **Last change:** ready for testers: the showcase, the install (D150–4).
+**Version:** 0.66.0. **Mode:** ultracode (D83). **Last change:** the hosted intake on Cloudflare, a Worker and D1 (D156).
 
 ## Done
 
@@ -21,18 +21,18 @@ The current state on one screen (at most 40 lines; `npm run doctrine` checks it 
 - The audit (D118, D119); F.1 to F.14 (#20 to #29, D121–D136): contacts, the rate sweep, frozen clips 102 → 17, a
   turn shown once; #32: the advisories, O8's steps 1 and 2 (D138), describe's turns and bends, a body under its floor,
   the engine sheet (D140–D142); #33: rounding, B1's floor, a batch (D143–D146); #36, #37: npm 12, T1 halved (D147–8);
-  F.23 to F.27 (D150–D155): the MCP launcher, `apps/showcase` for 52in1, `docs/TESTING.md`, m3a.js, a review's 23.
+  F.23 to F.27 (D150–D155, #39): the MCP launcher, the showcase (live on 52in1.com/lab), TESTING, m3a.js, a review;
+  F.28 (D156, #40): O8 moved to a Cloudflare Worker and D1, tested on Node's SQLite and workerd; 81 review findings fixed.
 
 ## Next
 
-- Testing (2026-12-08): testers get `docs/TESTING.md`; the owner's: the 52in1 listing, the repo's homepage, the batch.
+- O8's deploy on Cloudflare (HANDOFF's first section); testers: `docs/TESTING.md`; the owner's: homepage, batch.
 
 ## Blocked on the owner
 
-- G9: O8 linked (`services/intake/README.md`: steps 1 and 2 done, project `m3a-intake`, D138; 3 to 6 the owner's),
-  the contract suite, an adoption, the approval of 70% of `G9-run-2/queue.json`. Asked on #16.
-- G10: a repository consumes the package or certifies against the vectors (O9), #17. O2, publish now (D130): the owner
-  tags `v0.65.0` on main, starts publish.yml, release.yml. O3 dropped (D149).
+- G9: O8 deployed on Cloudflare (`services/intake/README.md`, D156: the account, the OAuth app, the secrets are the
+  owner's), the contract suite on it, an adoption, the approval of 70% of `G9-run-2/queue.json`. Asked on #16.
+- G10: a repo consumes the package or certifies (O9), #17. O2 (D130): the owner tags main, starts publish.yml.
 
 ## Last gate
 

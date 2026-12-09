@@ -1,0 +1,73 @@
+# The intake Worker's deploy (PLAN.md §5.9, O8, D156): by manual dispatch alone, never on a push, so nothing is
+# published until the owner asks. It applies the D1 migrations (services/intake/migrations) to the database
+# wrangler.jsonc names, then deploys the Worker (services/intake/src/index.ts), so the database is always ahead of the
+# code that reads it. Wrangler is pinned and run through npx with no install scripts; it reads the repository's Actions
+# secrets CLOUDFLARE_API_TOKEN (a token scoped to Workers Scripts and D1 edit on the one account) and
+# CLOUDFLARE_ACCOUNT_ID, which reach these two steps alone. The Worker's own secrets (GITHUB_CLIENT_SECRET,
+# CHECKER_TOKEN, OWNER_TOKEN) are set once with `wrangler secret put`, never here. Unset, the run fails and says what
+# to set; so does a wrangler.jsonc whose OWNER, GITHUB_CLIENT_ID, PAGE_ORIGINS or database_id isn't committed filled
+# in, since a deploy sets the Worker's vars to the committed ones. Actions are pinned by commit SHA (principle 9); the
+# comment names the release.
+name: intake-deploy
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: intake-deploy
+  cancel-in-progress: false
+
+env:
+  FORCE_COLOR: "0"
+  npm_config_ignore_scripts: "true"
+
+jobs:
+  deploy:
+    name: Migrate the intake's D1, then deploy its Worker
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.21.0
+      # a deploy replaces the Worker's vars with the committed ones, so a config not yet filled in would wipe those set by
+      # hand: refuse it, naming what to commit. The file is read as wrangler reads JSONC (a leading BOM, // and /* */
+      # comments, a // one ending at a CR or an LF, and a trailing comma after a value, all outside strings, so a value
+      # holding "//" is kept; each blanked in place, so the parser's line and column are the file's), and one that
+      # still doesn't parse, a comma after no value too, is refused in the parser's words
+      - name: Refuse a wrangler.jsonc not filled in
+        run: |
+          node -e '
+            const at = "services/intake/wrangler.jsonc", fs = require("fs");
+            let c;
+            try {
+              const t = fs.readFileSync(at, "utf8").replace(/^\uFEFF/, "")
+                .replace(/("(?:[^"\\]|\\[\s\S])*")|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g, (m, s) => s ?? m.replace(/[^\r\n]/g, " "));
+              c = JSON.parse(t.replace(/("(?:[^"\\]|\\[\s\S])*")|(?<=[^\s,[{]\s*),(?=\s*[}\]])/g, (m, s) => s ?? " "));
+            } catch (e) {
+              console.log(`::error::${at} does not parse (${String(e.message).replace(/\s+/g, " ")}): fix it and commit it`);
+              process.exit(1);
+            }
+            const v = c?.vars ?? {}, db = c?.d1_databases?.[0]?.database_id ?? "";
+            const gaps = [!/^github:\d+$/.test(v.OWNER ?? "") && "OWNER (github:<id>)", !v.GITHUB_CLIENT_ID && "GITHUB_CLIENT_ID",
+              !v.PAGE_ORIGINS && "PAGE_ORIGINS", (!/^[0-9a-f-]{36}$/i.test(db) || /^[0-]+$/.test(db)) && "database_id"].filter(Boolean);
+            if (gaps.length) console.log(`::error::commit ${at} with ${gaps.join(", ")} filled in first: a deploy sets the Worker vars to the committed ones (services/intake/README.md)`), process.exit(1);
+          '
+      - name: Apply the D1 migrations
+        run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || { echo "::error::set the Actions secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID first (services/intake/README.md)"; exit 1; }
+          npx --yes wrangler@4.151.2 d1 migrations apply m3a-intake --remote --config services/intake/wrangler.jsonc
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Deploy the Worker
+        run: npx --yes wrangler@4.151.2 deploy --config services/intake/wrangler.jsonc --message "${GITHUB_SHA::12}"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

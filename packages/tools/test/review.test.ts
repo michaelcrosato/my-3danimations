@@ -146,7 +146,7 @@ describe("a review in a scratch checkout", () => {
   });
 
   it("decides a batch of refs from the command line, and refuses as stale a clip or submission that changed since it was queued", async () => {
-    const q = JSON.parse(co.file(QUEUE_FILE)) as Queue, [, , c3, c4] = q.clips, host = nodeReviewHost(co.cwd, { today: () => TODAY });
+    const q = JSON.parse(co.file(QUEUE_FILE)) as Queue, [, , c3, c4] = q.clips, host = nodeReviewHost(co.cwd, { today: () => TODAY, env: {} });
     const moved = { ...libraryClip(c3!.id), keys: walk(5).keys.slice(0, 2).map((k, i) => ({ ...k, t: i * 0.1 })), dur: 0.2 } as Clip;
     host.writeClips(SET, [moved]); // c3 changes after it was queued, through the writer
     const was = co.file(`library/sets/${c3!.id}.json`), r = await call({ do: "approve", on: `${c3!.ref},${c4!.ref}`, note: "batch" });

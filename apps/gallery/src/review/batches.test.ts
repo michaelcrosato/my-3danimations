@@ -57,7 +57,7 @@ describe("review batches", () => {
     expect(edit((x) => delete (x as Record<string, unknown>).clips)).toBe("it has no submissions and clips lists");
     expect(edit((x) => (x.submissions = [{ id: "s-0123456789abcdef", text: "{}" }]))).toMatch(/^it holds 1 submission \(/);
     expect(edit((x) => (x.notes = "x"))).toBe("it has keys a batch of clips hasn't: notes");
-    expect(edit((x) => (x.store = "STORE_LEAK"))).toBe("its store isn't local or supabase");
+    expect(edit((x) => (x.store = "STORE_LEAK"))).toBe("its store isn't local or hosted");
     expect(edit((x) => delete x.date)).toBe("it has no date (YYYY-MM-DD)");
     // a row: no key and no value but a sampled library clip's, each of its type and form, nested ones included
     const cases: [(x: Q) => unknown, string][] = [

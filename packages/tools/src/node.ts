@@ -8,9 +8,9 @@
 // rules, as are report.json and the request records. It runs the CLI on process.argv, and serves MCP over stdio with
 // `m3a mcp`: one JSON-RPC message per line each way, nothing else on stdout, and an exit when stdin ends. Both keep an
 // edit's request_id results in .m3a/requests/, so a retry in another process applies once. `m3a review` gets its intake
-// store under .cache/intake/ and the checkout's writer from ./node/intake.ts (WP-8.2a); a source's clips that may not
-// enter the intake are written under library/local/ by ./node/local-lane.ts (WP-9.2). A Node too old to start the bin
-// says so and exits 1 (./node/engine.ts, WP-F.1).
+// store (the hosted one as the owner, or the local one under .cache/intake/) and the checkout's writer from
+// ./node/intake.ts (WP-8.2a); a source's clips that may not enter the intake are written under library/local/ by
+// ./node/local-lane.ts (WP-9.2). A Node too old to start the bin says so and exits 1 (./node/engine.ts, WP-F.1).
 import { readFileSync, statSync, unlinkSync } from "node:fs";
 import { relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
@@ -106,7 +106,9 @@ export function nodeHost(cwd: string = process.cwd()): Host {
     },
     library: (tiers) => libraryAccess(base, tiers),
     lock: (path) => lockFile(base, path), // an edit's, across m3a processes (./node/files.ts)
-    intake: () => nodeReviewHost(base), // m3a review's store under .cache/intake/ and the checkout (./node/intake.ts)
+    // m3a review's store (the hosted one with M3A_INTAKE_URL and M3A_INTAKE_OWNER_TOKEN, else the local one under
+    // .cache/intake/) and the checkout (./node/intake.ts)
+    intake: () => nodeReviewHost(base),
     contributor: () => nodeContributor(base), // m3a library's: the local store as M3A_CONTRIBUTOR, or a contributor key
     image(tool, name, img) {
       const bytes = png(img);

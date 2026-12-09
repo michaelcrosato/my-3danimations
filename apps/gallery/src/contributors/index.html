@@ -1,6 +1,6 @@
 <!doctype html>
-<!-- The contributor page (PLAN.md §5.9, WP-8.2b): how a contributor's human gets and revokes their agent's key once
-     O8's hosted store is linked, and how agents submit locally until then. Phone first; main.ts drives it. -->
+<!-- The contributor page (PLAN.md §5.9, WP-8.2b, D156): how a contributor's human gets and revokes their agent's key
+     once O8's intake Worker is deployed, and how agents submit locally until then. Phone first; main.ts drives it. -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -19,6 +19,7 @@
       pre { white-space: pre-wrap; font-size: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
       .note, #stamp { color: var(--soft); font-size: 13px; } .warn { color: var(--warn); } .fail { color: var(--fail); }
       #stamp { text-align: right; font-size: 11px; }
+      li[data-paired] { border-left: 3px solid var(--warn); padding-left: 8px; } li[data-paired] strong { display: block; font-weight: 600; }
     </style>
   </head>
   <body>

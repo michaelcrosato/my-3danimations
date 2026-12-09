@@ -78,7 +78,6 @@ describe("boundaries", () => {
       "packages/core/src/index.ts": '/** The a module. */\nexport * as a from "./a.ts";',
       "packages/sensors/src/index.ts": 'import { VERSION } from "@m3a/core";',
       "packages/sensors/src/node.ts": 'import { readFileSync } from "node:fs";',
-      "packages/tools/src/intake/store.ts": 'import { createClient } from "@supabase/supabase-js";',
       "apps/gallery/main.ts": 'import { PACKAGE } from "@m3a/core"; import { x } from "@m3a/io/node"; import { c } from "@m3a/three/capture";',
       "packages/io/package.json": '{ "exports": { ".": "./src/index.ts", "./node": "./src/node.ts" } }',
       "packages/three/package.json": '{ "exports": { ".": "./src/index.ts", "./capture": "./src/capture/index.ts" } }',
@@ -94,7 +93,7 @@ describe("boundaries", () => {
     const ctx = fixture({
       "packages/core/src/a.ts": 'import { x } from "@m3a/io"; import fs from "node:fs"; import { y } from "../../io/src/y.ts";',
       "packages/sensors/src/index.ts": 'import fs from "node:fs"; import * as THREE from "three";',
-      "packages/tools/src/cli.ts": 'import { createClient } from "@supabase/supabase-js";',
+      "packages/tools/src/intake/hosted.ts": 'import { createClient } from "@supabase/supabase-js";',
       "apps/gallery/main.ts": 'import { inner } from "@m3a/core/src/inner.ts"; import { y } from "@m3a/three/undeclared";',
       "packages/three/package.json": '{ "exports": { ".": "./src/index.ts" } }',
       "tools/x.ts": 'import { g } from "../apps/gallery/main.ts";',
@@ -104,7 +103,7 @@ describe("boundaries", () => {
     expect(msgs).toHaveLength(10);
     expect(msgs.filter((m) => m.startsWith("packages/core/"))).toHaveLength(3);
     expect(msgs.some((m) => m.includes("node entry"))).toBe(true);
-    expect(msgs.some((m) => m.includes("IntakeStore"))).toBe(true);
+    expect(msgs.some((m) => m.includes("@m3a/tools may import only") && m.includes("@supabase/supabase-js"))).toBe(true); // no client of a hosted store (D156)
     expect(msgs.some((m) => m.includes("public entries"))).toBe(true);
     expect(msgs.some((m) => m.includes("nothing imports from apps/"))).toBe(true);
   });

@@ -1,4 +1,4 @@
-# Handoff: every phase built; the follow-ups after G10 built (F.1 to F.27); ready for testers (2026-12-08)
+# Handoff: every phase built; the follow-ups after G10 built (F.1 to F.28); F.28 merged (#40), O8 to deploy (2026-12-09)
 
 Phase 7 merged before its gate (michaelcrosato/my-3danimations#13, D103); G7 passed on run 2 on
 michaelcrosato/my-3danimations#14 (D107); Phase 8 merged on michaelcrosato/my-3danimations#15 (G8's commands, D111);
@@ -16,8 +16,61 @@ below (D137), merged as michaelcrosato/my-3danimations#31 (801f067). On 2026-10-
 #33 and the records (#34, #35). The same day a session on the owner's own box (not a cloud container, D147) checked it
 and wrote the goal below; the owner started it: WP-F.22 (npm 12's pack) on michaelcrosato/my-3danimations#36 and
 F.15's third round (CI's T1 as two jobs, D148) on michaelcrosato/my-3danimations#37. On 2026-12-08 a cloud session
-readied it for testers (WP-F.23 to F.27, D150 to D154, 0.65.0) on the branch `claude/wonderful-sagan-zsfxgc`. This
-file is what the next session needs.
+readied it for testers (WP-F.23 to F.27, D150 to D155, 0.65.0), merged as michaelcrosato/my-3danimations#39, and
+then, at the owner's word that everything is on Cloudflare now, moved the hosted intake from Supabase to a Cloudflare
+Worker and D1 (WP-F.28, D156, 0.66.0) on the branch `claude/wonderful-sagan-zsfxgc`, and fixed the 21 findings an
+adversarial review of it confirmed (pairing codes, a stateless sign-in start, paging, deciding from a terminal), then
+the 60 that four rounds re-running each fix found (keys' shape, checking which key a code added, pages sized in bytes
+on named indexes, the checker's races and refusals, the hosted client's answers, the deploy guard's JSONC), merged as
+michaelcrosato/my-3danimations#40. This file is what the next session needs; the section just below is where it starts.
+
+## The next session (2026-12-09): merge F.28, then O8 on Cloudflare
+
+The owner moves this work to a Claude Code session that has git, GitHub and Cloudflare connected, to commit, push and
+merge it. Where it stands:
+
+- **The branch** `claude/wonderful-sagan-zsfxgc`: six commits on main's 385e514 (#39's merge), 6f32d6a to this
+  handoff's, WP-F.28 (D156, 0.66.0) and its records; nothing deployed; pull request michaelcrosato/my-3danimations#40.
+  Checked in the cloud container (4 cores): T0 passes; T1 1,472 passed in 77.6 s; T2 40 of 41, the one
+  `three.e2e.ts:169` (WebGPU on SwiftShader's fallback adapter), which fails the same at main in a cloud container (the
+  follow-ups below); the Worker on workerd (`wrangler@4.151.2 dev --local`, nothing sent) through sign-in, pairing, the
+  day's cap of keys, submit, every list filter, the checker's moves, a decision, revoke, and the seven triggers'
+  refusals. CI's T0 and T1 are green on each push (its T2 runs on the pull request).
+- **What F.28 is:** CHANGELOG 0.66.0 says it in short, D156 at length: the Worker and its D1 schema
+  (`services/intake/`), the `hosted` client, the checker and the contributor page pointed at it, intake-deploy.yml,
+  the Supabase backend gone; then an adversarial review's 21 findings and the 60 that four rounds re-running each fix
+  found, each fixed with a test or a doc line.
+
+1. **Check it out and run the tiers:** `git fetch origin claude/wonderful-sagan-zsfxgc`, `git checkout
+   claude/wonderful-sagan-zsfxgc`, the SessionStart hook (or `npm ci` and `npm run fixtures -- fetch`), then `npm run
+   check`, `npm test` and `npm run e2e`.
+2. **The pull request** into `main`, as #39's: the template's four headings under `<!-- m3a-session -->`. What
+   changed: WP-F.28, from CHANGELOG 0.66.0. Verify output: WP-F.28's Verify and the tiers. Decisions made without an
+   answer: D156's design (the move is the owner's; the design, among it the pairing codes, the stateless sign-in, the
+   key's shape and no throttle on wrong keys, was made without an answer, to review). Version: 0.66.0 (`node
+   tools/version.ts --check`). Its CI adds T2, the full rate sweep and three r186. Then, in one commit on the branch,
+   its number in the records: PLAN.md §14's F.28 row (its commits), `docs/PROGRESS.md` (`F.28 (D156, #<n>)`) and this
+   file's opening paragraph (`merged as michaelcrosato/my-3danimations#<n>`). Squash-merge once CI is green: the only
+   method the repository allows, and it deletes the branch.
+3. **O8 on Cloudflare, the owner's calls first, each write to Cloudflare asked in chat before it is made:** which
+   account (52in1's, or another: the cloud session's connector reached an empty one); then `services/intake/README.md`,
+   "Deploying it", steps 1 to 10: the D1 database; the vars committed (`OWNER` as `github:<id>`, `GITHUB_CLIENT_ID`,
+   `PAGE_ORIGINS`, the `database_id`: intake-deploy.yml refuses a file without them); the GitHub OAuth app; the
+   Worker's secrets, piped in, never printed or committed; the Actions secrets; the contributor page; the queue's URL
+   in CONTRIBUTING.md. No account id goes in the repository (`CLOUDFLARE_ACCOUNT_ID` is an Actions secret). G9's
+   contract run on the deployed Worker (ci.yml dispatched with the gate `intake-contract`) leaves test rows, spends 8
+   of a contributor's 20 submissions a day and adopts one for a moment: a staging Worker of its own rules that out
+   (README step 6).
+4. **The owner's, outside the repository:** the repository's homepage, still https://my-3danimations-ten.vercel.app
+   (gone, D149; the showcase is https://52in1.com/lab/#/g/m3a), its description and topics; deleting the Supabase
+   project `m3a-intake`, which holds nothing (its organization also holds `bmbptv-records`, not m3a's, installed
+   through Vercel's marketplace, so removing that integration deletes both); the repository's stale Vercel deployment
+   records and environments, if the owner wants them gone.
+5. **Learned here:** workerd outlives `npx`'s kill and keeps answering on port 8787 over a deleted database (`E_STORE`
+   on every route): stop it (`pkill -f workerd`) before the next run. The pinned wrangler and the compatibility date
+   move together (a test holds both). Migration 0001 is applied nowhere yet: edit it in place until the first deploy,
+   then only add numbered files. Never run Playwright against 52in1.com; leave no branch, stash or pull request in
+   52in1's repository.
 
 ## The standing goal (the owner's)
 
@@ -46,9 +99,12 @@ testing starts.
    of it (F.27, D154): 23 findings confirmed and fixed, among them `--out` wiping a hub's games, the CC BY credit's
    missing source, license and change note, a visitor's issue able to forge the owner's proposals, and 8 tools' help
    examples that failed outside this repository.
-4. **The owner's, outside the repository:** the repository's homepage (it points at the dropped Vercel site, D149),
-   its description and topics; `m3a-intake` (Supabase) may have paused (its host didn't resolve on 2026-12-08); the
-   npm name `m3a`; the tag `v0.65.0` and the release (O2).
+4. **The owner's, outside the repository:** the repository's homepage (it points at the dropped Vercel site, D149;
+   the showcase is at https://52in1.com/lab/#/g/m3a), its description and topics; the npm name `m3a`; the tag and the
+   release (O2). Since D156: which Cloudflare account the intake goes on and its deploy (`services/intake/README.md`:
+   the D1 database, the GitHub OAuth app, the secrets); deleting the Supabase project `m3a-intake`, which held no
+   submissions (only it: `bmbptv-records` in the same organization isn't m3a's), and the repository's stale Vercel
+   deployment records and environments, if the owner wants them gone.
 
 ## The goal of 2026-10-27 (D147)
 
@@ -136,7 +192,8 @@ none of their triggers has fired). Add `ultracode` to the goal to run its WPs in
 
 ## Where things stand
 
-- **Version 0.64.1.** Every WP through 10.2, F.1 to F.22 is done; G0-G8 passed; G9
+- **Version 0.65.0 on main, 0.66.0 on `claude/wonderful-sagan-zsfxgc`.** Every WP through 10.2, F.1 to F.28 is done
+  (F.28 to merge: the next session's section above); G0-G8 passed; G9
   and G10's command sets passed and each waits on the owner (blocked-owner, its ask on its PR):
   - **G8** (#15): **passed** on 2026-10-22 (D133): the owner's review of G8-run-1's `queue-0.56.0.json` on the
     site's review page, applied with `npx m3a review ingest` (20 decisions, 18 approved, 2 flagged); its notes are
@@ -144,14 +201,13 @@ none of their triggers has fired). Add `ultracode` to the goal to run its WPs in
     before its jump and names that mislead an agent: WP-F.12 (D134, the page's guide and each card's "What it should
     show") and WP-F.13 (D135: frozen clips 102 → 17, each fit bounded by the clip's own motion, steady knees, recipes
     keeping the sway, a still check in QA and the intake, Jump_Twist cut again) are done.
-  - **G9** (#16): the contract suite against O8's project; an adoption through a merged PR; the owner's approval of
-    70% of `bench/results/gates/G9-run-2/queue.json`. O8's setup is `services/intake/README.md`: the Supabase project,
-    the Actions secrets `M3A_SUPABASE_URL` and `M3A_SUPABASE_SERVICE_ROLE_KEY` (intake.yml) and `M3A_INTAKE_SUPABASE`
-    (ci.yml's `intake-contract`, dispatched with that gate), and "Allow GitHub Actions to create and approve pull
-    requests". The owner said yes to the session creating the project (D130); the Supabase connector is connected
-    (D137), and on 2026-10-27 the session created `m3a-intake` and ran the README's steps 1 and 2 through it (D138: its
-    ref, URL and the values of the owner's steps are in the README); the OAuth app, the first sign-in, the secrets and
-    the Actions setting (steps 3 to 6) stay the owner's, asked on #32.
+  - **G9** (#16): the contract suite against O8's deployed Worker; an adoption through a merged PR; the owner's
+    approval of 70% of `bench/results/gates/G9-run-2/queue.json`. O8's setup is `services/intake/README.md` (D156):
+    the D1 database and the Worker on the owner's Cloudflare account, the GitHub OAuth app, the Worker's secrets, the
+    Actions secrets `M3A_INTAKE_URL` and `M3A_INTAKE_CHECKER_TOKEN` (intake.yml), `M3A_INTAKE_HOSTED` (ci.yml's
+    `intake-contract`, dispatched with that gate), `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
+    (intake-deploy.yml), and "Allow GitHub Actions to create and approve pull requests". The Supabase project of D138
+    is superseded and was never linked.
   - **G10** (#17): another repository consumes the package or certifies against the vectors, and the owner confirms
     it (O9: proposed in docs/MIGRATING.md and spec/conformance/CERTIFYING.md, never acted on there).
   - **O2 answered (D130): publish now under `@m3a/*`.** The session built `publish.yml` (WP-F.10) and never publishes;
@@ -236,7 +292,8 @@ none of their triggers has fired). Add `ultracode` to the goal to run its WPs in
 
 ## Next, in order
 
-0. The ask of 2026-12-08 (above, D150 to D154): built; testers' reports come back as issues (`docs/TESTING.md`).
+0. **First:** F.28's pull request and merge, then O8 on Cloudflare (the next session's section above). The ask of
+   2026-12-08 (above, D150 to D154): built; testers' reports come back as issues (`docs/TESTING.md`).
    The goal of 2026-10-27 (D147, D148): done on #36 and #37, the owner's asks posted on #37 once.
 1. Whatever the owner sends back: their verdict on Pick_Up_Basket (above), the batch's review file (`npx m3a review
    ingest <file>`, its notes into docs/FEEDBACK-LOG.md and a threshold or task proposal into docs/REVIEW-PROPOSALS.md),
@@ -329,15 +386,16 @@ none of their triggers has fired). Add `ultracode` to the goal to run its WPs in
   Writes act as an owner's login (michaelcrosato to #19, michaelcrosatoDM on #20, which Codex's review bot doesn't
   serve): every session comment opens with `<!-- m3a-session -->`, owner evidence (phone notes, approvals, adoptions)
   is never authored by the session, and no review is approved by it.
-- No Vercel deployment (D149): the project prj_G6lMChE61OFf2aXCRijeSQWkAAEq is gone and `vercel.json` deleted; the
-  Vercel team stays, as the Supabase organization below is installed through its marketplace (removing that integration
-  deletes its resources). Supabase: the connector is connected from 2026-10-24 (D137): one organization,
-  "michaelcrosato-1122's projects", on the free plan through Vercel's marketplace, holding `bmbptv-records` (not m3a's:
-  never touch it) and no m3a project yet; the owner's yes to create one (D130) holds. No Supabase CLI or Deno here: the
-  connector's `create_project`, `apply_migration` and `deploy_edge_function` do steps 1 and 2. Actions: the GitHub MCP
-  tools read runs, jobs and logs (a job's `logs_url` downloads with curl); other Actions calls returned 403 before. No
-  Docker: the supabase backend can be tested against local Postgres 16 (`/usr/lib/postgresql/16/bin`) with a stubbed
-  `auth.uid()`.
+- No Vercel and no Supabase (D149, D156): the owner moved to Cloudflare. The Vercel project is gone and `vercel.json`
+  deleted; the Supabase organization ("michaelcrosato-1122's projects") sits under Vercel's marketplace, so removing
+  that integration deletes its resources, `bmbptv-records` included (not m3a's: never touch it). Cloudflare: the
+  session's connector reaches an account of its own that holds nothing, not the one 52in1 deploys to; ask the owner
+  which account the intake goes on before any write there, and write nothing there unasked (deploying is publishing).
+  Wrangler runs pinned through npx (`npx --yes wrangler@4.151.2`, with `npm_config_ignore_scripts=true
+  WRANGLER_SEND_METRICS=false CLOUDFLARE_CF_FETCH_ENABLED=false`, so it sends no telemetry and fetches nothing from
+  Cloudflare), and `wrangler dev --local` runs the Worker on workerd here with no account (services/intake/README.md,
+  "Running it on workerd"). Actions: the GitHub MCP tools read runs, jobs and logs (a job's `logs_url` downloads with
+  curl); other Actions calls returned 403 before.
 - What the owner sees on a page is evidence (D136): before answering that a clip doesn't do what they saw, put the
   page beside the data. The sheet (`npx m3a sheet`, about 540 tokens a picture at 1000×404) draws the keys alone; the
   painted gen-1 captured at the sheet's moments and view shows what the engine plays, and `npx m3a sheet <clip>
@@ -348,8 +406,7 @@ none of their triggers has fired). Add `ultracode` to the goal to run its WPs in
   so a `runFor` then runs no frames (#30's T2: the gallery's rate 1 moved 0 s after holding twice). Hold, then
   `runFor(16)` until the page's loop shows a frame, before measuring; the review and gallery e2e both do now.
 - Worktrees, where the classifier allows them: link the main checkout's `.cache/src` into the worktree or the library
-  sweeps fail; the intake's SQL test can't start Postgres from under /tmp/claude-0 (permissions): run it in the main
-  checkout.
+  sweeps fail.
 - `npm run bench` writes into the tracked `bench/results/`: commit gate and Verify records on purpose, move stray
   probes out by name (a glob once moved committed files: restore with `git checkout -- bench/results/`).
 - Time T0 and T1 with no lane testing; 4 CPUs make local timings load-sensitive. A fresh container's first
@@ -378,10 +435,8 @@ none of their triggers has fired). Add `ultracode` to the goal to run its WPs in
   `CLAUDE_CODE_REMOTE=true .claude/hooks/session-start.sh` once (npm ci, the rigs, the held-out rigs, the pinned
   sources; the m3a MCP server needs node_modules, then `/mcp`). Playwright 1.56.1 refuses Ubuntu 26.04: Chromium 1194
   comes from `PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 npx playwright install chromium` (its cleanup removes
-  other cached Playwright builds). The intake SQL test needs Postgres 16:
-  `M3A_PG_BIN=/home/linuxbrew/.linuxbrew/opt/postgresql@16/bin`. npm there is 12 (CI's is 11; F.22). The Supabase
-  connector there sees another organization ("michaelcrosato's Org"), not the one holding `m3a-intake`: reconnect it
-  before any Supabase step.
+  other cached Playwright builds). npm there is 12 (CI's is 11; F.22). The intake's tests need no database server
+  (D156): Node's own SQLite stands in for D1.
 - The owner's standing rule (D131): a minor decision, or one the owner doesn't answer, is the session's, made forward
   by the North Star and logged; the owner's evidence (reviews, approvals, adoptions) and what reaches outside the
   repository stay the owner's.

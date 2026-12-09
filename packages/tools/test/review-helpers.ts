@@ -1,7 +1,8 @@
 // What the intake and review tests share (WP-8.2a): the repository's root, a library clip read from it, and a scratch
 // checkout: a fresh directory holding one library set (QUATERNIUS_3D2DGE, its lock alone) and a copy of the feedback
 // log, so a review writes clips, the lock and the docs there and never in the repository. Its host is the Node host
-// with the review host's clock fixed.
+// with the review host's clock fixed, and its intake stores the local ones whatever the shell's M3A_INTAKE_* and
+// M3A_CONTRIBUTOR* say (the tests' environment is their own).
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,7 +10,7 @@ import type { Clip } from "@m3a/core";
 import { lockLibrary } from "@m3a/library/node";
 import { localStore, type IntakeStore, type Role } from "../src/intake/index.ts";
 import { nodeHost } from "../src/node.ts";
-import { intakeFiles, nodeReviewHost } from "../src/node/intake.ts";
+import { intakeFiles, nodeContributor, nodeReviewHost } from "../src/node/intake.ts";
 import type { Host } from "../src/registry/index.ts";
 
 /** The repository's root. */
@@ -40,7 +41,7 @@ export function checkout(bare = false): Checkout {
     mkdirSync(join(cwd, "docs"));
     cpSync(join(ROOT, "docs/FEEDBACK-LOG.md"), join(cwd, "docs/FEEDBACK-LOG.md"));
   }
-  const host: Host = { ...nodeHost(cwd), intake: () => nodeReviewHost(cwd, { today: () => TODAY }) };
+  const host: Host = { ...nodeHost(cwd), intake: () => nodeReviewHost(cwd, { today: () => TODAY, env: {} }), contributor: () => nodeContributor(cwd, {}) };
   return {
     cwd,
     host,
