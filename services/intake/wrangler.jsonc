@@ -19,16 +19,16 @@
       "binding": "DB",
       "database_name": "m3a-intake",
       // `npx wrangler@4.151.2 d1 create m3a-intake` prints it; not a secret
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "59d35260-f1c6-490d-906f-df64ec5270d0",
       "migrations_dir": "migrations"
     }
   ],
   "vars": {
     // the owner's GitHub account, github:<numeric id> (gh api users/<login> --jq .id): never a login, which can change
-    "OWNER": "",
+    "OWNER": "github:58404198",
     // the GitHub OAuth app's client id (public); its callback URL is this Worker's /auth/github/callback
     "GITHUB_CLIENT_ID": "",
     // the pages that may sign in here: the gallery's origin, comma-separated
-    "PAGE_ORIGINS": ""
+    "PAGE_ORIGINS": "http://localhost:5173"
   }
 }

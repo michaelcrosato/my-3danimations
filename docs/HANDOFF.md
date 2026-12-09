@@ -24,53 +24,51 @@ the 60 that four rounds re-running each fix found (keys' shape, checking which k
 on named indexes, the checker's races and refusals, the hosted client's answers, the deploy guard's JSONC), merged as
 michaelcrosato/my-3danimations#40. This file is what the next session needs; the section just below is where it starts.
 
-## The next session (2026-12-09): merge F.28, then O8 on Cloudflare
+## The next session (2026-12-09): O8 on Cloudflare, from its database on
 
-The owner moves this work to a Claude Code session that has git, GitHub and Cloudflare connected, to commit, push and
-merge it. Where it stands:
+F.28 merged as michaelcrosato/my-3danimations#40 (7f3a37d) once CI was green: T0, T1, the full rate sweep, three r186
+and T2, 41 of 41 (505.5 s against its 480 s budget: a warning, below the 720 s that fails it). On the owner's word the
+intake goes on 52in1's Cloudflare account (the one that holds 52in1.com: the
+Cloudflare connector and wrangler on the owner's box reach it alone), each write to Cloudflare asked in chat first.
 
-- **The branch** `claude/wonderful-sagan-zsfxgc`: six commits on main's 385e514 (#39's merge), 6f32d6a to this
-  handoff's, WP-F.28 (D156, 0.66.0) and its records; nothing deployed; pull request michaelcrosato/my-3danimations#40.
-  Checked in the cloud container (4 cores): T0 passes; T1 1,472 passed in 77.6 s; T2 40 of 41, the one
-  `three.e2e.ts:169` (WebGPU on SwiftShader's fallback adapter), which fails the same at main in a cloud container (the
-  follow-ups below); the Worker on workerd (`wrangler@4.151.2 dev --local`, nothing sent) through sign-in, pairing, the
-  day's cap of keys, submit, every list filter, the checker's moves, a decision, revoke, and the seven triggers'
-  refusals. CI's T0 and T1 are green on each push (its T2 runs on the pull request).
-- **What F.28 is:** CHANGELOG 0.66.0 says it in short, D156 at length: the Worker and its D1 schema
-  (`services/intake/`), the `hosted` client, the checker and the contributor page pointed at it, intake-deploy.yml,
-  the Supabase backend gone; then an adversarial review's 21 findings and the 60 that four rounds re-running each fix
-  found, each fixed with a test or a doc line.
-
-1. **Check it out and run the tiers:** `git fetch origin claude/wonderful-sagan-zsfxgc`, `git checkout
-   claude/wonderful-sagan-zsfxgc`, the SessionStart hook (or `npm ci` and `npm run fixtures -- fetch`), then `npm run
-   check`, `npm test` and `npm run e2e`.
-2. **The pull request** into `main`, as #39's: the template's four headings under `<!-- m3a-session -->`. What
-   changed: WP-F.28, from CHANGELOG 0.66.0. Verify output: WP-F.28's Verify and the tiers. Decisions made without an
-   answer: D156's design (the move is the owner's; the design, among it the pairing codes, the stateless sign-in, the
-   key's shape and no throttle on wrong keys, was made without an answer, to review). Version: 0.66.0 (`node
-   tools/version.ts --check`). Its CI adds T2, the full rate sweep and three r186. Then, in one commit on the branch,
-   its number in the records: PLAN.md §14's F.28 row (its commits), `docs/PROGRESS.md` (`F.28 (D156, #<n>)`) and this
-   file's opening paragraph (`merged as michaelcrosato/my-3danimations#<n>`). Squash-merge once CI is green: the only
-   method the repository allows, and it deletes the branch.
-3. **O8 on Cloudflare, the owner's calls first, each write to Cloudflare asked in chat before it is made:** which
-   account (52in1's, or another: the cloud session's connector reached an empty one); then `services/intake/README.md`,
-   "Deploying it", steps 1 to 10: the D1 database; the vars committed (`OWNER` as `github:<id>`, `GITHUB_CLIENT_ID`,
-   `PAGE_ORIGINS`, the `database_id`: intake-deploy.yml refuses a file without them); the GitHub OAuth app; the
-   Worker's secrets, piped in, never printed or committed; the Actions secrets; the contributor page; the queue's URL
-   in CONTRIBUTING.md. No account id goes in the repository (`CLOUDFLARE_ACCOUNT_ID` is an Actions secret). G9's
-   contract run on the deployed Worker (ci.yml dispatched with the gate `intake-contract`) leaves test rows, spends 8
-   of a contributor's 20 submissions a day and adopts one for a moment: a staging Worker of its own rules that out
-   (README step 6).
-4. **The owner's, outside the repository:** the repository's homepage, still https://my-3danimations-ten.vercel.app
-   (gone, D149; the showcase is https://52in1.com/lab/#/g/m3a), its description and topics; deleting the Supabase
-   project `m3a-intake`, which holds nothing (its organization also holds `bmbptv-records`, not m3a's, installed
-   through Vercel's marketplace, so removing that integration deletes both); the repository's stale Vercel deployment
-   records and environments, if the owner wants them gone.
-5. **Learned here:** workerd outlives `npx`'s kill and keeps answering on port 8787 over a deleted database (`E_STORE`
-   on every route): stop it (`pkill -f workerd`) before the next run. The pinned wrangler and the compatibility date
-   move together (a test holds both). Migration 0001 is applied nowhere yet: edit it in place until the first deploy,
-   then only add numbered files. Never run Playwright against 52in1.com; leave no branch, stash or pull request in
-   52in1's repository.
+- **The branch** `claude/o8-intake-on-cloudflare`, from main's 7f3a37d: `services/intake/wrangler.jsonc` with `OWNER`
+  (`github:58404198`), `PAGE_ORIGINS` (`http://localhost:5173`) and `database_id` filled in; `GITHUB_CLIENT_ID` empty
+  until the OAuth app exists. No pull request yet.
+- **Done on Cloudflare:** `services/intake/README.md`'s step 1, the D1 database `m3a-intake` (WNAM, 2026-12-09, no
+  tables: migration 0001 is applied nowhere yet, so it may still be edited in place).
+- **Next**, wrangler@4.151.2 with `--config services/intake/wrangler.jsonc` on the owner's box, where wrangler is
+  logged in to that account (D1 and Workers Scripts write); the Worker's URL is
+  `https://m3a-intake.michael-crosato.workers.dev` (the account's workers.dev subdomain is `michael-crosato`):
+  1. **The OAuth app** (step 4), made by the owner: homepage `http://localhost:5173`, callback
+     `https://m3a-intake.michael-crosato.workers.dev/auth/github/callback`; its client id goes in `GITHUB_CLIENT_ID`.
+  2. **The first deploy** (step 3), asked first: `d1 migrations apply m3a-intake --remote`, then `deploy`.
+  3. **The Worker's secrets** (step 5), asked first: `CHECKER_TOKEN` and `OWNER_TOKEN` from `openssl rand -hex 32`,
+     piped in and never printed (the checker's token into the Actions secret `M3A_INTAKE_CHECKER_TOKEN` in the same
+     pipe; the owner's kept where the owner says, for `M3A_INTAKE_OWNER_TOKEN`); `GITHUB_CLIENT_SECRET` generated by
+     the owner then and typed into wrangler's own prompt in the owner's terminal, so no session sees it.
+  4. **GitHub** (steps 6 and 7, asked first: persistent settings): the Actions secrets `M3A_INTAKE_URL` and
+     `M3A_INTAKE_CHECKER_TOKEN`, and "Allow GitHub Actions to create and approve pull requests". `CLOUDFLARE_API_TOKEN`
+     and `CLOUDFLARE_ACCOUNT_ID` only if the owner wants intake-deploy.yml (a new API token is the owner's to make).
+     `M3A_INTAKE_HOSTED` and G9's contract run wait for a staging Worker and three accounts' keys: the owner's call.
+  5. **A check that leaves no rows:** `GET /` answers 200; with the checker's token `GET /owner` gives the owner's id
+     and `GET /submissions` none; `POST /submit` with an unpaired key is 401 `E_KEY`; sign-in's start sends to GitHub
+     with the client id; `npm run intake -- adopt --dry-run` with the owner's token moves nothing. Then the owner signs
+     in on the contributor page (step 8) and pairs a key.
+  6. **The records:** the Worker's URL in CONTRIBUTING.md's "Where the queue is" (step 9); G9's ledger row, PROGRESS
+     and this file as the deploy leaves them; the pull request into `main`, squash-merged once CI is green.
+- **Done outside the repository (2026-12-09):** the repository's 239 Vercel deployment records (vercel[bot]'s) and its
+  `Preview` and `Production` environments (no secrets, no variables) deleted, at the owner's word. The owner's still:
+  the Supabase project `m3a-intake`, which no connector here reaches (the Supabase connector's one organization has no
+  projects, the Vercel connector's team no projects and no integrations): delete that project alone, never the
+  integration, which also holds `bmbptv-records`; the repository's homepage (the dead Vercel site), description and
+  topics.
+- **Learned here:** on the owner's box T2 runs with
+  `CHROMIUM_PATH=$HOME/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome` (build 1194 isn't there), and
+  `three.e2e.ts:169` fails there as in the cloud container while CI's T2 passes it: the local browser's, not three's.
+  Git has no identity there: commit as `Claude <noreply@anthropic.com>`, per commit. workerd outlives `npx`'s kill and
+  keeps answering on port 8787 over a deleted database (`E_STORE` on every route): stop it (`pkill -f workerd`) before
+  the next run. The pinned wrangler and the compatibility date move together (a test holds both). Never run
+  Playwright against 52in1.com; leave no branch, stash or pull request in 52in1's repository.
 
 ## The standing goal (the owner's)
 
@@ -292,7 +290,7 @@ none of their triggers has fired). Add `ultracode` to the goal to run its WPs in
 
 ## Next, in order
 
-0. **First:** F.28's pull request and merge, then O8 on Cloudflare (the next session's section above). The ask of
+0. **First:** O8 on Cloudflare, from its database on (the next session's section above). The ask of
    2026-12-08 (above, D150 to D154): built; testers' reports come back as issues (`docs/TESTING.md`).
    The goal of 2026-10-27 (D147, D148): done on #36 and #37, the owner's asks posted on #37 once.
 1. Whatever the owner sends back: their verdict on Pick_Up_Basket (above), the batch's review file (`npx m3a review
