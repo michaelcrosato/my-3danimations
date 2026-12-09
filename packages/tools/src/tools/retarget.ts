@@ -4,7 +4,8 @@
 // turntable when it binds, while an issue stands: a required bone missing, only the bones' shape naming them, a
 // hierarchy the mapping breaks, hips under half the legs; a mesh io can't read is said, but no patch clears it, so it
 // is no finding, meshIssue), and clips played on it (retarget.apply: each judged on this body as G4's sweep judges a
-// skeleton, D80, judge.ts: it passes unless the body adds a fail finding or a joint misses its point; frames of the
+// skeleton, D80, judge.ts: it passes unless the body adds a fail finding or a joint misses its point, or the sensors
+// fail the clip anyway, on its own body or as played, which the sweep, judging the body alone, passes; frames of the
 // first clip the body adds a fail to; an issue inspect finds a warning, the mesh's a note; at most 600 s of clips, no
 // foot held past MAX_HOLD, no feet's holds reread past MAX_REREAD).
 // Rows are capped with the shared more line, the character and clips are named as clips.ts names a file, and each
@@ -16,7 +17,7 @@ import { strip } from "../sim/film.ts";
 import { bodyOf, CHARACTER, characterName, characterOf, MAPPING, meshIssue, type MappingPatch } from "./body.ts";
 import { given, loadClip, naming, prose } from "./clips.ts";
 import { arg, call, capped, count, cut, imageName, mm, more, output, round } from "./common.ts";
-import { boundHolds, contactsFor, onBody, type Played } from "./judge.ts";
+import { boundHolds, contactsFor, onBody, type OnBody, type Played } from "./judge.ts";
 
 /** The most clips retarget.apply plays in one call. */
 const MAX_CLIPS = 20;
@@ -33,6 +34,9 @@ const WALK = "QUATERNIUS_3D2DGE/Walk_Loop";
 const standing = (issues: readonly string[]) => issues.filter((i) => i !== "patched by hand" && !meshIssue(i));
 /** Up to three clips by their titles, and how many more: a next hint stays short. */
 const some = (xs: readonly { title: string }[]): string => `${xs.slice(0, 3).map((x) => x.title).join(", ")}${xs.length > 3 ? ` and ${xs.length - 3} more` : ""}`;
+/** Why a clip the body adds no fail to fails all the same (D80's judge passes it, judging the body): the sensors
+ *  fail it on its own body or as played on this one; null when they don't. */
+const failsItself = (j: OnBody): string | null => (j.ok && (j.own === "fail" || j.played === "fail") ? `the sensors fail the clip itself (own ${j.own}, played ${j.played}); this body adds no fail` : null);
 
 /** `retarget.inspect`: a character bound and its report, as data and lines; findings while an issue other than the patch
  *  itself or the mesh's stands: a required bone missing (its likely source bones named), topology alone naming the bones
@@ -75,7 +79,8 @@ export const inspect = defineTool<{ character: string; mapping?: MappingPatch },
   },
 });
 
-/** `retarget.apply`: clips played on a bound character, each judged as the sweep judges a skeleton (D80); findings
+/** `retarget.apply`: clips played on a bound character, each judged as the sweep judges a skeleton (D80), and failed
+ *  too where the sensors fail it on its own body or as played, though the body adds no fail (failsItself); findings
  *  when one fails, with frames of the first the body adds a fail to as it played there. A clip that won't load, clips
  *  lasting past MAX_DUR in all, or one holding its feet past MAX_HOLD or MAX_REREAD (judge.ts) refuse the call before
  *  any plays; an issue retarget.inspect finds against the mapping is the reply's first line, a warning, and the mesh's a
@@ -103,30 +108,32 @@ export const apply = defineTool<{ character: string; clips: string[]; mapping?: 
     const rows = loaded.map((k) => {
       const seen: { p?: Played } = {}, j = onBody(k.clip, k.rest, c.bound, said, (p) => (seen.p = p));
       if (!drawn.length && seen.p && j.worse.some((w) => w.level === "fail")) drawn.push({ p: seen.p, dur: k.clip.dur, clip: j.clip });
-      // where and path kept: a hint passes a clip file's path as given (given), not the name naming quoted for a shell
-      return { ...naming(k), where: k.where, path: k.path, j };
-    }), failed = rows.filter((x) => !x.j.ok), stand = standing(c.report.issues), mesh = c.report.issues.filter(meshIssue);
+      // where and path kept: a hint passes a clip file's path as given (given), not the name naming quoted for a shell;
+      // a clip the sensors fail fails here, though the body adds no fail
+      const itself = failsItself(j);
+      return { ...naming(k), where: k.where, path: k.path, j, ok: j.ok && itself === null, why: itself === null ? j.why : [itself] };
+    }), failed = rows.filter((x) => !x.ok), byBody = failed.filter((x) => !x.j.ok), stand = standing(c.report.issues), mesh = c.report.issues.filter(meshIssue);
     for (const { p, dur, clip } of drawn) {
       const n = p.frames.length, at = [...new Set(Array.from({ length: 8 }, (_, i) => Math.round((i * (n - 1)) / 7)))];
       ctx.image(imageName(`${clip}-on-${as}`), strip(at.map((i) => p.frames[i]!), at.map((i) => p.root[i]), at.map((i) => `${((i * dur) / (n - 1)).toFixed(2)} S`), 125));
     }
     // a fail first, so the 20-line cut keeps it
-    const lines = [...rows].sort((x, y) => Number(x.j.ok) - Number(y.j.ok)).flatMap(({ title, j }) => {
-      const why = capped(j.why, 2);
+    const lines = [...rows].sort((x, y) => Number(x.ok) - Number(y.ok)).flatMap(({ title, j, ok, why: reasons }) => {
+      const why = capped(reasons, 2);
       const warned = j.worse.filter((w) => w.level === "warn").map((w) => w.metric);
-      return j.ok ? [`PASS ${title}: own ${j.own}, played ${j.played}, reach ${mm(j.reach)}${j.spans > 0.5 ? ` (its spine spans ${mm(j.spans)} the rig has no bones for)` : ""}${warned.length ? `; this body adds a warn: ${warned.join(", ")}` : ""}`]
+      return ok ? [`PASS ${title}: own ${j.own}, played ${j.played}, reach ${mm(j.reach)}${j.spans > 0.5 ? ` (its spine spans ${mm(j.spans)} the rig has no bones for)` : ""}${warned.length ? `; this body adds a warn: ${warned.join(", ")}` : ""}`]
         : [`FAIL ${title}: ${why.rows.map((w) => cut(w)).join("; ")}`, ...more(why.more, "reason")];
     });
     // a joint off its point, or a play that threw: the body's bones, not the clip
-    const off = failed.filter((x) => x.j.why.some((w) => /^a joint |^the solve |^threw: /.test(w)));
+    const off = byBody.filter((x) => x.j.why.some((w) => /^a joint |^the solve |^threw: /.test(w)));
     return {
       verdict: `retarget.apply ${said}: ${rows.length - failed.length} of ${count(rows.length, "clip")} ${rows.length - failed.length === 1 ? "passes" : "pass"} on it (hip height ${mm(H0)})`,
       data: {
         character: said, H0, mapped: a.mapping ? "patched" : c.report.vrm ? "humanoid" : c.report.method, passed: rows.length - failed.length, failed: failed.length,
-        clips: rows.map(({ j }) => {
-          const why = capped(j.why, 2), worse = capped(j.worse, 3), cuts = { ...(why.more ? { why: why.more } : {}), ...(worse.more ? { worse: worse.more } : {}) };
+        clips: rows.map(({ j, ok, why: reasons }) => {
+          const why = capped(reasons, 2), worse = capped(j.worse, 3), cuts = { ...(why.more ? { why: why.more } : {}), ...(worse.more ? { worse: worse.more } : {}) };
           return {
-            clip: j.clip, ok: j.ok, own: j.own, played: j.played, reach: round(j.reach), spans: round(j.spans), why: why.rows.map((w) => cut(w)),
+            clip: j.clip, ok, own: j.own, played: j.played, reach: round(j.reach), spans: round(j.spans), why: why.rows.map((w) => cut(w)),
             worse: worse.rows.map((w) => ({ metric: w.metric, level: w.level, own: w.own === null ? null : round(w.own, 1), played: w.played === null ? null : round(w.played, 1) })), ...(why.more || worse.more ? { more: cuts } : {}),
           };
         }),
@@ -135,8 +142,9 @@ export const apply = defineTool<{ character: string; clips: string[]; mapping?: 
       findings: failed.length > 0,
       next: off.length
         ? `a joint missed its point, or the play threw, on ${some(off)}: the mapping is likely wrong there; ${see} shows it`
-        : failed.length && stand.length ? `${some(failed)} ${failed.length === 1 ? "fails" : "fail"} while retarget.inspect's issue stands: fix the mapping first; ${see} shows it`
-        : failed.length ? `this body takes ${some(failed)} past a fail level its own body doesn't (D80): ${call("search", [arg(failed[0]!.j.clip.split("/").pop()!.replace(/_/g, " "))])} finds others like it`
+        : byBody.length && stand.length ? `${some(byBody)} ${byBody.length === 1 ? "fails" : "fail"} while retarget.inspect's issue stands: fix the mapping first; ${see} shows it`
+        : byBody.length ? `this body takes ${some(byBody)} past a fail level its own body doesn't (D80): ${call("search", [arg(byBody[0]!.j.clip.split("/").pop()!.replace(/_/g, " "))])} finds others like it`
+        : failed.length ? `${some(failed)} ${failed.length === 1 ? "fails the sensors by itself" : "fail the sensors by themselves"}, this body adding no fail: ${call("metrics", [given(failed[0]!.as, failed[0]!.where === "file" ? failed[0]!.path! : failed[0]!.as)])} names why; ${call("search", [arg(failed[0]!.j.clip.split("/").pop()!.replace(/_/g, " "))])} finds others like it`
         : `they play on it; ${call("license.check", [], { clips: rows.map((x) => given(x.as, x.where === "file" ? x.path! : x.as)) })} checks the game may ship them`,
     };
   },
