@@ -61,6 +61,18 @@ export function seedKey(env: Env & { DB: ReturnType<typeof sqliteD1> }, uid: str
   env.DB.sql.prepare("insert into contributor_keys (hash, uid, label, created_at) values (?, ?, ?, ?)").run(keyHash, uid, "test", at);
 }
 
+/** `text` with `pattern`'s first match outside comments replaced by `by` (its `$1` and `$&` as String.replace reads
+ *  them): a key a comment quotes is left in the comment. The tests edit services/intake/wrangler.jsonc so, whatever
+ *  comments the owner commits in it. */
+export function replaceOutsideComments(text: string, pattern: RegExp, by: string): string {
+  const one = new RegExp(pattern.source, pattern.flags.replace("g", ""));
+  // comments blanked to as many spaces, strings kept, so every offset stays the text's
+  const blank = text.replace(/("(?:[^"\\]|\\[\s\S])*")|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g, (m, s: string | undefined) => s ?? " ".repeat(m.length));
+  const m = one.exec(blank);
+  if (!m) return text;
+  return text.slice(0, m.index) + text.slice(m.index, m.index + m[0].length).replace(one, by) + text.slice(m.index + m[0].length);
+}
+
 /** `text` read as wrangler reads a .jsonc file (services/intake/wrangler.jsonc): one byte-order mark first, then JSON
  *  with line comments (to the end of the line, LF or CR), block comments and a comma after an object's or an array's
  *  last value dropped, outside strings. Anything else JSON refuses is refused, as JSON.parse throws it. */

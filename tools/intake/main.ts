@@ -5,7 +5,7 @@
 // only a dry run against a scratch copy of the repository runs here, the derived files regenerated in it); and the library's gates on the clips a pull request adds or
 // changes (library-gates.yml, `npm run gate -- library-pr`), or on a scratch copy with the fixtures' clips planted, the
 // bad ones expected to fail. Prints verdict first, exits 0 ok, 1 findings, 2 usage.
-import { mkdtempSync, rmSync } from "node:fs";
+import { appendFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { localStore } from "../../packages/tools/src/intake/index.ts";
@@ -40,6 +40,13 @@ export function asExpected(f: Fixture, c: Checked | undefined): string | null {
   if (f.gate && !c.reason?.startsWith(`${f.gate}: `)) return `bounced by ${c.reason?.split(":")[0]}, not ${f.gate}: ${c.reason}`;
   if (f.reason && !c.reason?.includes(f.reason)) return `its reason doesn't say "${f.reason}": ${c.reason}`;
   return null;
+}
+
+/** In GitHub Actions (`GITHUB_OUTPUT` in `env`), says on the step's outputs that the check ran to its end, whatever the
+ *  store refused (`checked=true`): intake.yml runs the adopt bot after such a step even when it failed, and not after
+ *  one that threw on its way (a rig or the library that won't open, which the adopt bot needs as much). */
+export function saidChecked(env: NodeJS.ProcessEnv = process.env): void {
+  if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, "checked=true\n");
 }
 
 /** The steps `npm run intake -- check` prints for a run's outcomes `done` on the store `where` names, which took `ms`:
@@ -99,6 +106,7 @@ if (import.meta.main) {
     } else if (verb === "check") {
       const h = hostedEnv(), o = checkerStore({ cwd: ROOT }), c = await openChecker(join(ROOT, "library/sets"));
       const done = await check(o.store, c, { sheets: o.dir });
+      saidChecked();
       steps.push(...checkSteps(done, h ? "hosted" : "local", performance.now() - t0));
       next = done.some((d) => d.refused) ? "the store refused a move: once what its refusal names is fixed (an outage passes), the next run takes each submission left again" : h ? "the owner decides what waits for review: m3a review, with M3A_INTAKE_URL and M3A_INTAKE_OWNER_TOKEN set (services/intake/README.md)" : "the owner decides what waits for review: m3a review";
     } else if (verb === "adopt") {

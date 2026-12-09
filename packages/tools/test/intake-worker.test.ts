@@ -19,7 +19,7 @@ import { challengeOf, SIGNIN_MS } from "../../../services/intake/src/signin.ts";
 import { d1SubmitStore, list, PAGE_BYTES, PAGE_ROWS } from "../../../services/intake/src/store.ts";
 import { serve, type Env } from "../../../services/intake/src/worker.ts";
 import { hostedStore, type State } from "../src/intake/index.ts";
-import { CHECKER, OWNER, readJsonc, seedKey, testEnv, TEST_OWNER, workerFetch } from "./intake-d1.ts";
+import { CHECKER, OWNER, readJsonc, replaceOutsideComments, seedKey, testEnv, TEST_OWNER, workerFetch } from "./intake-d1.ts";
 
 const ROOT = join(import.meta.dirname, "../../..");
 
@@ -709,8 +709,9 @@ describe("the intake Worker", () => {
     for (const bad of ["", "[,]", "{,}", "[1,,]", '{ "a": 1 /* never closed }', '{ "a": "never closed }', '{ "a": 1 } x', "\uFEFF\uFEFF{}"]) expect(() => readJsonc(bad), JSON.stringify(bad)).toThrow(SyntaxError);
     // the committed file with a comment after a value and a trailing comma reads as the file (a comma it holds already,
     // after a block comment or none, stays one comma)
-    const committed = readFileSync(join(ROOT, "services/intake/wrangler.jsonc"), "utf8"), gap = String.raw`((?:\s|\/\*[\s\S]*?\*\/)*),?`;
-    const edited = committed.replace(new RegExp(String.raw`("OWNER":\s*"[^"]*")${gap}`), "$1$2, // me\n").replace(new RegExp(String.raw`("PAGE_ORIGINS":\s*"[^"]*")${gap}`), "$1$2,");
+    const committed = readFileSync(join(ROOT, "services/intake/wrangler.jsonc"), "utf8"), gap = String.raw`((?:\s|\/\*[\s\S]*?\*\/|\/\/[^\r\n]*)*),?`;
+    const owner = new RegExp(String.raw`("OWNER"\s*:\s*"[^"]*")${gap}`), origins = new RegExp(String.raw`("PAGE_ORIGINS"\s*:\s*"[^"]*")${gap}`);
+    const edited = replaceOutsideComments(replaceOutsideComments(committed, owner, "$1$2, // me\n"), origins, "$1$2,");
     expect([edited !== committed, readJsonc(edited)]).toEqual([true, readJsonc(committed)]);
   });
 

@@ -13,7 +13,7 @@ deployed on a push: `intake-deploy.yml` runs only when dispatched.
   refuses any other in `x-m3a-key`, an empty one too, with 401 `E_KEY`: `/submit`, `/submissions` and the routes
   under it, `/owner`, `/me`, `/auth/signout`, and `/keys` and the routes under it, `/keys/pair` included; `GET /` and
   signing in (`GET /auth/github`, its callback, `POST /auth/session`) take none. A refusal is
-  `{ error: "E_CODE: message" }`. The routes:
+  `{ error: "E_CODE: message" }` (a CORS preflight from a page outside `PAGE_ORIGINS` gets a bare 403). The routes:
   - the queue: `POST /submit` (a key: `{ kind, text, improves?, motion? }`; 201 `{ submission }`, or 200 with the
     one already there for the same text; 400 `E_INPUT` if `text` holds a raw control character, one below a space,
     other than tab, newline and carriage return); `GET /submissions[?state&contributor&motion&after]` (a key reads its
@@ -159,8 +159,9 @@ intake.yml's next run checks the hosted store's submissions every 15 minutes. La
 
 ## Before D156
 
-O8 was a Supabase project (D20, D110, D138): `m3a-intake`, ref `suhheypppwwnddbgvngx`, linked to steps 1 and 2 on
-2026-10-27 and never opened (no sign-in, no owner row, no secrets), so it holds no submission. The owner moved m3a's
-hosting to Cloudflare on 2026-12-08 (D156). Deleting that project is the owner's (it is safe: nothing in it is
-anyone's); the Supabase organization around it also holds `bmbptv-records`, which isn't m3a's, and is installed
-through Vercel's marketplace, so removing that integration deletes both: the owner's call to make knowingly.
+O8 was a Supabase project (D20, D110, D138): `m3a-intake`, ref `suhheypppwwnddbgvngx`, taken through steps 1 and 2
+on 2026-10-27 (D138), and never linked or opened (no sign-in, no owner row, no secrets), so it holds no submission.
+The owner moved m3a's hosting to Cloudflare on 2026-12-08 (D156). Deleting that project is the owner's (it is safe:
+nothing in it is anyone's); the Supabase organization around it also holds `bmbptv-records`, which isn't m3a's, and
+is installed through Vercel's marketplace, so removing that integration deletes both: the owner's call to make
+knowingly.

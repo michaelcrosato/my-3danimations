@@ -78,6 +78,7 @@ create index pairings_by_age on pairings (created_at);
 -- 's-' and 16 hex digits of the SHA-256 of the contributor's id, a newline and the content (hash.ts submissionId).
 -- `bytes` is the UTF-8 size of the row's JSON as the Worker answers it (its text, report and latest decision
 -- included), set by each write, which a list's page is sized by; it comes before the body, so reading it reads none.
+-- It is never below the JSON's: a lone surrogate, which D1 stores as U+FFFD, counts its escape's six bytes for three.
 create table submissions (
   id text primary key check (length(id) = 18 and id glob 's-[0-9a-f]*' and substr(id, 3) not glob '*[^0-9a-f]*'),
   contributor text not null,

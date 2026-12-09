@@ -36,7 +36,7 @@ import { fixtures, type Fixture } from "./fixtures.ts";
 import { CHECKER, OWNER, seedKey, TEST_OWNER, testEnv, workerFetch } from "../../packages/tools/test/intake-d1.ts";
 import { sha256 } from "../../services/intake/src/handler.ts";
 import { checkerStore, dryRunStore, dryStore, hostedEnv, LOCAL_OWNER } from "./host.ts";
-import { asExpected, checkSteps } from "./main.ts";
+import { asExpected, checkSteps, saidChecked } from "./main.ts";
 import { scratchCheckout } from "./write.ts";
 
 // T1 runs the fixtures and the cheap cases; T2's full step (M3A_FULL=1) the ones that run the checker again on new submissions
@@ -372,5 +372,18 @@ describe("the hosted store", () => {
     const said = async (env: NodeJS.ProcessEnv) => (await new Registry(REVIEW).call("review", {}, { host: { ...nodeHost(D), intake: () => nodeReviewHost(D, { today, env }) } })).lines;
     const note = "M3A_INTAKE_URL is set without M3A_INTAKE_OWNER_TOKEN, so this is the local queue under .cache/intake/: set M3A_INTAKE_OWNER_TOKEN (the owner's token, services/intake/README.md) to review the hosted one";
     expect([(await said({ M3A_INTAKE_URL: H.M3A_INTAKE_URL, M3A_CONTRIBUTOR_KEY: "c".repeat(40) }))[0], (await said({})).includes(note)]).toEqual([note, false]);
+  });
+});
+
+describe("the check step's output", () => {
+  it("says in GitHub Actions that the check ran to its end (intake.yml's adopt bot waits on it), and nothing elsewhere", () => {
+    const dir = mkdtempSync(join(tmpdir(), "m3a-out-")), out = join(dir, "output");
+    try {
+      saidChecked({ GITHUB_OUTPUT: out });
+      saidChecked({});
+      expect(readFileSync(out, "utf8")).toBe("checked=true\n");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

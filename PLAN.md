@@ -1978,9 +1978,10 @@ WP-7.2 is split in two, each an L (D93): its tools, their host and the writers t
 - **Needs:** 8.1, 5.8
 - **Size:** L
 - **Build:**
-  - The intake store of §5.9: `IntakeStore` with its `local` and `supabase` backends (since D156: `hosted`, a
-    Cloudflare Worker and D1; WP-F.28), the migrations, row-level
-    security on every table and the bucket, and one contract test suite that both backends must pass. Its cases
+  - The intake store of §5.9: `IntakeStore` with its `local` and `supabase` backends (as built in 0.51.0; since D156
+    the hosted one is `hosted`, a Worker in front of D1 that holds the roles itself, with no row-level security or
+    bucket: WP-F.28), the migrations, row-level security on every table and the bucket, and one contract test suite
+    that both backends must pass. Its cases
     include: anonymous clients get nothing; a contributor reads only their own rows; editing one's own `user_metadata`
     gains nothing; only the checker moves states up to `awaiting review`; only the owner decides.
   - The submit function in `services/intake/`: it checks a contributor key, enforces the rate limit and the size
@@ -3313,7 +3314,7 @@ commits named here are on their PR branches (`refs/pull/<n>/head`).
 | F.25 The install path an outsider can follow, and the launcher's marker | done | 0.65.0 | 3756d84, 259a739 | 2026-12-08 | the launcher after a version bump 3.48 s (121.19 s), with no hook 10.2 s (120 s), the fresh-clone race 6.67 s; README's route on Node 24.21.0 about 32 s, `npx m3a help` and MCP `initialize` in a scratch game; tools/session 17 tests (D152) |
 | F.26 The problems a fresh agent hit in the tools and m3a.js | done | 0.65.0 | 7c2fec1, f69a55a, 1a6a416 | 2026-12-08 | m3a.js 1,316 KB (2,132 with two `@m3a/tools`): license.check, recipe.compile then its clip read back, sheet's PNG (1000x248, 40 KB) and `cli` on it alone; the manual's example verbatim in an empty project after pack's install line; thresholds in m/s ("fail at 3.69 m/s") (D153) |
 | F.27 What an adversarial review of F.23 to F.26 found | done | 0.65.0 | 53d996b to 9945cab | 2026-12-08 | 23 of 25 findings confirmed and fixed, each repro run again by a skeptic: `--out` keeps a hub's other games (a failed build changes nothing); the CC BY credit's source, license and change note, five 100STYLE sets in 9 lines; hostile visitor files render as one plain item under pandoc, ESC sequences shown as `\u{1b}`; 8 tools' help examples ENOENT → all 22 run in an empty directory; then a final check's 21 problems, 11 fixed (G-E009 no longer leads to overwriting a project's own slash), 10 left as follow-ups; T1 1,422 tests 61.1 s (D154) |
-| F.28 The hosted intake on Cloudflare | doing | 0.66.0 | (this branch) | 2026-12-08 | the Worker and D1 in place of the Supabase project; contract suite on `hosted` (the Worker on node:sqlite), the Worker's own suite (sign-in, pairing, keys, the owner by id, 26 racing submits → 20 accepted and 6 refused, paging, the triggers, CORS); the contributor page's sign-in, pairing and revoke in Chromium; on workerd (`wrangler@4.151.2 dev --local`): the migration, submit, paging under every filter, moves, a batch decision, the seven triggers' refusals, the sign-in, pairing and the day's cap of keys; an adversarial review's 21 findings fixed, then the 44 that three rounds re-running each fix found (D156). Not deployed: the owner's account, OAuth app and secrets (D156) |
+| F.28 The hosted intake on Cloudflare | done | 0.66.0 | 6f32d6a to 5f98c47 and the records' last, on `claude/wonderful-sagan-zsfxgc` | 2026-12-09 | the Worker and D1 in place of the Supabase project; contract suite on `hosted` (the Worker on node:sqlite), the Worker's own suite (sign-in, pairing, keys, the owner by id, 26 racing submits → 20 accepted and 6 refused, paging, the triggers, CORS); the contributor page's sign-in, pairing and revoke in Chromium; on workerd (`wrangler@4.151.2 dev --local`): the migration, submit, paging under every filter, moves, a batch decision, the seven triggers' refusals, the sign-in, pairing and the day's cap of keys; an adversarial review's 21 findings fixed, then the 60 that four rounds re-running each fix found (D156); T0 passes, T1 1,472 passed in 77.6 s, T2 40 of 41 here (three.e2e.ts:169, WebGPU on SwiftShader's fallback, fails the same at main in a worktree: HANDOFF). Not deployed: the owner's account, OAuth app and secrets (D156) |
 
 ---
 

@@ -6328,8 +6328,9 @@ michaelcrosato/my-3danimations#1 to #3 and asked for its execution on 2026-10-11
     accepted, 6 refused); a decision and its state change are one D1 batch, a transaction (the same decision twice at
     once: the second says it changed nothing); the checker's move is a compare-and-set on the state it read. Lists come
     a page at a time (`after` and `next`): 100 rows or 524,288 bytes of JSON unless one row alone, sized before any
-    text is read by each row's byte count, which every write keeps exact (a raw control character, which JSON would
-    escape six times over, is refused); each of a page's two reads is one range of the index its filters name
+    text is read by each row's byte count, which every write sets, never below the row's JSON (a raw control
+    character, which JSON would escape six times over, is refused; a lone surrogate, stored as U+FFFD, counts its
+    escape's six bytes for three); each of a page's two reads is one range of the index its filters name
     (`INDEXED BY`, so D1's statistics can't turn it into a scan of every contributor's rows), in id order, and `next`
     follows from what the second read saw, so a row in the filter all through a walk is always listed. A key's three
     filters at once read its own rows of that motion. The checker reads what waits for a check first and the rest
@@ -6365,15 +6366,16 @@ michaelcrosato/my-3danimations#1 to #3 and asked for its execution on 2026-10-11
   reason lost when its report was over the Worker's cap (the reasons now cut short, each gate's 20 at most); a decision
   raced against itself; the deploy wiping the vars set by hand; no command to decide on the hosted queue; the checker
   reading the whole queue each run; a dry run that moved submissions; a malformed key printed in an error; a wrong URL
-  read as "no submission"; and the runbook's gaps. All 21 are fixed, each with a test or a doc line. Then three
-  rounds re-ran every fix and looked for what it broke (each finding reproduced first), and found 44 more, each fixed
-  with a test or a doc line: a state of 4k+1 characters answering 500; keys with spaces; a used code that couldn't
-  say whose key it added; no cap on keys added; codes surviving sign-out; a callback leaving the browser on JSON;
-  pages over their budget in bytes, and lists that read a whole state or motion for one contributor's rows, or
-  dropped a row that another joining the filter pushed out; the checker's duplicate check racing a decision, a
-  transient refusal dropping a submission, and a failed check holding up adoptions; a client that followed
-  redirects with its key, took any answer's shape and quoted a refusal holding its token; T1 reading the developer's
-  own intake settings; and a deploy guard that read JSONC unlike wrangler. Not done: a throttle on wrong keys (a key
-  is 32 random characters or more, so guessing one isn't a threat a throttle would change).
+  read as "no submission"; and the runbook's gaps. All 21 are fixed, each with a test or a doc line. Then four rounds
+  re-ran every fix and looked for what it broke (each finding reproduced first), and found 60 more, each fixed with a
+  test or a doc line: a state of 4k+1 characters answering 500; keys with spaces; a used code that couldn't say whose
+  key it added; no cap on keys added; codes surviving sign-out; a callback leaving the browser on JSON; pages over their
+  budget in bytes, and lists that read a whole state or motion for one contributor's rows, or dropped a row that another
+  joining the filter pushed out; the checker's duplicate check racing a decision, a transient refusal dropping a
+  submission, and a failed check holding up adoptions (the adopt bot now waits on a check that ran to its end, not on
+  one that threw); a client that followed redirects with its key, took any answer's shape and quoted a refusal holding
+  its token; T1 reading the developer's own intake settings; a deploy guard that read JSONC unlike wrangler, and tests
+  of it that held only for the committed file's layout; and records that said more than the code. Not done: a throttle
+  on wrong keys (a key is 32 random characters or more, so guessing one isn't a threat a throttle would change).
 - **Answered:** the move, by the owner; the design without a response, to review.
 - **Landed in:** 0.66.0

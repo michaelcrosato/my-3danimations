@@ -7,8 +7,8 @@ features, patch for fixes. One line per change, under the part it touched (**Spe
 ## 0.66.0 · 2026-12-08
 
 The hosted intake moves to Cloudflare (the owner's word of 2026-12-08, "we now centralized everything with
-cloudflare"): WP-F.28 (D156), and what an adversarial review of it found (21 findings) and three rounds that re-ran
-each fix found after them (44 more), each fixed. Nothing is deployed; the owner's account, GitHub OAuth app and secrets
+cloudflare"): WP-F.28 (D156), and what an adversarial review of it found (21 findings) and four rounds that re-ran
+each fix found after them (60 more), each fixed. Nothing is deployed; the owner's account, GitHub OAuth app and secrets
 decide when.
 
 ### Tools
@@ -17,12 +17,14 @@ decide when.
   both set (one without the other is `E_KEY`); the key alone reads the contributor's own submissions, so status needs
   no second token. The queue's and review's `store` is `local` or `hosted`.
 - The checker (`npm run intake -- check`, intake.yml) reaches the Worker with `M3A_INTAKE_URL` and
-  `M3A_INTAKE_CHECKER_TOKEN`, and reads the owner's GitHub id from it. It reads what waits for a check first, and the
+  `M3A_INTAKE_CHECKER_TOKEN`; the adopt bot, with the same token, reads the owner's GitHub id from it (`GET /owner`).
+  The checker reads what waits for a check first, and the
   decided ones only when something does; a bounce's report keeps each gate's first 20 reasons (and says how many
   more), so a store that caps reports still gets the bounce's own reason. It lists the motions already in the queue
   one state after another, awaiting review last again, so a decision made meanwhile lets no duplicate through; it
   cuts a report only when the store refuses its size; a move refused for any other reason leaves the submission in
-  checking for the next run and fails the run naming it, and intake.yml's adopt bot runs all the same.
+  checking for the next run and fails the run naming it, and intake.yml's adopt bot runs all the same (not after a
+  check that threw).
 - `m3a review` decides on the hosted queue as the owner when `M3A_INTAKE_URL` and `M3A_INTAKE_OWNER_TOKEN` are set
   (the token alone is `E_KEY`), and with the URL alone says it reviews the local queue and which setting reviews the
   hosted one; `npm run intake -- adopt --dry-run` says what it would move and moves nothing, on the hosted queue with
@@ -30,8 +32,9 @@ decide when.
 - The hosted client follows the Worker's pages (`next`), checking they rise in id order; refuses a key that isn't 32 or
   more visible ASCII characters with no spaces, and a token a header can't carry, naming the setting and never
   printing it (nor quoting an answer that echoes it); follows no redirect, so a key or token never crosses one; says
-  `E_STORE` naming `M3A_INTAKE_URL` for a 404 that isn't "no submission", an answer that isn't JSON or isn't the
-  shape its call gets, and an answer that breaks off; and names a network error by its code.
+  `E_STORE` naming `M3A_INTAKE_URL` for a 404 that isn't "no submission" and an answer that isn't JSON or isn't the
+  shape its call gets, and `E_STORE` asking to send it again for an answer that breaks off; and names a network error
+  by its code.
 - T1 reads none of the developer's own `M3A_INTAKE_*` or `M3A_CONTRIBUTOR_KEY` settings: its tests pass their
   settings, and a visitor's feedback, which decides nothing, opens no hosted store.
 
@@ -75,8 +78,8 @@ decide when.
 ### Docs
 - `services/intake/README.md` is the Cloudflare runbook (the database, the owner's id and the vars to commit, the
   OAuth app, the secrets, the contributor page, deciding from a terminal, the free plan's limits, a contract run's
-  cost, running it on workerd here with nothing sent); CONTRIBUTING, README, AGENTS, TESTING, HANDOFF, FEASIBILITY and
-  PLAN (§5.9, O3, O8, WP-F.28) say Cloudflare.
+  cost, running it on workerd here with nothing sent); CONTRIBUTING, README, TESTING, HANDOFF, FEASIBILITY and PLAN
+  (§5.9, O3, O8, WP-F.28) say Cloudflare, and AGENTS no longer sends a checkout to Postgres 16.
 
 ## 0.65.0 · 2026-12-08
 

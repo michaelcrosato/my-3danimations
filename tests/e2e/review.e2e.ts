@@ -636,7 +636,9 @@ test("contributors: unlinked, it says so, reaches no other origin and carries no
   // a key with spaces is refused and spends no code; the pair answers the key's SHA-256
   const spaced = await pair(SPACED, code);
   expect([spaced.status, ((await spaced.json()) as { error: string }).error]).toEqual([401, expect.stringMatching(/^E_KEY: /)]);
-  const paired = await pair(KEY, code);
+  // sent padded as a header may carry it (a space, a tab), the key is paired as HTTP hands it over, trimmed: the hash the
+  // agent's second command prints
+  const paired = await pair(` ${KEY}\t`, code);
   expect([paired.status, await paired.json()]).toEqual([201, { key: { id: expect.any(String), login: "alice", label: "the test agent", hash } }]);
   // once it came, the list marks the key this code added, and only it (the older key names a code too), with the 12
   // hex digits the agent's second command printed, and the code is gone
