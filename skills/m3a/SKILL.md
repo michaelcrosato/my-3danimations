@@ -23,7 +23,7 @@ Read it before the code. Pick clips by what `search` and the catalogs say, never
 | Make | `npx m3a recipe.compile <recipe.json>` | a clip file and its metrics, or each issue and fix |
 | Check | `npx m3a metrics <SET/Name or clip.json>` | pass, warn or fail; each finding's repair |
 
-A command's reply starts with its verdict, fits in 20 lines (`--verbose` gives the rest) and ends with a `next:`
+A reply starts with its verdict, fits in 20 lines (`--verbose` gives the rest) and ends with a `next:`
 hint; `--json` also writes a report.json. `npx m3a help` lists every tool and `npx m3a help <tool>` gives its flags
-and examples. The same tools are MCP tools (`npx m3a mcp`, stdio, `.` written `_`: `retarget_inspect`) and
+and examples. The same tools are MCP tools (`npx -c "m3a mcp"`, `.` written `_`: `retarget_inspect`) and
 `tools.call(name, args, { host: nodeHost() })` (`tools` from `@m3a/tools`, `nodeHost` from `@m3a/tools/node`).

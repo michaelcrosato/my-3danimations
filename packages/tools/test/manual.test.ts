@@ -3,7 +3,7 @@
 // counted here and kept to NORUN. Its json blocks parse; one named as a file (```json knight.json) is written into a
 // scratch working directory, and each is checked as what it is: a recipe, graph, action or simulation script against
 // its schema in spec/schemas/ and core's (or sim's) own check, game.json through the tools' reader (its tiers),
-// .mcp.json as the installed package's `npx m3a mcp` (the bin its files carry); the import catalog by the import its
+// .mcp.json as the installed package's `npx -c "m3a mcp"` (its files' bin); the import catalog by the import its
 // sh block runs, and found in what that wrote (import passes over a "$" key or a source's field it doesn't read: its
 // sources' records, its clips' tags and words). Its ts blocks run, in order, as one Node program in that directory
 // (their imports merged at the top, each block in a scope of its own but the complete example's, whose names the later
@@ -22,7 +22,7 @@
 // example's branch for a game's own rig runs here; `npm run pack -- --check` runs it without one, on the test rig it
 // makes), mocap.gltf (tier 1b's rig and its three animations). And the manual's tool list is the registry's (tools/manual/toollist.ts), its clip ids
 // are the library's, each name it gives with its entry ("`LibraryError` (from `@m3a/library`)") is that entry's export
-// and the MCP command its prose gives (`npx m3a mcp`) the installed package's bin, as a .mcp.json block's is; the tools
+// and the MCP command its prose gives (`npx -c "m3a mcp"`) the installed bin, as a .mcp.json block's is; the tools
 // it names are tools and its prose's calls parse as the m3a command parses them (each giving its tool's required
 // arguments), its masks name core's groups and fields, and neither it nor a tool's example (which `m3a help` and MCP
 // show a trial agent) names a clip a bench known-good picks for its job (D77; B1's and B7's loops aside). Its token
@@ -132,16 +132,17 @@ function spanWords(text: string): string[] {
   return [...text.matchAll(/'([^']*)'|"([^"]*)"|(<[^>]*>)|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3] ?? m[4]!);
 }
 
-/** Why an MCP config's server isn't the installed `m3a mcp` ("" when it is): `npx` with @m3a/tools's bin name and
- *  `mcp`, and that bin's file in what the package ships (its "files"), read from the package as it is published
- *  (WP-7.4's publishedManifest: the workspace's bin runs the source, the published one dist/). */
+/** Why an MCP config's server isn't the installed `m3a mcp` ("" when it is): `npx -c` with @m3a/tools's bin name and
+ *  `mcp` (the project's own bin: `-c` fetches nothing), and that bin's file in what the package ships (its "files"),
+ *  read from the package as it is published (WP-7.4's publishedManifest: the workspace's bin runs the source, the
+ *  published one dist/). */
 function mcpLaunch(server: { command: string; args: string[] }): string {
   const pkg = publishedManifest(JSON.parse(readFileSync(join(ROOT, "packages/tools/package.json"), "utf8")) as Record<string, unknown>) as { bin?: Record<string, string>; files?: string[] };
   const [name, file] = Object.entries(pkg.bin ?? {})[0] ?? [];
   if (!name || !file) return "@m3a/tools has no bin";
   const top = file.replace(/^\.\//, "").split("/")[0]!;
   if (!(pkg.files ?? []).includes(top)) return `the bin ${file} isn't in @m3a/tools's files (${(pkg.files ?? []).join(", ")})`;
-  const want = ["npx", [name, "mcp"]];
+  const want = ["npx", ["-c", `${name} mcp`]];
   return JSON.stringify([server.command, server.args]) === JSON.stringify(want) ? "" : `runs ${JSON.stringify([server.command, server.args])}, not ${JSON.stringify(want)}`;
 }
 
@@ -459,10 +460,12 @@ describe("packages/tools/MANUAL.md", () => {
     const named = [...TEXT.matchAll(/`([A-Za-z_$][\w$]*)`\s+\(?from\s+`(@m3a\/[\w-]+(?:\/[\w-]+)?)`/g)].map((m) => ({ name: m[1]!, from: m[2]! }));
     expect(named.map((n) => n.name)).toEqual(expect.arrayContaining(["LibraryError", "openLibrary", "writePng", "loadGlb"]));
     for (const { name, from } of named) expect(Object.keys((await import(from)) as object), `\`${name}\` from \`${from}\``).toContain(name);
-    // the MCP command it gives runs the bin @m3a/tools's published files carry
-    const mcp = /`(npx) (m3a) (mcp)`/.exec(TEXT);
-    expect(mcp, "the manual gives the MCP server's command, `npx m3a mcp`").not.toBeNull();
+    // the MCP command it gives runs the bin @m3a/tools's published files carry, the project's own: never `npx m3a mcp`
+    // or `npx --no-install m3a mcp`, which ask npm for the unclaimed name `m3a` where m3a isn't installed
+    const mcp = /`(npx) (-c) "(m3a mcp)"`/.exec(TEXT);
+    expect(mcp, 'the manual gives the MCP server\'s command, `npx -c "m3a mcp"`').not.toBeNull();
     expect(mcpLaunch({ command: mcp![1]!, args: [mcp![2]!, mcp![3]!] })).toBe("");
+    expect(TEXT).not.toMatch(/npx (--no-install )?m3a mcp/);
   });
 
   it("hands no bench job its answer: neither the manual nor a tool's example names a clip a known-good picks", () => {
@@ -501,7 +504,7 @@ describe("packages/tools/MANUAL.md", () => {
       if (kind === "action") expect(actions.validateAction(data as never), where(b)).toEqual([]);
       if (kind === "graph") expect(graph.validateGraph(data as never), where(b)).toEqual([]);
       if (kind === "game") expect(gameTiers(CWD)).toEqual((data as { tiers: string[] }).tiers);
-      // .mcp.json runs the installed package's bin (npx finds it in node_modules/.bin), which its files carry
+      // .mcp.json runs the installed package's bin (npx -c finds it in node_modules/.bin), which its files carry
       if (kind === "mcp") expect(mcpLaunch((data as { mcpServers: { m3a: { command: string; args: string[] } } }).mcpServers.m3a), where(b)).toBe("");
       // a catalog is checked by the import that reads it (an sh block), so it must be named there
       if (kind === "catalog") expect(TEXT, where(b)).toContain(`--catalog ${name}`);

@@ -65,8 +65,9 @@ is committed, and nothing here publishes: `publish.yml` does, [below](#publishin
 
 A step that fails says why and the rest still run, so the report always prints. Its `next:` is the install a game
 pastes once the packs are built: one `npm install` of the six default tarballs by absolute path and `three` at
-`@m3a/three`'s peer version, the line that copies m3a's skill into `.claude/skills/`, and the opt-in packs' tarballs,
-which that install takes beside them (`build.ts`, `installLine`, `SKILL_LINE`). `m3a mcp` (`mcp.ts`) fails its step
+`@m3a/three`'s peer version, the line that copies m3a's skill into `.claude/skills/`, the one that adds the MCP server
+(`npx -c "m3a mcp"`: the project's own m3a, never one fetched from npm), and the opt-in packs' tarballs, which that
+install takes beside them (`build.ts`, `installLine`, `SKILL_LINE`, `MCP_LINE`). `m3a mcp` (`mcp.ts`) fails its step
 when npm linked no bin (a `"bin"` naming a file the tarball lacks), the server can't start, exits or writes what isn't
 JSON-RPC first, or doesn't answer `tools/list` within 30 s; it is stopped either way, so the gate never hangs on it.
 

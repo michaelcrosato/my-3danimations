@@ -71,6 +71,12 @@ export interface Packed {
  *  .claude/skills/). */
 export const SKILL_LINE = "mkdir -p .claude/skills && cp -r node_modules/@m3a/tools/skills/m3a .claude/skills/";
 
+/** How a game's agent gets m3a's MCP server (Claude Code's line; another client runs the command after `--`).
+ *  `npx -c` runs the `m3a` the project installed and never fetches one: started where m3a isn't installed, the server
+ *  stops with "m3a: not found". `npx --no-install m3a mcp` asked npm for the unclaimed name `m3a` first and stopped
+ *  with npm's E404, which read as "not on npm"; plain `npx m3a mcp` would install whatever npm holds under it. */
+export const MCP_LINE = 'claude mcp add m3a -- npx -c "m3a mcp"';
+
 /** A word as a POSIX shell reads it back: as it is when the shell leaves it whole, else single-quoted (the m3a CLI's
  *  shellWord, packages/tools/src/cli.ts). */
 const shellWord = (a: string) => (/^[\w./:=@,+-]*$/.test(a) ? a : `'${a.replace(/'/g, "'\\''")}'`);

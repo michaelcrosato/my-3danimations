@@ -379,8 +379,8 @@ npx m3a library submit check-output/recipe.compile/Slash_Hit.clip.json --improve
 ## Tools: the m3a command, MCP and the console
 
 Every tool is served four ways: `tools.call(name, args, { host: nodeHost() })` (`tools` from `@m3a/tools`, `nodeHost`
-from `@m3a/tools/node`), the `m3a` command, MCP (`npx m3a mcp`, stdio; `.` written `_`), and `__M3A_TOOLS__` on a page
-(`installConsole(tools)`).
+from `@m3a/tools/node`), the `m3a` command, MCP (`npx -c "m3a mcp"`, stdio; `.` written `_`), and `__M3A_TOOLS__` on
+a page (`installConsole(tools)`).
 
 <!-- tools: written by node tools/manual/main.ts -->
 - `m3a search <query> [--limit]`: Library clips for a game moment in words and filters, best first
@@ -408,7 +408,7 @@ from `@m3a/tools/node`), the `m3a` command, MCP (`npx m3a mcp`, stdio; `.` writt
 <!-- /tools -->
 
 ```sh
-npx m3a help                     # every tool, one line each
+npx m3a help                     # every tool
 npx m3a help graph.sim           # its flags and examples
 ```
 
