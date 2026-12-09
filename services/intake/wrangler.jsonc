@@ -26,8 +26,9 @@
   "vars": {
     // the owner's GitHub account, github:<numeric id> (gh api users/<login> --jq .id): never a login, which can change
     "OWNER": "github:58404198",
-    // the GitHub OAuth app's client id (public); its callback URL is this Worker's /auth/github/callback
-    "GITHUB_CLIENT_ID": "Ov23litE1CuKvmtGHQDS",
+    // the GitHub App's client id (public), made with tools/intake/github-app.ts (D157), which sends its secret to the
+    // Worker; the app's callback URL is this Worker's /auth/github/callback
+    "GITHUB_CLIENT_ID": "Iv23libTgJWoxpFRVn8B",
     // the pages that may sign in here: the gallery's origin, comma-separated
     "PAGE_ORIGINS": "http://localhost:5173"
   }
