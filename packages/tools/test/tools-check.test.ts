@@ -155,7 +155,7 @@ describe("the check tools", () => {
     expect([dodge.data!.travel, dodge.lines[1]]).toEqual([[0, 1962], "travels 0 mm forward, 1962 mm right over 0.833 s"]);
     expect((await call("film", { clip: `${Q}Punch_Jab`, around: 0.5 })).data).toMatchObject({ times: [0.3, 0.357, 0.414, 0.471, 0.529, 0.586, 0.643, 0.7], marks: [] });
     expect((await call("film", { clip: `${Q}Punch_Jab`, frames: 1, around: 0.3 })).data).toMatchObject({ times: [0.3], marks: [] });
-    expect(await call("film", { clip: `${Q}Walk_Loop`, frames: 16 })).toMatchObject({ data: { strike: null, width: 1566, frames: 16, times: expect.arrayContaining([0, 1.25]) }, next: `\`film ${Q}Walk_Loop --around <seconds>\` zooms on a moment; \`sheet ${Q}Walk_Loop\` shows contacts and findings` });
+    expect(await call("film", { clip: `${Q}Walk_Loop`, frames: 16 })).toMatchObject({ data: { strike: null, width: 1566, frames: 16, times: expect.arrayContaining([0, 1.25]) }, next: `\`film ${Q}Walk_Loop --around 0.667\` zooms on its middle (around takes any time in s); \`sheet ${Q}Walk_Loop\` shows contacts and findings` });
     // past the last frame (1.25 s, a step 0.083 s) an event is named within half a step, not beyond
     const late = await call("film", { clip: JSON.stringify({ ...clipFile("Walk_Loop"), events: [{ t: 1.28, name: "late" }, { t: 1.3, name: "past" }] }), frames: 16 });
     expect(late.data!.marks).toEqual([{ t: 1.28, name: "late", frame: 15 }]);

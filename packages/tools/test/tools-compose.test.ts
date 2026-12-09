@@ -147,7 +147,7 @@ describe("compose and wire", () => {
         "G-E009 layers.0.states.jab: pass its clip file in clips (recipe.compile writes a recipe's)",
       ]);
       // the compiled recipe's file in clips, named in hints as given; the same clip as JSON, as <the clip's JSON>
-      const ok = loco(), path = (await call("recipe.compile", { recipe: "spec/recipes/Jab_Left.json" })).data!.path as string, sim = (clips: string[]) => [{ graph: "ok.json", script: "<script>", clips }];
+      const ok = loco(), path = (await call("recipe.compile", { recipe: "spec/recipes/Jab_Left.json" })).data!.path as string, sim = (clips: string[]) => [{ graph: "ok.json", script: "Locomotion-sim.json", clips }];
       ok.layers[0]!.states.jab = { recipe: "RECIPES/Jab_Left" };
       writeFileSync(join(cwd, "ok.json"), JSON.stringify(ok));
       for (const [clip, named] of [[path, path], [readFileSync(join(cwd, path), "utf8"), "<the clip's JSON>"]]) {
@@ -188,7 +188,7 @@ describe("compose and wire", () => {
       // its hints run it again as given (a script, character and clip file the shell would split), then with the trace's
       // copy
       const as = { graph: "g.json", script: "short one.json", character: "my rig.gltf", clips: ["my jab.json"] };
-      expect([r.lines[0], hintedCalls(r.next).map((h) => h.args)]).toEqual([`trace differs: ${r.data!.diff}`, [{ ...as, expect: "spec/sims/Walk_Run_Jump.trace.json" }, { ...as, expect: "<copy>" }]]);
+      expect([r.lines[0], hintedCalls(r.next).map((h) => h.args)]).toEqual([`trace differs: ${r.data!.diff}`, [{ ...as, expect: "spec/sims/Walk_Run_Jump.trace.json" }, { ...as, expect: "Short.trace.json" }]]);
       // a strike with no hit event alone makes findings (the sensors warn), its hint the same call again
       const jab = await call("graph.sim", { graph: L, script: "short one.json" });
       expect([jab.status, (jab.data!.sensors as Row).verdict, (jab.data!.warnings as string[]).length, hintedCalls(jab.next).map((h) => h.args)]).toEqual(["findings", "warn", 1, [{ graph: L, script: "short one.json" }]]);

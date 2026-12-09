@@ -23,21 +23,24 @@ const META = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.mode
 const ajv = new Ajv2020({ strict: false });
 
 /** A command line's words as a POSIX shell splits them: '...' kept whole, "..." with \\ and \" escapes, \ escaping
- *  outside quotes. A quote left open throws, as a shell would refuse the line (a placeholder holding an apostrophe,
- *  `<the script's JSON>`, is the caller's to fill, not a word). */
+ *  outside quotes. A quote left open throws, as a shell would refuse the line. A placeholder outside quotes, the
+ *  caller's to fill (`<your reason>`, `<the clip's JSON>`: tools/common.ts arg leaves one unquoted), is one word. */
 export function words(line: string): string[] {
   const open = (q: string) => new Error(`an unclosed ${q} in ${JSON.stringify(line)}`);
   const out: string[] = [];
   let w: string | null = null;
   for (let i = 0; i < line.length; i++) {
-    const ch = line[i]!;
+    const ch = line[i]!, held = ch === "<" ? /^<[A-Za-z' ]+>/.exec(line.slice(i))?.[0] : undefined;
     if (/\s/.test(ch)) {
       if (w !== null) out.push(w);
       w = null;
       continue;
     }
     w ??= "";
-    if (ch === "'") {
+    if (held !== undefined) {
+      w += held;
+      i += held.length - 1;
+    } else if (ch === "'") {
       const end = line.indexOf("'", i + 1);
       if (end < 0) throw open("'");
       w += line.slice(i + 1, end);
@@ -151,7 +154,10 @@ export function runExamples(group: readonly Tool[]): void {
           expect(hintedCalls(cli.next, made).filter((h) => h.problem), cli.next).toEqual([]);
           expect(formCalls(mcp.next, "mcp", made).filter((h) => h.problem), mcp.next).toEqual([]);
           expect(formCalls(api.next, "api", made).filter((h) => h.problem), api.next).toEqual([]);
-          const m = ((await mcpServer(reg, { host }).handle({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: mcpName(t.name), arguments: args, _meta: META } })) as { result: Record<string, unknown> }).result;
+          // a value it leaves to the caller says where it comes from (`<its license>`, `<the clip's JSON>`), never a bare
+          // word no caller can fill (the tester's `<script>` and `<copy>`); a WORKSHOP copy's <Name> is the caller's own
+          expect(cli.next.match(/<\w+>/g)?.filter((p) => p !== "<Name>") ?? [], cli.next).toEqual([]);
+          const m =((await mcpServer(reg, { host }).handle({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: mcpName(t.name), arguments: args, _meta: META } })) as { result: Record<string, unknown> }).result;
           expect([m.structuredContent, m.isError]).toEqual([mcp, api.status === "usage" || api.status === "error"]);
           expect(ajv.validate(replySchema(t.output), m.structuredContent), ajv.errorsText()).toBe(true);
           expect((m.content as { text: string }[])[0]!.text).toBe(render(mcp, { verbose, more: "call again with verbose: true" }));

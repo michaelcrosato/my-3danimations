@@ -24,8 +24,8 @@ import { compareTraces, filmstrip, simulate, traceText, validateScript, type Sim
 import { bodyOf, CHARACTER, characterName, MAPPING, type MappingPatch } from "./body.ts";
 import { boundHolds, MAX_REREAD, type Reread } from "./judge.ts";
 import { bounded, clipResolver, compiledClip, compiledPath, fits, given, loadClip, naming, prose, refusal, suggestId, type ClipRef } from "./clips.ts";
-import { call, capped, count, cut, fileOrJson, mm, more, output, round, sec } from "./common.ts";
-import { sample } from "./samples.ts";
+import { absolute, call, capped, count, cut, fileOrJson, mm, more, output, round, sec } from "./common.ts";
+import { sample, scriptFor } from "./samples.ts";
 import { WORKSHOP } from "./workshop.ts";
 
 /** A recipe, graph or script parameter. */
@@ -351,6 +351,10 @@ export const graphValidate = defineTool<{ graph: string; clips?: string[] }, unk
     const ids = ok ? [...new Set(G.layersOf(g.graph).flatMap((L) => Object.values(L.states).flatMap(G.clipsOf)))] : [], licenses: Record<string, number> = {};
     for (const id of ids) ((l) => (licenses[l] = (licenses[l] ?? 0) + 1))(g.find(id)!.clip.provenance.license);
     const n = (k: "states" | "transitions") => all.reduce((s, L) => s + L[k], 0), lic = Object.entries(licenses).map(([l, k]) => `${k} ${l}`).join(", ");
+    // a graph that checks runs on the manual's script of its id; any other on the script its caller writes to a file
+    // named after it (as the manual's knight.json has knight-sim.json), said what one is
+    const script = g.id === null ? undefined : scriptFor(g.id), own = `${(g.id ?? "graph").split("/").pop()}-sim.json`;
+    const sim = call("graph.sim", [g.as], { script: script ?? own, clips: g.clips });
     return {
       verdict: `graph.validate ${g.title}: ${ok ? `PASS, ${count(all.length, "layer")}, ${count(n("states"), "state")}, ${count(n("transitions"), "transition")}, ${count(ids.length, "clip")} (${lic})` : `FAIL, ${count(g.issues.length, "issue")}`}`,
       data: { id: g.id, ok, issues: x.rows, layers: layers.rows, parameters: Object.fromEntries(parameters.rows), clips: ids.length, licenses, ...cuts({ issues: x, layers, parameters }) },
@@ -360,7 +364,9 @@ export const graphValidate = defineTool<{ graph: string; clips?: string[] }, unk
         ...more(layers.more, "layer"), ...more(parameters.more, "parameter"),
       ],
       findings: !ok,
-      next: ok ? `${call("graph.sim", [g.as], { script: "<script>", clips: g.clips })} runs it as a game would` : `fix each issue as its fix says, then ${call("graph.validate", [g.as], { clips: g.clips })} again`,
+      next: !ok ? `fix each issue as its fix says, then ${call("graph.validate", [g.as], { clips: g.clips })} again`
+        : script ? `${sim} runs it as a game would`
+        : `write its game's input over time as a script to ${own} (the manual's knight-sim.json is one), then ${sim} runs it as a game would`,
     };
   },
 });
@@ -418,8 +424,10 @@ export const graphSim = defineTool<{ graph: string; script: string; character: s
     const rates = run.rates.map((r) => r.rate), rate = rates.length ? [round(Math.min(...rates), 2), round(Math.max(...rates), 2)] : null;
     const total = sens?.findings.length ?? 0, failing = sens?.findings.filter((f) => f.level === "fail").length ?? 0;
     const said = sens ? `sensors ${sens.verdict.toUpperCase()}${total ? ` (${failing} fail, ${total - failing} warn)` : ""}, slide ${mm(sens.slide)}` : "no sensors (one step)";
-    // the one way to hold later runs to this trace: a copy out of check-output/, which the next run overwrites
-    const keep = `copy ${written} out of check-output/ (the next run overwrites it) and pass the copy: ${again("<copy>")}`, seen = film ? " (the filmstrip shows it)" : "";
+    // the one way to hold later runs to this trace: a copy out of check-output/, which the next run overwrites, named
+    // beside the script's file (as spec/sims/ keeps each script's trace), else in the working directory
+    const beside = s.path !== null && !absolute(s.path) && s.path.includes("/") ? s.path.slice(0, s.path.lastIndexOf("/") + 1) : "", copy = `${beside}${name}.trace.json`;
+    const keep = `copy ${written} to ${copy} (the next run overwrites check-output/) and pass the copy: ${again(copy)}`, seen = film ? " (the filmstrip shows it)" : "";
     return {
       verdict: `graph.sim ${s.title} on ${who}: ${tr.steps} steps, ${cut(path.join(" > "), 60)}; ${count(tr.events.length, "event")}, ${count(tr.hits.length, "hit window")}; ${said}; went ${mm(last.forward)}${want ? `; trace ${diff === null ? "matches" : "differs"}` : ""}`,
       data: {

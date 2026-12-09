@@ -61,11 +61,13 @@ export const arg = (v: string): string => (/^[\w./:=@,+-]*(<[A-Za-z' ]+>)?[\w./:
  * with "-"), a value the shell would split single-quoted (`arg`), an array or object as JSON, a boolean as the bare flag
  * or `--<parameter>=false`, an undefined one left out. The registry rewrites it for the surface the reply goes to
  * (registry/command.ts): on MCP `show X --from 0.733` is `show {"clip":"X","from":0.733}`, a dotted tool's name written
- * with "_", and in the API the same with the registry's name. A part in angle brackets (`<the clip's JSON>`,
- * `WORKSHOP/<Name>`) is the caller's to fill. Positionals come as written (a clip as clips.ts's naming gives it). A flag
- * alone in backticks (`--if_revision 3f2a...`, `--save_as WORKSHOP/<Name>`) is one to set on the call just made, added
- * or in place of its own (`if_revision: "3f2a..."` on MCP and in the API); a refusal names a parameter it asks for that
- * way too. `help` and `help <tool>` in backticks name where a surface lists the tools and a tool's arguments.
+ * with "_", and in the API the same with the registry's name. A part in angle brackets is the caller's to fill, and
+ * says where its value comes from (`<the clip's JSON>`, `<its license>`, `WORKSHOP/<Name>`): a value the reply knows
+ * is written out (a moment, a file's name), never a bare `<script>`. Positionals come as written (a clip as clips.ts's
+ * naming gives it). A flag alone in backticks (`--if_revision 3f2a...`, `--save_as WORKSHOP/<Name>`) is one to set on
+ * the call just made, added or in place of its own (`if_revision: "3f2a..."` on MCP and in the API); a refusal names a
+ * parameter it asks for that way too. `help` and `help <tool>` in backticks name where a surface lists the tools and a
+ * tool's arguments.
  */
 export function call(tool: string, positionals: readonly string[] = [], flags: Record<string, unknown> = {}): string {
   const rest = Object.entries(flags).filter(([, v]) => v !== undefined);

@@ -10,7 +10,7 @@ import { LibraryError, tierOf, type SourceAbout, type Tier } from "@m3a/library"
 import { ToolError, type LibraryAccess, type ToolContext } from "../registry/registry.ts";
 import { closest, quote } from "../registry/schema.ts";
 import { absolute, arg, call, count, oneLine } from "./common.ts";
-import { sample, SAMPLES } from "./samples.ts";
+import { sample, SAMPLES, scriptFor } from "./samples.ts";
 import { readTarget, WORKSHOP, workshopName } from "./workshop.ts";
 
 /** Where a clip's rest comes from: the set and key (the clip's restSrc) of a manifest's source, with that source. */
@@ -230,9 +230,8 @@ export async function compiledClip(ctx: ToolContext, id: string): Promise<string
 
 /** The manual's script of `id` or the one that runs its graph `id` (samples.ts), and that graph: [graph, script]. */
 function manualRun(id: string): [string, string | undefined] | undefined {
-  const graphOf = (s: string) => (JSON.parse(SAMPLES.script[s]!) as { graph: string }).graph;
-  const graph = sample("graph", id) !== undefined ? id : sample("script", id) !== undefined ? graphOf(id) : undefined;
-  return graph === undefined ? undefined : [graph, sample("script", id) !== undefined ? id : Object.keys(SAMPLES.script).find((s) => graphOf(s) === graph)];
+  const script = sample("script", id), graph = script !== undefined ? (JSON.parse(script) as { graph: string }).graph : sample("graph", id) !== undefined ? id : undefined;
+  return graph === undefined ? undefined : [graph, script !== undefined ? id : scriptFor(graph)];
 }
 
 /**

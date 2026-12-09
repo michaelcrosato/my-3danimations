@@ -47,6 +47,11 @@ export const SAMPLES: Readonly<Record<"recipe" | "graph" | "script", Readonly<Re
   script: { "SIMS/Knight": KNIGHT_SIM },
 };
 
+/** The id of the manual's script that runs the graph of id `graph` (its "graph" names it), or undefined. */
+export function scriptFor(graph: string): string | undefined {
+  return Object.keys(SAMPLES.script).find((s) => (JSON.parse(SAMPLES.script[s]!) as { graph?: unknown }).graph === graph);
+}
+
 /** The manual's document of kind `what` whose id is `value` (its text), or undefined: a file or JSON is read as one. */
 export function sample(what: string, value: string): string | undefined {
   const of = (SAMPLES as Readonly<Record<string, Readonly<Record<string, string>>>>)[what];

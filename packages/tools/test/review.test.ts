@@ -82,7 +82,7 @@ describe("a review in a scratch checkout", () => {
     expect(d.submissions.find((x) => x.id === other)!.diff!.max).toBe(0); // the same motion, its description changed
     expect(d.clips.map((c) => c.id.split("/")[0])).toEqual(Array(8).fill(SET));
     expect(d.clips.every((c) => c.ref === `${c.id}@${c.hash.slice(0, 12)}` && c.review === null && !c.stale)).toBe(true);
-    expect(r.next).toMatch(/^decide on refs as listed: `review adopt s-[0-9a-f]{16}@[0-9a-f]{12} --note <why>`/);
+    expect(r.next).toMatch(/^decide on refs as listed: `review adopt s-[0-9a-f]{16}@[0-9a-f]{12} --note <your reason>`/);
   });
 
   it("exports the queue as the gallery's input, with each submission's text", async () => {

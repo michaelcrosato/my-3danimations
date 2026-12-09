@@ -243,6 +243,8 @@ export const film = defineTool<{ clip: string; frames: number; around?: number }
     const img = strip(times.map((t) => poseAt(clip, t, rest)), times.map((t) => rootMm(clip, t, rest)), labels, Math.min(160, Math.floor((1568 - 2 * (n - 1)) / n)));
     const image = ctx.image(imageName(c.id), img), tokens = imageTokens(img.width, img.height), went = travel(clip, rest);
     const at3 = times.map((t, i) => `${round(t, 3).toFixed(3)}${named(i).length ? ` (${named(i).join(", ")})` : ""}`);
+    // with no strike to centre on, the moment the hint zooms on: its first event, else its middle (any time will do)
+    const ev = clip.events?.[0], zoom = ev ? { t: round(ev.t, 3), on: `its ${cut(ev.name, 30)} event` } : { t: round(clip.dur / 2, 3), on: "its middle" };
     return {
       verdict: `film ${c.title}: ${count(times.length, "frame")} ${span(times[0]!, times.at(-1)!)}${strike === null ? "" : `, strike at ${sec(strike)}`}, ` +
         `${img.width}x${img.height}, ~${tokens} tokens`,
@@ -252,7 +254,7 @@ export const film = defineTool<{ clip: string; frames: number; around?: number }
       },
       lines: [`frames at ${at3.join(", ")} s`, `travels ${mm(went[0]!)} forward, ${mm(went[1]!)} right over ${sec(clip.dur)}`],
       next: at === null
-        ? `${call("film", [c.as], { around: "<seconds>" })} zooms on a moment; ${call("sheet", [c.as])} shows contacts and findings`
+        ? `${call("film", [c.as], { around: zoom.t })} zooms on ${zoom.on} (around takes any time in s); ${call("sheet", [c.as])} shows contacts and findings`
         : `${call("sheet", [c.as])} shows the whole clip with its findings; ${call("metrics", [c.as])} measures it`,
     };
   },
