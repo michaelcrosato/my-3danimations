@@ -38,10 +38,9 @@ session may, kept out of chat and out of every file but the owner's `~/.config/m
 - **On the owner's box** (`~/.config/m3a/`, mode 600, never printed): `intake.env` holds `M3A_INTAKE_URL`,
   `M3A_INTAKE_CHECKER_TOKEN`, `M3A_INTAKE_OWNER_TOKEN` and the owner's agent's `M3A_CONTRIBUTOR_KEY` (load it with
   `set -a; . ~/.config/m3a/intake.env; set +a`); `github-app.env` holds the app's client secret.
-- **Next, in order** (the owner's goal of 2026-12-09): the 11 Dependabot alerts on main (development scope:
-  cross-spawn, hono, @hono/node-server, minimatch), each moved to its patched version in a commit of its own (an npm
-  override where a parent pins it), T0, T1 and T2 green; then the tester's report ("Follow-ups recorded" below,
-  D154's final check), each defect fixed with a test as a WP; then the records.
+- **Next, in order** (the owner's goal of 2026-12-09): the Dependabot alerts are done (D158, 0.66.2: five packages to
+  their patched versions, minimatch by an override; `npm audit` 0); next the tester's report ("Follow-ups recorded"
+  below, D154's final check), each defect fixed with a test as a WP; then the records.
 - **Deploys** stay by hand from the owner's box (`npx --yes wrangler@4.151.2 deploy --config
   services/intake/wrangler.jsonc`, with `npm_config_ignore_scripts=true WRANGLER_SEND_METRICS=false`): no Cloudflare
   API token in Actions, since the account also holds 52in1's production (D157).
@@ -281,7 +280,7 @@ none of their triggers has fired). Add `ultracode` to the goal to run its WPs in
 
 ## Next, in order
 
-0. **First:** the Dependabot alerts, then the tester's report (the next session's section above). The ask of
+0. **First:** the tester's report (the next session's section above). The ask of
    2026-12-08 (above, D150 to D154): built; testers' reports come back as issues (`docs/TESTING.md`).
    The goal of 2026-10-27 (D147, D148): done on #36 and #37, the owner's asks posted on #37 once.
 1. Whatever the owner sends back: their verdict on Pick_Up_Basket (above), the batch's review file (`npx m3a review
@@ -323,6 +322,10 @@ none of their triggers has fired). Add `ultracode` to the goal to run its WPs in
   way at main (38c6475) in a worktree, alone and in the whole run; the other 40 pass. CI's own browser is not that one,
   and the test is kept as it is (not skipped): it needs a run on the owner's box or a CI T2 to say whether three or the
   browser moved.
+- T2's Playwright on the owner's box (2026-12-09, D158): `capture.e2e.ts`'s first rig (gen-0) fails in the whole run,
+  at main as on the branch, and passes alone (9 of 9): three's WebGL readback (`_clientWaitAsync`) rejects with no
+  reason when SwiftShader's `clientWaitSync` answers `WAIT_FAILED` under four workers. CI passes it. If it should hold
+  there too: capture could turn a reasonless rejection into a `CaptureError` and read back once more.
 - A T2 hang seen once (2026-10-28, #37's 70a2754, a slow runner: Playwright 331 s): `tests/e2e/review.e2e.ts:553`
   ("one card at a time"), at line 410, waited out its 240 s on `__m3a.frame()`, whose readback (three's
   `readRenderTargetPixelsAsync`) never settled after the held clock resumed. The page and the test were unchanged since

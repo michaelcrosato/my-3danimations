@@ -4,6 +4,15 @@ One version for every `@m3a` package and the spec (`node tools/version.ts`). Whi
 features, patch for fixes. One line per change, under the part it touched (**Spec**, **Core**, **Sensors**, **IO**,
 **Library**, **Three**, **Tools**, **Repo**, **Docs**).
 
+## 0.66.2 · 2026-12-09
+
+Dependabot's 11 alerts on the development tooling, and npm audit's two newer advisories (D158).
+
+### Repo
+- Dev dependencies to their patched versions: cross-spawn 7.1.1, hono 4.13.16, @hono/node-server 2.1.6 and ws 8.23.0 in
+  the lockfile alone; minimatch 11.0.10 by an exact npm override (eslint's and typescript-eslint's ranges pin 10, and
+  no 10.x is patched; 11.0.8, Dependabot's, falls in a newer advisory). `npm audit`: 0.
+
 ## 0.66.1 · 2026-12-09
 
 O8 deployed (D157): the hosted intake on 52in1's Cloudflare account, at https://m3a-intake.michael-crosato.workers.dev,
