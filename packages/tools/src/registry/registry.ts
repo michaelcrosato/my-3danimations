@@ -64,6 +64,10 @@ export interface ToolContext {
   /** The intake store as the contributor this surface submits as (WP-9.1a, `library`), and the clock its days are
    *  counted by; once per call. */
   contributor(): { store: IntakeStore; today(): string };
+  /** Whether the call asked for every detail (`verbose`, which never reaches `run` as an argument): the text keeps
+   *  every line then, and a tool whose capped list no file keeps (graph.sim's findings: its trace holds the states and
+   *  hits, not the sensors' read) gives that list whole, in its data too. */
+  verbose: boolean;
 }
 
 /** What a platform supplies, each part optional: files read (as text or bytes), written and removed (ToolContext says
@@ -314,7 +318,7 @@ export class Registry {
     if (aka) return usage(tool.name, "E_ARGS", `unknown argument ${quote(aka)}; did you mean ${quote(akaOf(tool, aka))}? (${tool.name} calls it ${akaOf(tool, aka)}; takes ${Object.keys(tool.schema.properties ?? {}).join(", ")})`, fixArgs);
     const problem = check(args, tool.schema);
     if (problem) return usage(tool.name, "E_ARGS", problem, fixArgs);
-    const a: Record<string, unknown> = { ...(args as Record<string, unknown>) };
+    const a: Record<string, unknown> = { ...(args as Record<string, unknown>) }, verbose = a.verbose === true;
     delete a.verbose;
     for (const [k, s] of Object.entries(tool.schema.properties ?? {})) if ((!Object.hasOwn(a, k) || a[k] === undefined) && s.default !== undefined) a[k] = structuredClone(s.default);
     const images: ImageRef[] = [], host = opts.host ?? {}, libs = new Map<string, LibraryAccess>();
@@ -356,6 +360,7 @@ export class Registry {
         if (!host.contributor) throw lacks("keeps no contributor's intake store");
         return (contributor ??= host.contributor());
       },
+      verbose,
     };
     let key: string | undefined, sent: string | undefined;
     // the call's library warnings (a deprecated id), first among the lines so the 20-line cut keeps them

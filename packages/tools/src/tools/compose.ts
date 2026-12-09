@@ -13,7 +13,8 @@
 // its transitions test, its parameters; and, by a run without poses first, what its fades play out and a held clip
 // played at several times at once), and a clip holding its feet too long (judge.ts MAX_HOLD, MAX_REREAD) are refused
 // before they run. Issues come as rows (code, where, message, fix), at most 20; every capped list's cut is counted in
-// the data's `more` ({issues: 5}) and in a more line.
+// the data's `more` ({issues: 5}) and in a more line. A run's sensor findings and warnings come whole, five of each, or
+// every one when the call is verbose: no file keeps them (the trace holds the states and hits).
 import { graph as G, ops, playable, recipe, serialize, type AnimClip, type Clip, type Rest } from "@m3a/core";
 import { LibraryError, withFacts } from "@m3a/library";
 import { metrics } from "@m3a/sensors";
@@ -398,7 +399,7 @@ export const graphSim = defineTool<{ graph: string; script: string; character: s
     // the run's cost, once the graph checks: what its graph and script hold (runCost), each read every step
     const Ls = g.issues.length ? [] : G.layersOf(g.graph);
     if (Ls.length) runCost(Ls, Object.keys(g.graph.parameters ?? {}).length, script, n);
-    const again = (expect = want?.flag) => call("graph.sim", [g.as], { script: s.flag, character: a.character === "tiny" ? undefined : given(character, a.character), mapping: a.mapping, clips: g.clips, expect });
+    const again = (expect = want?.flag, verbose?: true) => call("graph.sim", [g.as], { script: s.flag, character: a.character === "tiny" ? undefined : given(character, a.character), mapping: a.mapping, clips: g.clips, expect, verbose });
     const cache = new Map<string, AnimClip | undefined>(), clips = (id: string) => {
       if (!cache.has(id)) cache.set(id, ((c) => c && playable(c.clip, c.rest))(g.find(id)));
       return cache.get(id);
@@ -418,7 +419,9 @@ export const graphSim = defineTool<{ graph: string; script: string; character: s
     if (film) ctx.image(name, filmstrip(run, frames));
     const diff = want ? compareTraces(want.data as Trace, tr) : null, sens = run.sensors, last = run.path.at(-1) ?? { forward: 0, right: 0, yaw: 0 };
     const entered = tr.states.filter((e) => e.from !== null), path = [...tr.states.filter((e) => e.from === null && e.layer === "base"), ...entered].map((e) => (e.layer === "base" ? e.state : `${e.layer}:${e.state}`));
-    const [states, hits, found, warned] = [capped(entered, 20), capped(tr.hits, 10), capped(sens?.findings ?? [], 5), capped(run.warnings, 5)];
+    // the sensors' findings and the warnings, which no file keeps: five of each, every one when the call is verbose
+    const shown = ctx.verbose ? Infinity : 5, listed = `${again(undefined, true)} lists them`;
+    const [states, hits, found, warned] = [capped(entered, 20), capped(tr.hits, 10), capped(sens?.findings ?? [], shown), capped(run.warnings, shown)];
     const rates = run.rates.map((r) => r.rate), rate = rates.length ? [round(Math.min(...rates), 2), round(Math.max(...rates), 2)] : null;
     const total = sens?.findings.length ?? 0, failing = sens?.findings.filter((f) => f.level === "fail").length ?? 0;
     const said = sens ? `sensors ${sens.verdict.toUpperCase()}${total ? ` (${failing} fail, ${total - failing} warn)` : ""}, slide ${mm(sens.slide)}` : "no sensors (one step)";
@@ -430,13 +433,13 @@ export const graphSim = defineTool<{ graph: string; script: string; character: s
         ...none, steps: tr.steps, events: tr.events.length, trace: written, matches: want ? diff === null : null, diff, issues: [],
         states: states.rows.map((e) => ({ t: round(e.t, 3), layer: e.layer, state: e.state, from: e.from })), hits: hits.rows.map((h) => ({ t0: round(h.t0, 3), t1: round(h.t1, 3), layer: h.layer, state: h.state, clip: h.clip })),
         went: { forward: round(last.forward), right: round(last.right), yaw: round(last.yaw) }, rate, sensors: sens && { verdict: sens.verdict, slide: round(sens.slide), skate: sens.skate },
-        findings: found.rows.map((f) => ({ metric: f.metric, level: f.level, t0: round(f.t0, 3), t1: round(f.t1, 3), where: f.where ?? null, message: cut(f.message) })), warnings: warned.rows.map((w) => cut(w)),
+        findings: found.rows.map((f) => ({ metric: f.metric, level: f.level, t0: round(f.t0, 3), t1: round(f.t1, 3), where: f.where ?? null, message: f.message })), warnings: warned.rows,
         ...cuts({ states, hits, findings: found, warnings: warned }),
       },
       lines: [
-        ...warned.rows, ...more(warned.more, "warning"),
+        ...warned.rows, ...more(warned.more, "warning", listed),
         ...(diff === null ? [] : [`trace differs: ${diff}`]),
-        ...found.rows.map((f) => `${f.level.toUpperCase()} ${f.metric}: ${cut(f.message)}`), ...more(found.more, "finding", "fix these, then run it again"),
+        ...found.rows.map((f) => `${f.level.toUpperCase()} ${f.metric}: ${f.message}`), ...more(found.more, "finding", listed),
         ...hits.rows.map((h) => `hit ${span(h.t0, h.t1)} ${h.layer}:${h.state} ${h.clip}`), ...more(hits.more, "hit window", "the trace has them all"), ...more(states.more, "state change", "the trace has them all"),
         `went ${mm(last.forward)} forward, ${mm(last.right)} right, turned ${round(last.yaw)}°${rate ? `; stride warped ${rate[0]}–${rate[1]}×` : ""}`,
       ],

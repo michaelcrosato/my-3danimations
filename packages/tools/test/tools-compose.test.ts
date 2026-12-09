@@ -11,7 +11,8 @@
 // with did you mean, G-E003), a cc-by clip (the game.json line), a recipe state (the file to pass), which checks once
 // its compiled file is given, named in hints as given (a path) or as `<the clip's JSON>`; a WORKSHOP copy found, a
 // missing one the copy to make; 64 clips taken, 65 refused. A script:
-// the example trace matched byte for byte, a strike with no hit event alone making findings, a hit window from
+// the example trace matched byte for byte, a strike with no hit event alone making findings, the sensors' findings
+// whole (five and the call listing them all, or all of them with verbose, past simulate's old 12), a hit window from
 // a clip's own event on a character file, a trace that differs with hints that run it again as given (a script,
 // character and clip file whose names the shell would split passed as given), an unknown trigger (S-E003, not run), an
 // unknown character (E_ARGS), a character file's absolute path never echoed (a run's hint names it and its script by
@@ -194,11 +195,12 @@ describe("compose and wire", () => {
       // a script and character by absolute paths: the hint names each by its placeholder, the working directory nowhere
       const abs = await call("graph.sim", { graph: L, script: join(cwd, "short one.json"), character: join(cwd, "my rig.gltf") });
       expect([abs.status, abs.next.match(/`[^`]+`/g), JSON.stringify(abs).includes(cwd)]).toEqual(["findings", [`\`graph.sim ${L} --script <the script's file> --character <the character's file>\``], false]);
-      // a sprint from standing fails the sensors on tiny (its pops): the findings' cut counted, no filmstrip named
+      // a sprint from standing fails the sensors on tiny (its pops): the findings' cut counted, the call that lists them
+      // named, no filmstrip named
       writeFileSync(join(cwd, "sprint.json"), JSON.stringify({ format: "2.0", id: "SIMS/Sprint", dur: 1, film: 0, input: [{ t: 0.1, set: { speed: 6 } }] }));
       const fast = await call("graph.sim", { graph: L, script: "sprint.json" });
       expect([fast.status, fast.data!.more, fast.lines.at(-2), fast.next.split(";")[0], hintedCalls(fast.next).map((h) => h.args)]).toEqual([
-        "findings", { findings: 3 }, "more: 3 findings (fix these, then run it again)", "each finding names its time, and the states rows what played then", [{ graph: L, script: "sprint.json" }],
+        "findings", { findings: 3 }, `more: 3 findings (\`graph.sim ${L} --script sprint.json --verbose\` lists them)`, "each finding names its time, and the states rows what played then", [{ graph: L, script: "sprint.json" }],
       ]);
       const typo = await call("graph.sim", { graph: L, script: JSON.stringify({ format: "2.0", id: "SIMS/Bad", dur: 2, input: [{ t: 0.5, trigger: "jumpp" }] }) });
       expect([typo.status, typo.verdict, issues(typo), typo.data!.trace]).toEqual(["findings", "graph.sim SIMS/Bad (the script's JSON) on tiny: FAIL, 1 issue; not run", ["S-E003 input.0.trigger: jump, punch"], null]);
@@ -252,6 +254,21 @@ describe("compose and wire", () => {
       expect(await call("graph.sim", { graph: "spec/graphs/Sword_Combo.json", script: combo })).toMatchObject({ status: "findings", data: { steps: 180, states: [{ state: "a" }, { state: "b" }, { state: "c" }] } });
       for (const bad of ["[1]", '{"script":"SIMS/Short","states":[]}']) expect((await call("graph.sim", { graph: L, script: SHORT, expect: bad })).error).toEqual({ code: "E_JSON", message: "the expected trace is not one: give a trace.json graph.sim wrote" });
       expect([readdirSync(join(cwd, "check-output")), readdirSync(join(cwd, "check-output/graph.sim"))]).toEqual([["graph.sim"], ["Combo.trace.json", "Short.trace.json", "Sprint.trace.json"]]);
+    }));
+
+  it("graph.sim: the sensors' findings whole, five of them and the call that lists them, every one with verbose: true (16 here, past simulate's old 12)", () =>
+    inCwd(async (call, cwd) => {
+      // a sprint and a stop on tiny: 8 fails and 8 warns
+      writeFileSync(join(cwd, "stop.json"), JSON.stringify({ format: "2.0", id: "SIMS/Stop", dur: 2, film: 0, input: [{ t: 0.1, set: { speed: 6 } }, { t: 1.1, set: { speed: 0 } }] }));
+      const [five, every] = [await call("graph.sim", { graph: L, script: "stop.json" }), await call("graph.sim", { graph: L, script: "stop.json", verbose: true })];
+      const found = (r: Reply<Row>) => r.data!.findings as { level: string; metric: string; message: string }[], said = (r: Reply<Row>) => found(r).map((f) => `${f.level.toUpperCase()} ${f.metric}: ${f.message}`);
+      expect([five.verdict.match(/sensors FAIL \([^)]*\)/)![0], found(five).length, five.data!.more, found(every).length, every.data!.more]).toEqual(["sensors FAIL (8 fail, 8 warn)", 5, { findings: 11 }, 16, undefined]);
+      // the more line names the call that lists every one, which parses
+      const cut = five.lines.find((l) => l.startsWith("more: 11 findings"))!;
+      expect(hintedCalls(cut).map((h) => [h.tool, h.args, h.problem])).toEqual([["graph.sim", { graph: L, script: "stop.json", verbose: true }, undefined]]);
+      // every message whole, in the data and the lines alike, the five the first of the sixteen
+      expect([found(five), every.lines.filter((l) => /^(FAIL|WARN) /.test(l))]).toEqual([found(every).slice(0, 5), said(every)]);
+      expect([found(every).filter((f) => f.message.endsWith("...")).length, found(every).some((f) => f.message.length > 90), every.lines.some((l) => l.startsWith("more: "))]).toEqual([0, true, false]);
     }));
 
   it("graph.sim: a generated character, gen-<seed>, run with no file (D119), its hint naming it as given", () =>
