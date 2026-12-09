@@ -53,7 +53,7 @@ async function inCwd(body: (call: (tool: string, args: object) => Promise<Reply<
   const { cwd, rm } = exampleCwd(), reg = new Registry(COMPOSE), host = nodeHost(cwd);
   try {
     if (tiers) writeFileSync(join(cwd, "game.json"), JSON.stringify({ tiers }));
-    await body((tool, args) => reg.call(tool, args, { host }) as Promise<Reply<Row>>, cwd);
+    await body((tool, args) => reg.call(tool, args, { host, form: "cli" }) as Promise<Reply<Row>>, cwd);
   } finally {
     rm();
   }
@@ -320,7 +320,7 @@ describe("compose and wire", () => {
       // tier 1b's rig with every name reversed ("pelvis" "b_sivlep") and its right leg off the pelvis: its shape names
       // only some required bones
       const rig = JSON.parse(text("spec/vectors/tier1b/rig.gltf")) as { nodes: { name: string; children?: number[] }[] }, reg = new Registry([...COMPOSE, ...RETARGET]), host = nodeHost(cwd);
-      const rev = (b: string) => `b_${[...b].reverse().join("")}`, on = (tool: string, args: object) => reg.call(tool, args, { host }) as Promise<Reply<Row>>;
+      const rev = (b: string) => `b_${[...b].reverse().join("")}`, on = (tool: string, args: object) => reg.call(tool, args, { host, form: "cli" }) as Promise<Reply<Row>>;
       for (const n of rig.nodes) n.name = rev(n.name);
       rig.nodes[1]!.children = rig.nodes[1]!.children!.filter((k) => rig.nodes[k]!.name !== "b_r_hgiht");
       writeFileSync(join(cwd, "my rig.gltf"), JSON.stringify(rig));

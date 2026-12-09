@@ -31,7 +31,7 @@ const PUNCH = { clip: "MESH2MOTION/Punch_Cross", save_as: "WORKSHOP/Punch_Left",
 function workshop(store: RequestStore = memoryStore()) {
   const { cwd, rm } = exampleCwd(false), host = nodeHost(cwd), reg = new Registry(CHANGE, store);
   const file = (p: string) => (existsSync(join(cwd, p)) ? readFileSync(join(cwd, p), "utf8") : null);
-  return { cwd, rm, host, file, call: (tool: string, args: object) => reg.call(tool, args, { host }), history: (name = "Punch_Left") => JSON.parse(file(`.m3a/history/${name}.json`)!) as History };
+  return { cwd, rm, host, file, call: (tool: string, args: object) => reg.call(tool, args, { host, form: "cli" }), history: (name = "Punch_Left") => JSON.parse(file(`.m3a/history/${name}.json`)!) as History };
 }
 /** A reply's status, error code and message. */
 const refused = (r: Reply) => [r.status, r.error?.code, r.error?.message];
@@ -120,7 +120,7 @@ describe("the Change tools", () => {
   });
 
   it("warn, as show and metrics do, when a file or workshop clip needs a tier the game hasn't opted in to (D93)", async () => {
-    const w = workshop(), reg = new Registry([...CHANGE, ...CHECK, ...FIND]), call = (tool: string, args: object) => reg.call(tool, args, { host: w.host });
+    const w = workshop(), reg = new Registry([...CHANGE, ...CHECK, ...FIND]), call = (tool: string, args: object) => reg.call(tool, args, { host: w.host, form: "cli" });
     const ANGRY = "CMU_CURATED/Angry_Quarrel", vendor = "vendor/Angry_Quarrel.json", first = async (tool: string, args: object) => (await call(tool, args)).lines[0];
     const warned = (title: string, tier: string, set: string, license: string) => `warning: add "${tier}" to "tiers" in game.json before shipping ${title}: ${set} is a ${tier} set, its license is ${license}`;
     try {
@@ -191,7 +191,7 @@ describe("the Change tools", () => {
       let reads = 0;
       const tryRead = (p: string) => (p === CLIP && ++reads === at && base.write!(file, to), base.tryRead!(p));
       const lock = (p: string) => (at === 0 && base.write!(file, to), base.lock!(p));
-      const r = await new Registry(CHANGE).call("edit", args, { host: { ...base, tryRead, lock } });
+      const r = await new Registry(CHANGE).call("edit", args, { host: { ...base, tryRead, lock }, form: "cli" });
       return [...refused(r), r.revision, r.next];
     };
     try {
@@ -273,7 +273,7 @@ describe("the Change tools", () => {
 describe("a workshop clip changed outside m3a", () => {
   it("is read on its own rest by every tool, and the next edit's history keeps that rest", async () => {
     const w = workshop(), reg = new Registry([...CHANGE, ...CHECK, ...FIND]), base = nodeHost(w.cwd), WALK = "QUATERNIUS_3D2DGE/Walk_Loop";
-    const call = (tool: string, args: object, host = base) => reg.call(tool, args, { host }), data = async (tool: string, args: object) => (await call(tool, args)).data;
+    const call = (tool: string, args: object, host = base) => reg.call(tool, args, { host, form: "cli" }), data = async (tool: string, args: object) => (await call(tool, args)).data;
     const walk = readFileSync(join(ROOT, `library/sets/${WALK}.json`), "utf8");
     try {
       await call("edit", { clip: "MESH2MOTION/Punch_Cross", save_as: "WORKSHOP/Y", ops: [{ op: "mirror" }] }); // its history on Punch_Cross's rest
@@ -394,7 +394,7 @@ describe("two edits of one clip in one process", () => {
           if (p === HISTORY) await both;
           return text;
         };
-        const reg = new Registry(CHANGE), [a, b] = await Promise.all([1.01, 0.99].map((speed) => reg.call("edit", { clip: "WORKSHOP/C", ops: [{ op: "retime", speed }] }, { host: { ...host, tryRead } })));
+        const reg = new Registry(CHANGE), [a, b] = await Promise.all([1.01, 0.99].map((speed) => reg.call("edit", { clip: "WORKSHOP/C", ops: [{ op: "retime", speed }] }, { host: { ...host, tryRead }, form: "cli" })));
         const [won, lost] = a!.status === "ok" ? [a!, b!] : [b!, a!], h = w.history("C");
         expect([won.status, ...refused(lost), lost.revision, lost.next]).toEqual(["ok", "error", "E_CONFLICT", `WORKSHOP/C moved to revision ${won.revision} during the edit; nothing was changed`, won.revision, `read it again, then retry with \`--if_revision ${won.revision}\``]);
         expect(hintedCalls(lost.next, { tool: "edit", args: { clip: "WORKSHOP/C", ops: [] } }).map((h) => h.problem ?? h.args!.if_revision)).toEqual([won.revision]);
@@ -444,7 +444,7 @@ describe("a retried edit applies once", () => {
     const w = workshop(lost), args = { ...PUNCH, request_id: "c-1", if_revision: "absent" };
     // the first reply warns that its record was lost; a fresh process (an empty store) replies it again, unwarned
     const twice = async (tool: string, a: object) => {
-      const first = await w.call(tool, a), again = await new Registry(CHANGE).call(tool, a, { host: w.host });
+      const first = await w.call(tool, a), again = await new Registry(CHANGE).call(tool, a, { host: w.host, form: "cli" });
       expect([first.lines[0], again]).toEqual([expect.stringMatching(/^warning: request_id "[a-z0-9-]+" was not kept \(.*\); a retry would apply it again$/), { ...first, lines: first.lines.slice(1) }]);
       return first;
     };
@@ -453,11 +453,11 @@ describe("a retried edit applies once", () => {
       const text = w.file(CLIP);
       expect(w.history().undo.length).toBe(1);
       for (const other of [{ ...args, ops: [{ op: "mirror" }] }, { ...PUNCH, request_id: "c-1" }]) {
-        const r = await new Registry(CHANGE).call("edit", other, { host: w.host });
+        const r = await new Registry(CHANGE).call("edit", other, { host: w.host, form: "cli" });
         expect([...refused(r).slice(0, 2), w.file(CLIP)]).toEqual(["usage", "E_REQUEST_ID", text]);
       }
       // the history keeps its last writes' requests: a retry whose record was lost, after another edit, replies the first
-      const later = await w.call("edit", { clip: "WORKSHOP/Punch_Left", ops: [{ op: "mirror" }], request_id: "c-2" }), first = await new Registry(CHANGE).call("edit", args, { host: w.host });
+      const later = await w.call("edit", { clip: "WORKSHOP/Punch_Left", ops: [{ op: "mirror" }], request_id: "c-2" }), first = await new Registry(CHANGE).call("edit", args, { host: w.host, form: "cli" });
       expect([later.status, first.verdict, w.history().undo.length]).toEqual(["ok", expect.stringMatching(/^edit WORKSHOP\/Punch_Left: 2 ops applied: /), 2]);
       await twice("fix", { clip: "QUATERNIUS_3D2DGE/Walk_Loop", request_id: "f-1" });
       await twice("edit", { clip: "WORKSHOP/Walk_Loop", action: "undo", request_id: "f-1" }); // another tool's request_id

@@ -64,7 +64,7 @@ function licensed(b: Buffer, license: string): Buffer {
 async function inCwd(body: (call: (tool: string, args: object) => Promise<Reply>, cwd: string, host: Host) => Promise<void>): Promise<void> {
   const { cwd, rm } = exampleCwd(), reg = new Registry([...EXCHANGE, ...SHIP, ...COMPOSE]), host = nodeHost(cwd);
   try {
-    await body((tool, args) => reg.call(tool, args, { host }), cwd, host);
+    await body((tool, args) => reg.call(tool, args, { host, form: "cli" }), cwd, host);
   } finally {
     rm();
   }

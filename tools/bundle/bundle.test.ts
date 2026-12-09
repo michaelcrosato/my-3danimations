@@ -212,6 +212,11 @@ describe("the subset m3a.js carries", () => {
     host.files.delete("game.json");
     expect(host.library!().tiers).toEqual(["cc0"]);
   });
+  it("names a call as each of its entries takes it: tools.call's reply a tool and its arguments, cli's a command line", async () => {
+    const { cli, host } = bundled(data), clip = "QUATERNIUS_3D2DGE/Punch_Jab";
+    const [api, line] = [(await tools.call("describe", { clip }, { host })).next, (await cli(["describe", clip])).text.trimEnd().split("\n").at(-1)];
+    expect([api, line]).toEqual([`\`show {"clip":"${clip}","from":0.133}\` reads the keys at its strike; \`sheet {"clip":"${clip}"}\` draws it`, `next: \`show ${clip} --from 0.133\` reads the keys at its strike; \`sheet ${clip}\` draws it`]);
+  });
   it("gives a sheet's image back as PNG bytes, in the call's pngs and in its files", async () => {
     const { host } = bundled(data), pngs = new Map<string, Uint8Array>();
     const r = await tools.call("sheet", { clip: "QUATERNIUS_3D2DGE/Punch_Jab", frames: 4 }, { host, pngs });

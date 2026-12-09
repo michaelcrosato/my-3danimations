@@ -1,6 +1,6 @@
 // What the m3a tools share (PLAN.md WP-7.2): the clip parameter, capped rows and the one line that says what a cap
 // cut, counts, the fixed units (mm with no decimals, seconds with 3), the one arrow from before to after, strings cut
-// for rows, image names a file system takes, the one form a next hint writes a call in (`call`), each tool's minimal
+// for rows, image names a file system takes, the form a next hint writes a call in (`call`), each tool's minimal
 // output schema, "a file or JSON" arguments read one way everywhere, a parser's message on one line, and the absolute
 // paths no reply echoes. Every tool names the clip in its data `clip`.
 import { recipe } from "@m3a/core";
@@ -56,15 +56,16 @@ export const sec = (v: number): string => `${round(v, 3).toFixed(3)} s`;
 export const arg = (v: string): string => (/^[\w./:=@,+-]*(<[A-Za-z' ]+>)?[\w./:=@,+-]*$/.test(v) && v !== "" ? v : `'${v.replace(/'/g, "'\\''")}'`);
 
 /**
- * A call as a reply's `next` (or a line pointing at one) writes it, one form for every surface: in backticks, as the
- * m3a command takes it after "m3a": the tool, its positionals, then `--<parameter> <value>` with the parameter's own
- * name (the CLI also spells it with "-"), a value the shell would split single-quoted (`arg`), an array or object as
- * JSON, a boolean as the bare flag or `--<parameter>=false`, an undefined one left out. On MCP and in the API the same
- * names are the arguments: `show X --from 0.733` is show {clip: "X", from: 0.733}. A part in angle brackets (`<the
- * clip's JSON>`, `WORKSHOP/<Name>`, `<seconds>`) is the caller's to fill. Positionals come as written (a clip as
- * clips.ts's naming gives it). A flag alone in backticks (`--if_revision 3f2a...`, `--save_as WORKSHOP/<Name>`) is one
- * to set on the call just made, added or in place of its own, in the same form; a refusal names a parameter it asks
- * for that way too.
+ * A call as a reply's `next` (or a line pointing at one) writes it: in backticks, as the m3a command takes it after
+ * "m3a": the tool, its positionals, then `--<parameter> <value>` with the parameter's own name (the CLI also spells it
+ * with "-"), a value the shell would split single-quoted (`arg`), an array or object as JSON, a boolean as the bare flag
+ * or `--<parameter>=false`, an undefined one left out. The registry rewrites it for the surface the reply goes to
+ * (registry/command.ts): on MCP `show X --from 0.733` is `show {"clip":"X","from":0.733}`, a dotted tool's name written
+ * with "_", and in the API the same with the registry's name. A part in angle brackets (`<the clip's JSON>`,
+ * `WORKSHOP/<Name>`) is the caller's to fill. Positionals come as written (a clip as clips.ts's naming gives it). A flag
+ * alone in backticks (`--if_revision 3f2a...`, `--save_as WORKSHOP/<Name>`) is one to set on the call just made, added
+ * or in place of its own (`if_revision: "3f2a..."` on MCP and in the API); a refusal names a parameter it asks for that
+ * way too. `help` and `help <tool>` in backticks name where a surface lists the tools and a tool's arguments.
  */
 export function call(tool: string, positionals: readonly string[] = [], flags: Record<string, unknown> = {}): string {
   const rest = Object.entries(flags).filter(([, v]) => v !== undefined);

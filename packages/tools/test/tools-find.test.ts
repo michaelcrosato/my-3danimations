@@ -13,7 +13,7 @@ import { workshopClip } from "./helpers/workshop.ts";
 async function inCwd(body: (call: (tool: string, args: object) => Promise<Reply>, cwd: string) => Promise<void>): Promise<void> {
   const { cwd, rm } = exampleCwd(false), reg = new Registry(FIND), host = nodeHost(cwd);
   try {
-    await body((tool, args) => reg.call(tool, args, { host }), cwd);
+    await body((tool, args) => reg.call(tool, args, { host, form: "cli" }), cwd);
   } finally {
     rm();
   }

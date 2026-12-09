@@ -15,10 +15,11 @@ import { describe, expect, it } from "vitest";
 import { commandLine, runCli } from "../src/cli.ts";
 import { base64, mcpServer, mcpTool } from "../src/mcp.ts";
 import { nodeHost } from "../src/node.ts";
+import { callIn, textIn, words } from "../src/registry/command.ts";
 import { consoleHandle, defineTool, describeTool, EXIT, memoryStore, Registry, replySchema, type Reply } from "../src/registry/index.ts";
 import { validate, version } from "../src/tools/base.ts";
 import { tools } from "../src/tools/index.ts";
-import { exampleCwd } from "./helpers/surfaces.ts";
+import { exampleCwd, formCalls, hintedCalls } from "./helpers/surfaces.ts";
 
 const ROOT = join(import.meta.dirname, "../../.."), BIN = join(ROOT, "packages/tools/src/node.ts"), host = nodeHost(ROOT);
 const META = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} };
@@ -38,6 +39,9 @@ const reg = new Registry([version, validate, swatch, note, long, boom], { ...mem
 const mcp = mcpServer(reg, { host }), handle = consoleHandle(reg, host);
 const rpc = async (method: string, params: Record<string, unknown> = {}, meta: object | null = META) => (await mcp.handle({ jsonrpc: "2.0", id: 1, method, params: meta ? { ...params, _meta: meta } : params })) as { result?: Record<string, unknown>; error?: { code: number; message: string; data?: unknown } };
 const ajv = new Ajv2020({ strict: false });
+/** One MCP tools/call on `registry`'s server, its result: the reply as structuredContent, its text first in content. */
+const mcpCall = async (registry: Registry, on: typeof host, name: string, args: object) =>
+  ((await mcpServer(registry, { host: on }).handle({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args, _meta: META } })) as unknown as { result: { structuredContent: Reply; content: { text: string }[] } }).result;
 
 async function cli(argv: string[], json = ["--json"]): Promise<{ code: number; report: Reply; text: string }> {
   let report = "null", text = "";
@@ -61,15 +65,16 @@ describe("one definition, four surfaces", () => {
       it(`${t.name} example ${i + 1} replies the same on every surface`, async () => {
         const api = await reg.call(t.name, ex.args, { host });
         expect(api.status).toBe(ex.expect ?? "ok");
+        // one reply, each call it names in the surface's form: the CLI's as the tools write it, the API's and MCP's from it
         const c = await cli(commandLine(t, ex.args));
-        expect([c.report, c.code]).toEqual([api, EXIT[api.status]]);
+        expect([reg.inForm(c.report, "api"), c.code]).toEqual([api, EXIT[api.status]]);
         const m = (await rpc("tools/call", { name: t.name.replace(/\./g, "_"), arguments: ex.args })).result!;
-        expect([m.structuredContent, m.isError]).toEqual([api, api.status === "error"]);
+        expect([m.structuredContent, m.isError]).toEqual([reg.inForm(c.report, "mcp"), api.status === "error"]);
         expect(ajv.validate(replySchema(t.output), m.structuredContent), ajv.errorsText()).toBe(true);
         expect(await (handle[t.name] as (a: object) => Promise<Reply>)(ex.args)).toEqual(api);
         for (const verbose of [false, true]) {
           const args = { ...ex.args, verbose }, mt = (await rpc("tools/call", { name: t.name.replace(/\./g, "_"), arguments: args })).result!;
-          expect(said((await cli(commandLine(t, args), [])).text)).toBe(said((mt.content as { text: string }[])[0]!.text));
+          expect(said(textIn((await cli(commandLine(t, args), [])).text, "mcp", (x) => reg.get(x), t))).toBe(said((mt.content as { text: string }[])[0]!.text));
         }
       });
     }
@@ -80,18 +85,21 @@ describe("one definition, four surfaces", () => {
 });
 
 describe("a generated character and an orbit on every surface (D119)", () => {
-  /** The replies of one call on the API, the CLI (argv as written, its report.json), MCP and the console handle. */
+  /** The replies of one call on the API, the CLI (argv as written, its report.json) and the console handle, each with
+   *  the calls it names in the API's form (the CLI's written there, registry/command.ts); MCP's reply checked to be the
+   *  first CLI one's in MCP's form. */
   async function everywhere(name: string, args: Record<string, unknown>, argv: string[][]): Promise<Reply[]> {
     const { cwd, rm } = exampleCwd(false), h = nodeHost(cwd);
     try {
-      const out = [await tools.call(name, args, { host: h })];
+      const api = await tools.call(name, args, { host: h }), clis: Reply[] = [];
       for (const a of argv) {
         let report = "null";
         await runCli(tools, [name, ...a, "--json"], { print: () => {}, write: (_p, t) => void (report = t), host: h });
-        out.push(JSON.parse(report) as Reply);
+        clis.push(JSON.parse(report) as Reply);
       }
       const m = (await mcpServer(tools, { host: h }).handle({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: name.replace(/\./g, "_"), arguments: args, _meta: META } })) as { result: Record<string, unknown> };
-      return [...out, m.result.structuredContent as Reply, await (consoleHandle(tools, h)[name] as (a: object) => Promise<Reply>)(args)];
+      expect(m.result.structuredContent).toEqual(tools.inForm(clis[0]!, "mcp"));
+      return [api, ...clis.map((c) => tools.inForm(c, "api")), await (consoleHandle(tools, h)[name] as (a: object) => Promise<Reply>)(args)];
     } finally {
       rm();
     }
@@ -105,6 +113,64 @@ describe("a generated character and an orbit on every surface (D119)", () => {
     const clip = "QUATERNIUS_3D2DGE/Walk_Loop", [api, ...rest] = await everywhere("sheet", { clip, frames: 2, view: { yaw: 30, pitch: 10 } }, [[clip, "--frames", "2", "--view", "30,10"], [clip, "--frames=2", '--view={"yaw":30,"pitch":10}']]);
     expect([api!.status, (api!.data as { view: string }).view]).toEqual(["ok", "30,10"]);
     for (const r of rest) expect(r).toEqual(api);
+  });
+});
+
+describe("each surface's form of the calls a reply names (registry/command.ts)", () => {
+  const get = (n: string) => tools.get(n);
+  it("writes a call as the tools give it, the CLI's, as MCP's tool and JSON arguments and as the API's", () => {
+    const span = "show 'my walk.json' --from 0.733", shown = '{"clip":"my walk.json","from":0.733}';
+    expect([callIn(span, "cli", get), callIn(span, "mcp", get), callIn(span, "api", get)]).toEqual([null, `\`show ${shown}\``, `\`show ${shown}\``]);
+    const play = `retarget.apply tiny --clips '["QUATERNIUS_3D2DGE/Walk_Loop"]'`, played = '{"character":"tiny","clips":["QUATERNIUS_3D2DGE/Walk_Loop"]}';
+    expect([callIn(play, "mcp", get), callIn(play, "api", get), callIn(`m3a ${play}`, "mcp", get)]).toEqual([`\`retarget_apply ${played}\``, `\`retarget.apply ${played}\``, `\`retarget_apply ${played}\``]);
+    // a placeholder is the caller's to fill: kept whole, its apostrophe too
+    expect(callIn("lint <the clip's JSON>", "mcp", get)).toBe('`lint {"clip":"<the clip\'s JSON>"}`');
+    // a flag alone is an argument to set on the call just made; a tool named alone, its name; help, where tools are listed
+    expect(callIn("--if_revision 3f2a --save_as WORKSHOP/Mine", "mcp", get, tools.get("fix"))).toBe('`if_revision: "3f2a", save_as: "WORKSHOP/Mine"`');
+    expect([callIn("recipe.compile", "mcp", get), callIn("m3a help", "mcp", get), callIn("help graph.sim", "mcp", get), callIn("help", "api", get), callIn("help graph.sim", "api", get)]).toEqual(["`recipe_compile`", "`tools/list`", "`graph_sim`'s inputSchema", "`tools.list()`", '`tools.get("graph.sim").schema`']);
+    // what is no call stays as written
+    expect([callIn("data.patch", "mcp", get), callIn("show --nope 1", "mcp", get), callIn("--from 1", "mcp", get), callIn("help nothing", "mcp", get)]).toEqual([null, null, null, null]);
+    expect(textIn("see `sheet A/B`; `data.patch` stays", "api", get)).toBe('see `sheet {"clip":"A/B"}`; `data.patch` stays');
+    expect([words(`a 'b c' "d \\" e" <the clip's JSON> f\\ g`), words("it's")]).toEqual([["a", "b c", 'd " e', "<the clip's JSON>", "f g"], null]);
+  });
+
+  it("replies through MCP naming MCP's tools, through the API the registry's, through the CLI command lines", async () => {
+    const { cwd, rm } = exampleCwd(false), h = nodeHost(cwd), args = { character: "tiny" };
+    try {
+      let text = "";
+      await runCli(tools, ["retarget.inspect", "tiny"], { print: (t) => void (text += t), write: () => {}, host: h });
+      const m = { result: await mcpCall(tools, h, "retarget_inspect", args) };
+      const api = await tools.call("retarget.inspect", args, { host: h }), page = await consoleHandle(tools, h).call("retarget.inspect", args);
+      const played = '{"character":"tiny","clips":["QUATERNIUS_3D2DGE/Walk_Loop"]}';
+      expect(text.trimEnd().split("\n").at(-1)).toBe(`next: \`retarget.apply tiny --clips '["QUATERNIUS_3D2DGE/Walk_Loop"]'\` plays clips on it`);
+      expect([m.result.structuredContent.next, m.result.content[0]!.text.split("\n").at(-1)]).toEqual([`\`retarget_apply ${played}\` plays clips on it`, `next: \`retarget_apply ${played}\` plays clips on it`]);
+      expect([api.next, page.next]).toEqual(Array(2).fill(`\`retarget.apply ${played}\` plays clips on it`));
+      // each runs as written there: MCP's call is one tools/call takes
+      const [call] = formCalls(m.result.structuredContent.next, "mcp");
+      const ran = { result: await mcpCall(tools, h, call!.call.split(" ")[0]!, JSON.parse(call!.call.slice(call!.call.indexOf(" ") + 1)) as object) };
+      expect([ran.result.structuredContent.tool, ran.result.structuredContent.status]).toEqual(["retarget.apply", expect.stringMatching(/^(ok|findings)$/)]);
+      expect(hintedCalls(text.trimEnd().split("\n").at(-1)!)).toEqual([expect.objectContaining({ tool: "retarget.apply", args: { character: "tiny", clips: ["QUATERNIUS_3D2DGE/Walk_Loop"] } })]);
+    } finally {
+      rm();
+    }
+  });
+
+  it("names where a tool's arguments are, and the argument a conflict asks for, in the surface's form", async () => {
+    const wrong = (await rpc("tools/call", { name: "validate", arguments: { pth: "x" } })).result!.structuredContent as Reply;
+    expect([wrong.next, (await reg.call("validate", { pth: "x" })).next, (await cli(["validate", "--text", "{}", "--mode", "nope"])).report.next]).toEqual(["`validate`'s inputSchema lists its arguments and examples", '`tools.get("validate").schema` lists its arguments and examples', "`help validate` lists its arguments and examples"]);
+    const stale = (await rpc("tools/call", { name: "demo_note", arguments: { if_revision: "r-old" } })).result!.structuredContent as Reply;
+    expect([stale.error?.code, stale.next]).toEqual(["E_CONFLICT", `read it again, then retry with \`if_revision: ${JSON.stringify(stale.revision)}\``]);
+    expect((await cli(["demo.note", "--if-revision", "r-old"])).report.next).toBe(`read it again, then retry with \`--if_revision ${stale.revision}\``);
+  });
+
+  it("keeps an edit's reply for its retries as the tools wrote it, so a retry through another surface reads in that one's form", async () => {
+    let runs = 0;
+    const mark = defineTool({ name: "demo.mark", description: "Mark.", params: { type: "object", properties: {} }, examples: [{ args: {} }], edit: { revision: () => `m${runs}` }, run: () => ({ verdict: `mark ${++runs}`, data: {}, next: "`demo.long --n 2` reads two lines", revision: `m${runs}` }) });
+    const two = new Registry([mark, long], { ...memoryStore(), durable: true }), args = { request_id: "same" };
+    const first = (await mcpCall(two, host, "demo_mark", args)).structuredContent;
+    let report = "null";
+    await runCli(two, ["demo.mark", "--request-id", "same", "--json"], { print: () => {}, write: (_p, t) => void (report = t), host });
+    expect([first.next, (JSON.parse(report) as Reply).next, (await two.call("demo.mark", args)).next, runs]).toEqual(['`demo_long {"n":2}` reads two lines', "`demo.long --n 2` reads two lines", '`demo.long {"n":2}` reads two lines', 1]);
   });
 });
 

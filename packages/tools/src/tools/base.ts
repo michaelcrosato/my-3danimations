@@ -12,7 +12,7 @@ export const version = defineTool({
   params: { type: "object", properties: {} },
   output: { type: "object", properties: { version: { type: "string" }, format: { type: "string" } }, required: ["version", "format"] },
   examples: [{ args: {} }],
-  run: () => ({ verdict: `m3a ${VERSION}, clip format ${format.FORMAT}`, data: { version: VERSION, format: format.FORMAT }, next: "m3a help lists the tools" }),
+  run: () => ({ verdict: `m3a ${VERSION}, clip format ${format.FORMAT}`, data: { version: VERSION, format: format.FORMAT }, next: "`help` lists the tools" }),
 });
 
 /** `m3a validate`: a clip, by path or as text, through the validator; errors fail it, warnings are listed. */

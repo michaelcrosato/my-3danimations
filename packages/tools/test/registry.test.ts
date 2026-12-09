@@ -136,8 +136,10 @@ describe("Registry.call", () => {
 
   it("checks if_revision before an edit and replies with the current revision on a conflict", async () => {
     const { state, reg } = counter();
-    const stale = await reg.call("demo.set", { value: 2, if_revision: "r9" });
+    const stale = await reg.call("demo.set", { value: 2, if_revision: "r9" }, { form: "cli" });
     expect(stale).toMatchObject({ status: "error", revision: "r0", error: { code: "E_CONFLICT" }, next: "read it again, then retry with `--if_revision r0`" });
+    // the API's and MCP's form name the argument to set on the call
+    expect((await reg.call("demo.set", { value: 2, if_revision: "r9" })).next).toBe('read it again, then retry with `if_revision: "r0"`');
     expect(state.n).toBe(0);
     expect(await reg.call("demo.set", { value: 2, if_revision: "r0" })).toMatchObject({ status: "ok", revision: "r1" });
   });
@@ -153,7 +155,8 @@ describe("Registry.call", () => {
     expect(await reg.call("b")).toMatchObject({ status: "error", verdict: "b: error: boom", error: { code: "E_RUN" } });
     expect((await reg.call("c")).error?.message).toBe("c replied with data that is not a JSON object");
     expect((await reg.call("e")).error).toEqual({ code: "E_RUN", message: 'e replied with data off its output schema (data.n should be an integer, not "x")' });
-    expect((await reg.call("a", {}, {})).next).toMatch(/schema lists its arguments/);
+    // a usage error names where the tool's arguments are listed, on each surface its own way
+    expect(await Promise.all((["cli", "mcp", "api"] as const).map(async (form) => (await reg.call("a", {}, { form })).next))).toEqual(["`help a` lists its arguments and examples", "`a`'s inputSchema lists its arguments and examples", '`tools.get("a").schema` lists its arguments and examples']);
     expect((await new Registry([tool({ name: "d", run: async (_a: object, ctx: { read(p: string): Promise<string> }) => ({ ...noop, verdict: await ctx.read("x") }) })]).call("d")).error?.code).toBe("E_HOST");
   });
 });

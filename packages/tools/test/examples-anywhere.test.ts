@@ -58,15 +58,19 @@ describe("every tool's first example in an empty directory", () => {
     const { cwd, rm } = exampleCwd(false);
     try {
       const nope = await tools.call("graph.validate", { graph: "spec/graphs/Locomotion.json" }, { host: nodeHost(cwd) });
-      const later = await tools.call("import", tools.get("import")!.examples[0]!.args, { host: nodeHost(cwd) });
+      const later = await tools.call("import", tools.get("import")!.examples[0]!.args, { host: nodeHost(cwd), form: "cli" });
       expect([nope.status, nope.error?.code, nope.next]).toEqual(["usage", "E_PATH", "give a file the working directory holds, or what it holds: a recipe, graph, script or clip as its JSON text"]);
-      expect([later.status, later.next]).toEqual(["usage", "m3a export QUATERNIUS_3D2DGE/Walk_Loop --character=tiny writes it from the example's input; your own input in its place writes yours"]);
-      // MCP's graph_sim example reads the clip recipe.compile's example writes: the reply names that call
-      const sim = await tools.call("graph.sim", tools.get("graph.sim")!.examples[0]!.args, { host: nodeHost(cwd) });
-      expect(sim.next).toBe("m3a recipe.compile KNIGHT/Slash_Hit writes it from the example's input; your own input in its place writes yours");
-      // any other file there (a leading ./ too) names the tool that writes them
-      const other = await tools.call("graph.validate", { graph: "./check-output/recipe.compile/Other.clip.json" }, { host: nodeHost(cwd) });
-      expect(other.next).toBe("recipe.compile writes the files under check-output/recipe.compile/: run it first on what makes this one (m3a help recipe.compile)");
+      expect([later.status, later.next]).toEqual(["usage", "`export QUATERNIUS_3D2DGE/Walk_Loop --character=tiny` writes it from the example's input; your own input in its place writes yours"]);
+      // MCP's graph_sim example reads the clip recipe.compile's example writes: the reply names that call as MCP makes it
+      const sim = await tools.call("graph.sim", tools.get("graph.sim")!.examples[0]!.args, { host: nodeHost(cwd), form: "mcp" });
+      expect(sim.next).toBe('`recipe_compile {"recipe":"KNIGHT/Slash_Hit"}` writes it from the example\'s input; your own input in its place writes yours');
+      // any other file there (a leading ./ too) names the tool that writes them, and where its arguments are listed
+      const other = async (form: "cli" | "mcp" | "api") => (await tools.call("graph.validate", { graph: "./check-output/recipe.compile/Other.clip.json" }, { host: nodeHost(cwd), form })).next;
+      expect(await other("cli")).toBe("`recipe.compile` writes the files under check-output/recipe.compile/: run it first on what makes this one (`help recipe.compile` lists its arguments)");
+      expect([await other("mcp"), await other("api")]).toEqual([
+        "`recipe_compile` writes the files under check-output/recipe.compile/: run it first on what makes this one (`recipe_compile`'s inputSchema lists its arguments)",
+        '`recipe.compile` writes the files under check-output/recipe.compile/: run it first on what makes this one (`tools.get("recipe.compile").schema` lists its arguments)',
+      ]);
       // a character has no JSON text: it may be a generated one instead
       const glb = await tools.call("retarget.inspect", { character: "knight.glb" }, { host: nodeHost(cwd) });
       expect([glb.status, glb.next]).toEqual(["usage", "give a file the working directory holds; a character may also be tiny or a generated one (gen-7), which need none"]);

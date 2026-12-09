@@ -6,13 +6,17 @@
 // A tool's name is its registry name with "_" for "." (clients such as the Claude API take only [a-zA-Z0-9_-]), and its
 // title the registry name. Unknown tools are JSON-RPC errors; wrong arguments and failing tools are results with
 // isError, so a model can correct itself. Each result's text is the reply verdict first (every line with `verbose: true`)
-// and structuredContent the whole Reply (m3a.reply/1, replySchema); tools/list leaves outputSchema out, which MCP makes
-// optional: it would cost a model about 250 tokens a tool (PLAN.md WP-7.2). Images come as image content and as files
-// under check-output/.
+// and structuredContent the whole Reply (m3a.reply/1, replySchema), each call it names written as an MCP tool's name
+// and its arguments (registry/command.ts); tools/list leaves outputSchema out, which MCP makes optional: it would cost
+// a model about 250 tokens a tool (PLAN.md WP-7.2). Images come as image content and as files under check-output/.
 import { VERSION } from "@m3a/core";
+import { mcpName } from "./registry/command.ts";
 import { didYouMean, quote } from "./registry/schema.ts";
 import type { Host, Registry, Tool } from "./registry/registry.ts";
 import { render } from "./registry/reply.ts";
+
+/** A tool's MCP name: its registry name with "_" for "." (registry/command.ts, which writes MCP's calls). */
+export { mcpName } from "./registry/command.ts";
 
 /** The protocol revisions served per request (the stateless era). */
 export const MODERN: readonly string[] = ["2026-07-28"];
@@ -20,11 +24,8 @@ export const MODERN: readonly string[] = ["2026-07-28"];
 export const LEGACY: readonly string[] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 const META = "io.modelcontextprotocol/";
-const INSTRUCTIONS = "m3a: character animation for agents. Every tool replies verdict first with a next hint; structuredContent is the whole reply (m3a.reply/1). Images come as image content, each with its size and token cost.";
+const INSTRUCTIONS = "m3a: character animation for agents. Every tool replies verdict first, with a next hint naming a tool and its arguments; structuredContent is the whole reply (m3a.reply/1). Images come as image content, each with its size and token cost.";
 const TOOLS_TTL_MS = 3_600_000;
-
-/** A tool's MCP name: its registry name with "_" for ".". */
-export const mcpName = (name: string) => name.replace(/\./g, "_");
 
 /** A tool as MCP's tools/list shows it: no outputSchema, though structuredContent follows replySchema(t.output). An edit,
  *  or a tool that writes files the user keeps (`writes`, which also says it may remove them), is no read-only tool. */
@@ -47,7 +48,7 @@ export function mcpServer(registry: Registry, opts: { host?: Host } = {}): McpSe
   let legacy: string | undefined;
 
   async function call(params: Record<string, unknown>) {
-    const args = (params.arguments ?? {}) as Record<string, unknown>, pngs = new Map<string, Uint8Array>(), r = await registry.call(params.name as string, args, { host: opts.host, pngs });
+    const args = (params.arguments ?? {}) as Record<string, unknown>, pngs = new Map<string, Uint8Array>(), r = await registry.call(params.name as string, args, { host: opts.host, pngs, form: "mcp" });
     const images = r.images.flatMap((i) => (pngs.has(i.name) ? [{ type: "image", data: base64(pngs.get(i.name)!), mimeType: "image/png" }] : []));
     const text = render(r, { verbose: args.verbose === true, more: "call again with verbose: true" });
     return { content: [{ type: "text", text }, ...images], structuredContent: r, isError: r.status === "usage" || r.status === "error" };

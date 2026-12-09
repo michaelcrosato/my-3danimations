@@ -54,7 +54,7 @@ describe("the proposals list", () => {
 describe("a review in a scratch checkout", () => {
   /** `n`: the source number the review's notes get, one past the copied log's last `### F<n>`. */
   let co: Checkout, sub: string, other: string, n: number;
-  const reg = new Registry(REVIEW), call = (args: object, host = co.host) => reg.call("review", args, { host });
+  const reg = new Registry(REVIEW), call = (args: object, host = co.host) => reg.call("review", args, { host, form: "cli" });
   const files = () => Object.fromEntries([...["library/sets.lock.json", "docs/FEEDBACK-LOG.md"], ...readdirSync(join(co.cwd, "library/sets", SET)).map((f) => `library/sets/${SET}/${f}`), ...readdirSync(join(co.cwd, ".cache/intake")).filter((f) => f.endsWith(".json")).map((f) => `.cache/intake/${f}`)].map((f) => [f, co.file(f)]));
   /** Walk_Loop with its head turned `deg` more at every key: an improvement's motion. */
   const walk = (deg: number): Clip => ((c) => ({ ...c, keys: c.keys.map((k) => ({ ...k, head: (k as unknown as { head: number[] }).head.map((v, i) => (i === 0 ? v + deg : v)) })) }) as Clip)(libraryClip(`${SET}/Walk_Loop`));

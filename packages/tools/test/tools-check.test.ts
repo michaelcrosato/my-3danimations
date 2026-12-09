@@ -31,7 +31,7 @@ async function call(tool: string, args: object | ((cwd: string) => object), o: {
   const { cwd, rm } = exampleCwd(false);
   try {
     for (const [f, text] of Object.entries({ ...o.files, ...(o.tiers ? { "game.json": JSON.stringify({ tiers: o.tiers }) } : {}) })) writeFileSync(join(cwd, f), text);
-    return (await new Registry(CHECK).call(tool, typeof args === "function" ? args(cwd) : args, { host: nodeHost(cwd), pngs: o.pngs })) as Reply<Row>;
+    return (await new Registry(CHECK).call(tool, typeof args === "function" ? args(cwd) : args, { host: nodeHost(cwd), pngs: o.pngs, form: "cli" })) as Reply<Row>;
   } finally {
     rm();
   }

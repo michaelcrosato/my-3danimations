@@ -171,7 +171,7 @@ describe("library submit", () => {
     const hosted: IntakeStore = { ...co.store("contributor", "erin"), backend: "hosted" }, r2 = new Registry([libraryTool(() => ({ store: hosted, today: () => TODAY }))]);
     // status on an empty store says where a submission goes: sent from the hosted one, kept on this machine by the local
     const empty = new Registry([libraryTool(() => ({ store: co.store("contributor", "fay"), today: () => TODAY }))]);
-    expect([(await r2.call("library", {}, { host: co.host })).next, (await empty.call("library", {}, { host: co.host })).next]).toEqual(["`library submit <a clip or recipe>` sends one", "`library submit <a clip or recipe>` keeps one on this machine"]);
+    expect([(await r2.call("library", {}, { host: co.host, form: "cli" })).next, (await empty.call("library", {}, { host: co.host, form: "cli" })).next]).toEqual(["`library submit <a clip or recipe>` sends one", "`library submit <a clip or recipe>` keeps one on this machine"]);
     put("lope.json", gait({ ...STROLL, name: "lope", speed: 125 }));
     const r = await r2.call("library", { do: "submit", on: "lope.json", by: "erin" }, { host: co.host });
     expect([r.status, (r.data as { sent: boolean }).sent, r.verdict, r.lines.length]).toEqual(["ok", true, expect.stringMatching(/^library submit: s-[0-9a-f]{16}@[0-9a-f]{12} sent as erin, clip; the checker takes it next$/), 1]);

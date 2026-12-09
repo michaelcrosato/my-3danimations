@@ -59,7 +59,7 @@ for (const [f, data] of Object.entries({
   "my punch.json": JSON.parse(text("library/sets/QUATERNIUS_3D2DGE/Punch_Jab.json")) as object,
 })) writeFileSync(join(cwd, f), JSON.stringify(data));
 /** Calls a retarget tool on the Node host in the file's working directory; its PNGs go to `pngs`. */
-const call = async (tool: string, args: object, pngs?: Map<string, Uint8Array>) => (await reg.call(tool, args, { host, pngs })) as Reply<Row>;
+const call = async (tool: string, args: object, pngs?: Map<string, Uint8Array>) => (await reg.call(tool, args, { host, pngs, form: "cli" })) as Reply<Row>;
 /** A reply's next (or a refusal's message): each call in it, as the m3a command parses it, none with a problem. */
 const runs = (hint: string) => hintedCalls(hint).map((h) => (h.problem ? h : { tool: h.tool, args: h.args }));
 
