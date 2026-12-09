@@ -1,7 +1,7 @@
 // Lint and fix (WP-3.5): each operator removes its planted defect (WP-3.6's runs) without pushing any other metric
 // past its threshold, and leaves a valid clip; a step that would make any metric worse is not applied; no operator
 // changes `dur`, an event, a contact or a key without reporting it, and stored facts are measured again when the
-// motion changed (the ones its source gave kept); each operator's own cases (a flip at a straight limb, whole turns, a
+// motion changed (the ones its source gave kept, and their `by`); each operator's own cases (a flip at a straight limb, whole turns, a
 // loop's flip, a hovering foot, a seam whose speeds alone differ); re-fit keeps a budget within its tolerance, the root's
 // travel included; lint lists what fix would change, naming the operator for each kind of finding.
 import { readFileSync } from "node:fs";
@@ -145,6 +145,8 @@ describe("nothing changes silently", () => {
     expect(out.steps.at(-1)!.op).toBe("facts");
     expect(out.steps.at(-1)!.changes.every((x) => /^facts\.\w+ .+ → .+$/.test(x))).toBe(true);
     expect(out.clip.facts).not.toEqual(p.facts);
+    // whose measurement they follow is no fact: the library's revision stays, never core's package version
+    expect([p.facts!.by, out.clip.facts!.by, out.steps.at(-1)!.changes.filter((x) => x.startsWith("facts.by"))]).toEqual(["m3a-facts@1", "m3a-facts@1", []]);
     // a fact the source gave (`captured`) is kept, not measured again
     const given = fix({ ...p, facts: { ...p.facts!, speed: 123, captured: ["speed"] } }, walk.rest, { ops: ["jitter"] });
     expect([given.clip.facts!.speed, given.steps.at(-1)!.changes.some((x) => x.startsWith("facts.speed"))]).toEqual([123, false]);
