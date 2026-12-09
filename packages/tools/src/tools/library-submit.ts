@@ -172,6 +172,9 @@ const HIDDEN = /[\u{ad}\u{61c}\u{180e}\u{200b}-\u{200f}\u{202a}-\u{202e}\u{2060}
 /** A key a path names as it is: a field's name. Any other key (a clip's id, or text) is `*`, so a path quotes none. */
 const KEY = /^[A-Za-z_][A-Za-z0-9_]{0,31}$/;
 
+/** What `m3a fix` before 0.66.3 wrote in facts.by when it measured a clip's facts again (D154's final check): core's
+ *  version, not the library's revision, which a fix now keeps. Such a clip's refusal says how to mend it. */
+const OLD_FIX_BY = /^m3a-core@\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 /** Every string in a clip but its keys, with its path (array indexes as [], a key that isn't a field's name as *). */
 function strings(v: unknown, path: string, out: [string, string][] = []): [string, string][] {
   if (typeof v === "string") out.push([path, v]);
@@ -196,7 +199,8 @@ export function textProblems(clip: Clip): string[] {
     if (OWNER.has(path)) continue;
     const kind = kindOf(path);
     if (kind) {
-      if (!kind[0].test(s)) out.push(`${path} isn't ${kind[1]}: the field holds no prose, so write only the value it takes`);
+      if (!kind[0].test(s))
+        out.push(path === "facts.by" && OLD_FIX_BY.test(s) ? `facts.by is ${s}, core's version, which m3a fix before 0.66.3 wrote when it measured the facts again: run that fix again on the library clip (it keeps the library's revision now) and send what it saves` : `${path} isn't ${kind[1]}: the field holds no prose, so write only the value it takes`);
       continue;
     }
     const max = PLAIN[path];

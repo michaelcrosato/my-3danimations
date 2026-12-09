@@ -154,6 +154,10 @@ describe("library submit", () => {
     expect([fixed.status, fixed.lines.some((l) => l.includes("facts.travel")), fixed.lines.filter((l) => l.includes("facts.by")), saved.facts!.by, saved.facts]).toEqual(["ok", true, [], FACTS_BY, withFacts(saved, rest).facts]);
     const r = await both.call("library", { do: "submit", on: "workshop/Fixed_Walk.json", by: "dan, with m3a fix" }, { host: co.host });
     expect([r.status, r.lines[0], (await dan.list()).length]).toEqual(["ok", expect.stringMatching(/; \d+ local gates green /), 1]);
+    // what a fix before 0.66.3 saved, core's version in facts.by, is refused still, saying how to mend it
+    put("workshop/Old_Fix.json", { ...saved, facts: { ...saved.facts!, by: "m3a-core@0.65.0" } });
+    const old = await both.call("library", { do: "submit", on: "workshop/Old_Fix.json", by: "dan, with an older m3a fix" }, { host: co.host });
+    expect([old.status, old.lines.filter((l) => l.includes("facts.by")), (await dan.list()).length]).toEqual(["findings", [expect.stringContaining("facts.by is m3a-core@0.65.0, core's version, which m3a fix before 0.66.3 wrote when it measured the facts again: run that fix again on the library clip")], 1]);
   });
   it("sends a recipe as it is written; a recipe's provenance is its steps", async () => {
     const text = readFileSync(join(ROOT, "spec/recipes/Eased_Nod.json"), "utf8");
