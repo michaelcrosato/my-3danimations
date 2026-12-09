@@ -5,9 +5,11 @@
 // in to; by the set its id or history names; and by its own license, each part of which must fit an opted-in tier. The
 // parts of its credit line no library clip it names carries are its own credits owed, and a license that owes credit
 // with none left to give fails. One from no library clip is an open question, its terms for the game to check; one that
-// won't load is a finding, so one check reports every problem.
+// won't load is a finding, so one check reports every problem. A clip or set of an opt-in pack this install lacks is
+// named with that pack (its lock says which sets the others hold), not a did-you-mean. Only a check that passes gives
+// the credits block: a failed one's credits may be short of what the game owes.
 import type { Clip } from "@m3a/core";
-import { checkGame, checkSets, credited, creditsBlock, tierOf, TIERS, type Credit, type LicenseFinding, type LicenseReport, type Tier } from "@m3a/library";
+import { checkGame, checkSets, credited, creditsBlock, packHint, tierOf, TIERS, type Credit, type LicenseFinding, type LicenseReport, type Tier } from "@m3a/library";
 import { defineTool, ToolError, type ToolContext } from "../registry/registry.ts";
 import { didYouMean, quote } from "../registry/schema.ts";
 import { fits, libraryClips, namedBy, parts, readClip, suggestId } from "./clips.ts";
@@ -50,7 +52,8 @@ async function gameOf(ctx: ToolContext): Promise<{ clips?: string[]; ships?: boo
 }
 
 /** `license.check`: clips, a set ("library": every set) or game.json, at `tiers` (game.json's by default); findings
- *  when one fails, with each fix, in the order the clips were given, and the credits block either way. */
+ *  when one fails, with each fix, in the order the clips were given; the credits block when it passes ("" in its data
+ *  when it fails). */
 export const licenseCheck = defineTool<{ clips?: string[]; tiers?: Tier[]; ships?: boolean; set?: string }, unknown>({
   name: "license.check",
   description: "Check clips, a set or game.json against licenses and tiers; gives the credits block to show.",
@@ -74,8 +77,12 @@ export const licenseCheck = defineTool<{ clips?: string[]; tiers?: Tier[]; ships
     const clips = a.clips ?? (a.set === undefined ? game.clips : undefined), labels = new Map<string, { label: string; i: number }[]>();
     const own: (LicenseFinding & { i: number })[] = [], mine: Credit[] = [], end = clips?.length ?? 0, at = `this game opts into ${tiers.join(", ")}`;
     const fail = (where: string, message: string, i: number) => own.push({ level: "fail", where, message, i }), seen = new Set<Tier>(); // the tiers of what is checked
+    // a set an opt-in pack holds that this install lacks: that pack named, and the opt-in too when the game hasn't made it
+    const lacked = (set: string, tier: Tier, instead: string) => `${set} is a ${tier} set this install lacks${tiers.includes(tier) ? "" : `, and ${at}: opt in and add its pack, or ${instead}`}; ${packHint(tier)}`;
     let r: LicenseReport, what: string, stray = false;
     if (a.set !== undefined) {
+      const apart = a.set === "library" ? null : lib.library.missingPack(a.set);
+      if (apart) throw new ToolError("E_NO_SET", lacked(a.set, apart, "use another set"), true);
       if (a.set !== "library" && !src.sets().includes(a.set)) throw new ToolError("E_ARGS", `no set ${quote(a.set)}${didYouMean(a.set, src.sets())} ("library" checks every set)`, true);
       const tier = a.set === "library" ? null : lib.library.about(a.set).tier;
       if (tier && !tiers.includes(tier)) fail(a.set, `a ${tier} set and ${at}: opt in, or use another set`, 0);
@@ -127,21 +134,24 @@ export const licenseCheck = defineTool<{ clips?: string[]; tiers?: Tier[]; ships
     }
     // each clip's findings named as it was given, with the library clip it stands for, in the order given
     const all = [...own, ...r.findings.map((f) => {
-      // the library writes a given id as it was, in quotes: quoted again as a finding echoes it
-      const l = labels.get(f.where)?.shift(), near = /^no clip /.test(f.message) ? suggestId(lib, f.where) : undefined, message = f.message.split(`"${f.where}"`).join(quote(f.where));
+      // the library writes a given id as it was, in quotes: quoted again as a finding echoes it; a clip of a set an opt-in
+      // pack holds that this install lacks names that pack, any other missing one the closest id
+      const l = labels.get(f.where)?.shift(), gone = /^no clip /.test(f.message), set = f.where.split("/")[0]!, apart = gone ? lib.library.missingPack(set) : null;
+      const near = gone && !apart ? suggestId(lib, f.where) : undefined, message = apart ? lacked(set, apart, "use a clip from those tiers") : f.message.split(`"${f.where}"`).join(quote(f.where));
       return { ...f, where: l?.label ?? echo(f.where), message: near ? `${message}; did you mean ${quote(near)}?` : message, i: l?.i ?? end };
     })].sort((x, y) => x.i - y.i).map(({ i: _, ...f }) => f);
     // the same call, to make again (one past a row's length, as JSON clips make it, is named so)
     const same = call("license.check", [], { clips: a.clips, tiers: a.tiers, ships: a.ships, set: a.set }), again = same.length > ROW_CHARS ? "the same license.check" : same;
     const fails = all.filter((f) => f.level === "fail").length, warns = all.length - fails, ok = fails === 0, shown = capped(all, 20), credits = [...r.credits, ...mine];
-    // "CC0 clips" only when every clip checked is (none from the library when one is from no library clip)
-    const block = !credits.length && [...seen].some((t) => t !== "cc0") ? "Motion: no credit is owed." : stray ? creditsBlock(credits).replace(" from the m3a library", "") : creditsBlock(credits);
+    // only a check that passes gives the block (a failed one's credits may be short: a clip it couldn't read owes what it
+    // owes); "CC0 clips" only when every clip checked is (none from the library when one is from no library clip)
+    const block = !ok ? "" : !credits.length && [...seen].some((t) => t !== "cc0") ? "Motion: no credit is owed." : stray ? creditsBlock(credits).replace(" from the m3a library", "") : creditsBlock(credits);
     return {
       verdict: `license.check ${what} (${a.set === "library" ? "every tier" : `tiers ${tiers.join(", ")}`}): ${ok ? `PASS, ${count(credits.length, "credit")} owed` : `FAIL, ${fails} failing`}${warns ? `, ${count(warns, "open question")}` : ""}`,
       data: { ok, fails, warns, findings: shown.rows, ...(shown.more ? { more: shown.more } : {}), credits, block },
-      lines: [...shown.rows.map((f) => `${f.level} ${f.where}: ${f.message}`), ...more(shown.more, "finding"), ...block.split("\n")],
+      lines: [...shown.rows.map((f) => `${f.level} ${f.where}: ${f.message}`), ...more(shown.more, "finding"), ...(ok ? block.split("\n") : [])],
       findings: !ok,
-      next: ok ? `put the credits block in the game's credits; ${again} again when its clips change` : `fix each failing line as it says (each names its fix), then ${again} again`,
+      next: ok ? `put the credits block in the game's credits; ${again} again when its clips change` : `fix each failing line as it says (each names its fix), then ${again} again: it gives the credits block once it passes`,
     };
   },
 });

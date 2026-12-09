@@ -1,7 +1,8 @@
 // The library loader (PLAN.md WP-5.1): sets and clips by id from any source of files (a directory in Node, a bundle
 // in a browser), each set's content id checked against its files (spec/MOTION.md §9.2) and each clip against the lock,
 // so a changed file is named. Sets carry a license tier (D10); the default pack is CC0, and a game sees `cc-by`, `cmu`
-// or `local` sets only when it opts in. A deprecated id still resolves, with a warning naming its successor.
+// or `local` sets only when it opts in. A deprecated id still resolves, with a warning naming its successor. A set an
+// opt-in pack holds that this install lacks (a pack's lock names them) is refused naming the pack to add.
 import { parseClip, type Clip, type recipe, type Rest } from "@m3a/core";
 import { search, type SearchItem, type SearchOptions, type SearchResult } from "../search/index.ts";
 
@@ -9,6 +10,12 @@ import { search, type SearchItem, type SearchOptions, type SearchResult } from "
 export type Tier = "cc0" | "cc-by" | "cmu" | "local";
 /** Every tier, the default pack's first. */
 export const TIERS: readonly Tier[] = ["cc0", "cc-by", "cmu", "local"];
+
+/** How to add the opt-in pack that holds `tier`'s sets (`@m3a/library-<tier>`, D10, WP-7.4), as the missing-pack
+ *  warning and a refusal of a set this install lacks give it: the tarball npm run pack writes today, npm once
+ *  published. */
+export const packHint = (tier: Tier): string =>
+  `the ${tier} sets ship apart from the CC0 default pack (D10); add the m3a-library-${tier} tarball npm run pack writes to the install (m3a's README, "Use it"), or npm install @m3a/library-${tier} once published`;
 
 /** Where the library's files come from: its set names, a set's file names and a file's text. */
 export interface LibrarySource {
@@ -22,6 +29,9 @@ export interface LibraryLock {
   sets: Record<string, { content: string; files: Record<string, string> }>;
   /** A deprecated id and the id that replaces it. */
   aliases?: Record<string, string>;
+  /** In a pack's lock (npm run pack writes it, `packLock`): each set an opt-in pack holds that this pack doesn't, with
+   *  its tier, so an install without that pack names it for the set (`Library#missingPack`). */
+  elsewhere?: Record<string, Tier>;
 }
 /** How to open the library: the tiers a game opted in to (CC0 alone by default), the lock, a SHA-256, a warning sink. */
 export interface LibraryOptions {
@@ -180,6 +190,16 @@ export class Library {
   }
 
   /**
+   * The tier of the opt-in pack that holds `set` when this install lacks it (the lock's `elsewhere`, which npm run pack
+   * writes into each pack's lock): the pack to add, as `packHint` says. Null for a set the library has, or one no pack
+   * holds (a typo: the caller's did-you-mean is the answer then).
+   */
+  missingPack(set: string): Tier | null {
+    const apart = this.#opts.lock?.elsewhere;
+    return apart && Object.hasOwn(apart, set) && !this.#src.sets().includes(set) ? apart[set]! : null;
+  }
+
+  /**
    * The library as a recipe's resolver (`recipe.compile(r, library.resolver())`): each visible clip by id, with its rest
    * and its content id (its file's SHA-256, given one; "" without); undefined for an id it doesn't have. A clip of a
    * tier the game hasn't opted in to is there, not missing: its E_TIER passes through, naming the opt-in, where
@@ -231,7 +251,11 @@ export class Library {
   #manifest(set: string): SetManifest {
     let m = this.#manifests.get(set);
     if (!m) {
-      if (!this.#src.sets().includes(set)) throw new LibraryError("E_NO_SET", `library: no set "${set}"; the sets are ${this.#src.sets().sort().join(", ")}`);
+      if (!this.#src.sets().includes(set)) {
+        // a set an opt-in pack holds names that pack (one this install lacks), any other the sets there are
+        const apart = this.missingPack(set);
+        throw new LibraryError("E_NO_SET", apart ? `library: no set "${set}" in this install: it is a ${apart} set; ${packHint(apart)}` : `library: no set "${set}"; the sets are ${this.#src.sets().sort().join(", ")}`);
+      }
       this.#manifests.set(set, (m = JSON.parse(this.#src.read(set, "_set.json")) as SetManifest));
     }
     return m;

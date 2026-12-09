@@ -13,13 +13,15 @@ export { Library } from "./load/index.ts";
 export { LibraryError } from "./load/index.ts";
 /** Every license tier, the default pack's (cc0) first (D10). */
 export { TIERS } from "./load/index.ts";
+/** How to add the opt-in pack that holds a tier's sets (D10): its tarball today, npm once published. */
+export { packHint } from "./load/index.ts";
 /** A set's content id from its clip files' hashes (spec/MOTION.md §9.2). */
 export { contentId } from "./load/index.ts";
 /** A license tier. */
 export type { Tier } from "./load/index.ts";
 /** Where the library's files come from. */
 export type { LibrarySource } from "./load/index.ts";
-/** The lock: each set's content id and clip hashes, and deprecated ids. */
+/** The lock: each set's content id and clip hashes, deprecated ids, and (a pack's) the sets other packs hold. */
 export type { LibraryLock } from "./load/index.ts";
 /** How to open the library: tiers, lock, SHA-256, warnings. */
 export type { LibraryOptions } from "./load/index.ts";

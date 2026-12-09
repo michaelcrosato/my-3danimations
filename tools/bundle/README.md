@@ -22,7 +22,8 @@ is committed, and nothing here publishes: `publish.yml` does, [below](#publishin
   `@m3a/library-cc-by` and `@m3a/library-cmu`, each with its own lock, license texts and a README with the credits a
   game owes. Installed beside the library, `openLibrary({ tiers: ["cc0", "cc-by"] })` from `@m3a/library/node` (and
   the m3a tools, through game.json's `"tiers"`) finds them. A tier opted in to whose pack isn't installed is warned of
-  with the `npm install` that brings it, in every tool reply too.
+  with the `npm install` that brings it, in every tool reply too; each pack's lock names the sets the other packs hold
+  (`elsewhere`), so a clip of a set this install lacks names its pack (`license.check`, `LibraryError` `E_NO_SET`).
 - **The single file** (`single.ts`, `runtime.ts`): `single/m3a.js`, one self-contained ES module for agents that can't
   install packages. It holds `@m3a/core`, `sensors`, `io`, `library` and `tools`' API, every name once, plus the CC0
   clips that `manifest.json` lists (a game manifest: `tiers: ["cc0"]` and its clips; every clip the manual's complete

@@ -1,6 +1,7 @@
 // The packaging's cheap parts (WP-7.4), in T1: the bundle's manifest (a CC0 game manifest whose clips the library has,
 // every clip the manual's complete example names among them), the tier filter that keeps cc-by and cmu sets out of the
-// default library pack, the workspace's package.json files (every path one names is a file the workspace has, so a
+// default library pack and the lock each pack ships (naming the sets the other opt-in packs hold), the workspace's
+// package.json files (every path one names is a file the workspace has, so a
 // fresh install links the m3a bin) and the published ones (exports, types and the m3a bin pointed at dist/, the bin
 // with its shebang, CHANGELOG.md, three's types an optional peer, the library's license naming its clips', "private"
 // kept unless made publishable; the tools' manual and m3a's skill, named by its "files"), the subset m3a.js carries,
@@ -28,7 +29,7 @@ import * as threeApi from "../../packages/three/src/index.ts";
 import { character, loadGlb, variant } from "../../packages/three/test-characters/index.ts";
 import { tools } from "../../packages/tools/src/index.ts";
 import { ROOT } from "../run/cli.ts";
-import { BENCH_WORDS, installLine, jsSpecifiers, PACKAGES, packedChangelog, packReport, packSets, publishable, publishedExports, publishedManifest, REPOSITORY, SKILL_LINE, stagedManifest, tiersOf, TOOLS_FILES, withDataLicenses } from "./build.ts";
+import { BENCH_WORDS, installLine, jsSpecifiers, PACKAGES, packedChangelog, packedLock, packReport, packSets, publishable, publishedExports, publishedManifest, REPOSITORY, SKILL_LINE, stagedManifest, tiersOf, TOOLS_FILES, withDataLicenses } from "./build.ts";
 import { zlib } from "./deflate.ts";
 import { argvOf, callsOnSingle, completeExample, forSingle, HEADLESS, headlessForm, importsOf, PLAYED, RECORDED, recordedForm, sameRun, SECTION, STANDINS } from "./example.ts";
 import * as headless from "./headless.ts";
@@ -97,6 +98,13 @@ describe("the library's packs", () => {
     expect(packs.library!.length).toBeGreaterThan(0);
     for (const [pack, tier] of [["library", "cc0"], ["library-cc-by", "cc-by"], ["library-cmu", "cmu"]]) expect(packs[pack!]!.filter((s) => tiers[s] !== tier)).toEqual([]);
     expect(Object.values(packs).flat().sort()).toEqual(Object.keys(tiers).filter((s) => tiers[s] !== "local").sort());
+  });
+  it("locks each pack's sets and names the sets the other opt-in packs hold, so an install without one names that pack", () => {
+    const tiers = tiersOf(), packs = packSets(tiers), of = (pack: string) => Object.fromEntries(packs[pack]!.map((s) => [s, tiers[s]]));
+    const own = packedLock(packs.library!);
+    expect([Object.keys(own.sets), own.elsewhere]).toEqual([packs.library, { ...of("library-cc-by"), ...of("library-cmu") }]);
+    expect([own.elsewhere!.STYLE100, own.elsewhere!.CMU_CURATED]).toEqual(["cc-by", "cmu"]);
+    expect(packedLock(packs["library-cc-by"]!).elsewhere).toEqual(of("library-cmu")); // a CC0 set is the default pack's, always there
   });
 });
 
