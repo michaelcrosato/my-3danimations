@@ -10,7 +10,9 @@
 // blocks use: `library`, `clips`, `bound`, `player`, ...), and the same program without the test's checks type-checks
 // under the repository's strict options (an option misspelled runs, ignored, but doesn't compile). The example's
 // outcome is checked (one hit, its damage, the states it went through, the distance walked; its game loop's frames and
-// its simulation measured by the sensors, nothing failing: a parameter snapped pops the body). What the blocks
+// its simulation measured by the sensors, nothing failing: a parameter snapped pops the body; a page's play: the
+// simulation again on the clips its bake wrote, clips.json read back with parseClip, the same trace and the same body
+// points every step, each clip the graph names baked). What the blocks
 // document is held as they run: a line reading a member alone (`a.layers;`) must not read undefined, and the fields its
 // comment lists (`// bottom first: { name, clip, ... }`, on a declaration's value too) must be on the value (an array's
 // first element), as must the quoted values it gives (`// "local"`). Its sh blocks' lines are m3a calls, run meanwhile
@@ -273,6 +275,14 @@ async function __sh(n, at) {
     await new Promise((ok) => __shWait.push(ok));
   }
 }
+// a page's play: the example's simulation again on the clips its bake wrote, read back as a page reads them; the
+// clips it holds, and what differs from the run on the library's clips (null: the trace and every step's points)
+function __page(sim, run, opts) {
+  const baked = JSON.parse(readFileSync("clips.json", "utf8"));
+  const again = sim.simulate({ ...opts, clips: (id) => parseClip(baked[id]) });
+  const points = (r) => JSON.stringify(r.frames.map((f) => Array.from(f)));
+  return { clips: Object.keys(baked).sort(), differs: sim.compareTraces(run.trace, again.trace) ?? (points(again) === points(run) ? null : "the body points") };
+}
 const __frames = [], __roots = [];
 function __track(p) { __frames.push(Float32Array.from(p.pose.points)); __roots.push({ ...p.root }); }
 function __motion(rest) {
@@ -296,7 +306,8 @@ function tracked(code: string): string {
  *  Returns the program, the checks it holds and each line's place in the manual (null for the test's own lines). */
 function program(blocks: readonly Block[], raw = false): { text: string; checks: number; at: (string | null)[] } {
   // the sensors, for what the example's loop played (`__motion`)
-  const imports = new Map<string, Set<string>>(raw ? [] : [["@m3a/sensors", new Set(["checks"])]]), body: { line: string; at: string | null }[] = [];
+  // and what a page reads clips.json with (`__page`)
+  const imports = new Map<string, Set<string>>(raw ? [] : [["@m3a/sensors", new Set(["checks"])], ["@m3a/core", new Set(["parseClip"])], ["node:fs", new Set(["readFileSync"])]]), body: { line: string; at: string | null }[] = [];
   const add = (text: string) => body.push(...text.split("\n").map((line) => ({ line, at: null })));
   let example = false, sh = 0, checks = 0;
   for (const b of blocks) {
@@ -310,7 +321,7 @@ function program(blocks: readonly Block[], raw = false): { text: string; checks:
     });
     expect(merged, `${where(b)}: an import the test can't merge (one line, named imports)`).not.toMatch(/^\s*import\b/m);
     const inExample = EXAMPLE.test(b.section);
-    if (example && !inExample && !raw) add(`console.log("M3A-EXAMPLE " + JSON.stringify({ damage, hits: run.trace.hits.length, states: run.trace.states.map((s) => s.layer + ":" + s.state), walked: bound.root.position.length(), motion: __motion(bound.core.rest), sim: run.sensors?.verdict ?? null }));`);
+    if (example && !inExample && !raw) add(`console.log("M3A-EXAMPLE " + JSON.stringify({ damage, hits: run.trace.hits.length, states: run.trace.states.map((s) => s.layer + ":" + s.state), walked: bound.root.position.length(), motion: __motion(bound.core.rest), sim: run.sensors?.verdict ?? null, page: __page(sim, run, { graph: knight, script: read("knight-sim.json"), body: bound.core }) }));`);
     example = inExample;
     const c = raw ? { code: merged, checks: 0 } : checked({ ...b, code: inExample ? tracked(merged) : merged });
     checks += c.checks;
@@ -542,7 +553,7 @@ describe("packages/tools/MANUAL.md", () => {
     for (const c of withCatalog) expectCatalogKept(JSON.parse(readFileSync(join(CWD, c.args.catalog!), "utf8")) as Record<string, unknown>, c.args.set ?? (importTool.schema.properties?.set as { default: string }).default, c.at);
     const { code, out } = await ran.done;
     expect(code, out).toBe(0);
-    const ex = JSON.parse(/^M3A-EXAMPLE (.*)$/m.exec(out)?.[1] ?? "null") as { damage: number; hits: number; states: string[]; walked: number; motion: { frames: number; verdict: string; fails: string[] }; sim: string | null } | null;
+    const ex = JSON.parse(/^M3A-EXAMPLE (.*)$/m.exec(out)?.[1] ?? "null") as { damage: number; hits: number; states: string[]; walked: number; motion: { frames: number; verdict: string; fails: string[] }; sim: string | null; page: { clips: string[]; differs: string | null } } | null;
     expect(ex, out).not.toBeNull();
     // the knight's one slash dealt its damage once, the simulation saw its one hit window, it flinched and walked
     expect([ex!.damage, ex!.hits]).toEqual([25, 1]);
@@ -553,6 +564,9 @@ describe("packages/tools/MANUAL.md", () => {
     expect(ex!.motion.frames).toBeGreaterThanOrEqual(60);
     expect([ex!.motion.verdict, ex!.motion.fails]).toEqual([expect.not.stringMatching(/^fail$/), []]);
     expect(ex!.sim).toMatch(/^(pass|warn)$/);
+    // a page has no library: the clips the example baked (clips.json, each the graph names) play as the library's did
+    const knight = JSON.parse(readFileSync(join(CWD, "knight.json"), "utf8")) as graph.Graph;
+    expect(ex!.page).toEqual({ clips: [...new Set(graph.layersOf(knight).flatMap((l) => Object.values(l.states).flatMap(graph.clipsOf)))].sort(), differs: null });
     // every documented read ran and held: the fields its comment lists (an array's first element), its values
     const seen = JSON.parse(/^M3A-SEEN (.*)$/m.exec(out)?.[1] ?? "null") as { reads: number; shapes: number; empty: number } | null;
     expect(seen?.reads, out).toBe(prog.checks);
