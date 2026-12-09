@@ -69,12 +69,14 @@ jobs:
       - if: steps.store.outputs.linked == 'true'
         run: npm run fixtures -- fetch
       - if: steps.store.outputs.linked == 'true'
+        id: check
         run: npm run intake -- check --json
         env:
           M3A_INTAKE_URL: ${{ secrets.M3A_INTAKE_URL }}
           M3A_INTAKE_CHECKER_TOKEN: ${{ secrets.M3A_INTAKE_CHECKER_TOKEN }}
-      # git pushes the adoption's branch with the workflow's token, through gh (the checkout kept none)
-      - if: steps.store.outputs.linked == 'true'
+      # git pushes the adoption's branch with the workflow's token, through gh (the checkout kept none); it runs once the
+      # checker has run, even if it failed (a submission it left in checking fails the job, not the owner's adoptions)
+      - if: ${{ !cancelled() && steps.store.outputs.linked == 'true' && steps.check.outcome != 'skipped' }}
         run: gh auth setup-git && npm run intake -- adopt --json
         env:
           GH_TOKEN: ${{ github.token }}

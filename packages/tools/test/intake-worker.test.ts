@@ -707,9 +707,11 @@ describe("the intake Worker", () => {
     for (const [form, text] of Object.entries(forms)) expect(readJsonc(text), form).toEqual(want);
     // what wrangler refuses, it refuses: a comma with no value before it, an unclosed comment or string, anything past
     for (const bad of ["", "[,]", "{,}", "[1,,]", '{ "a": 1 /* never closed }', '{ "a": "never closed }', '{ "a": 1 } x', "\uFEFF\uFEFF{}"]) expect(() => readJsonc(bad), JSON.stringify(bad)).toThrow(SyntaxError);
-    // the committed file with a comment after a value and a trailing comma reads as the file
-    const committed = readFileSync(join(ROOT, "services/intake/wrangler.jsonc"), "utf8");
-    expect(readJsonc(committed.replace(/("OWNER":\s*"[^"]*"),?/, "$1, // me").replace(/("PAGE_ORIGINS":\s*"[^"]*"),?/, "$1,"))).toEqual(readJsonc(committed));
+    // the committed file with a comment after a value and a trailing comma reads as the file (a comma it holds already,
+    // after a block comment or none, stays one comma)
+    const committed = readFileSync(join(ROOT, "services/intake/wrangler.jsonc"), "utf8"), gap = String.raw`((?:\s|\/\*[\s\S]*?\*\/)*),?`;
+    const edited = committed.replace(new RegExp(String.raw`("OWNER":\s*"[^"]*")${gap}`), "$1$2, // me\n").replace(new RegExp(String.raw`("PAGE_ORIGINS":\s*"[^"]*")${gap}`), "$1$2,");
+    expect([edited !== committed, readJsonc(edited)]).toEqual([true, readJsonc(committed)]);
   });
 
   it("deploys as workerd runs it: an entry that exports its handler alone, and a date the pinned wrangler's workerd has", async () => {

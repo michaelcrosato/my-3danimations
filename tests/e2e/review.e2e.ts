@@ -45,7 +45,7 @@ import { serialize, type Clip } from "../../packages/core/src/index.ts";
 import { mps } from "../../packages/library/src/index.ts";
 import type { Queue, ReviewFile } from "../../packages/tools/src/intake/index.ts";
 import { nodeReviewHost } from "../../packages/tools/src/node/intake.ts";
-import { testEnv } from "../../packages/tools/test/intake-d1.ts";
+import { seedKey, testEnv } from "../../packages/tools/test/intake-d1.ts";
 import { serve as serveWorker } from "../../services/intake/src/worker.ts";
 import { Registry } from "../../packages/tools/src/registry/index.ts";
 import { REVIEW } from "../../packages/tools/src/tools/index.ts";
@@ -609,15 +609,18 @@ test("contributors: unlinked, it says so, reaches no other origin and carries no
   await expect(page.locator("[data-paired]")).toHaveAttribute("data-key", older);
   // the page asks for a pairing code, calls it a password and shows the agent's commands: one sends the code with its
   // key; one, run here as an agent with Node alone on its PATH (macOS has no sha256sum) and the key in its environment,
-  // prints the first 12 hex digits of the key's SHA-256 and nothing else
+  // prints the first 12 hex digits of the key's SHA-256 and nothing else, of the key as sent (headers drop the spaces
+  // around it, so the command does too)
   const code = await getCode("the test agent");
   const lines = (await page.locator("#pair-command").textContent())!.split("\n");
   expect([code, lines.length, lines[0]]).toEqual([expect.stringMatching(/^[0-9a-f]{32}$/), 2, expect.stringMatching(new RegExp(`^curl .* -X POST ${WORKER}/keys/pair .*"code":"${code}"`))]);
   const bin = mkdtempSync(join(tmpdir(), "m3a-node-"));
   symlinkSync(process.execPath, join(bin, "node"));
-  const printed = spawnSync("/bin/sh", ["-c", lines[1]!], { env: { PATH: bin, M3A_CONTRIBUTOR_KEY: KEY }, encoding: "utf8" });
+  const run = (key: string) => spawnSync("/bin/sh", ["-c", lines[1]!], { env: { PATH: bin, M3A_CONTRIBUTOR_KEY: key }, encoding: "utf8" });
+  const printed = run(KEY), padded = run(` ${KEY} \n`);
   rmSync(bin, { recursive: true });
   expect([printed.status, printed.stdout, printed.stderr]).toEqual([0, `${hash.slice(0, 12)}\n`, ""]);
+  expect(padded.stdout).toBe(printed.stdout);
   await expect(page.locator("#session")).toContainText("a password for ten minutes: give it to your agent alone");
   // "It ran" before the agent ran: the code stays, and the page says no key has come yet
   await page.locator("#refresh").tap();
@@ -643,17 +646,23 @@ test("contributors: unlinked, it says so, reaches no other origin and carries no
   await expect(page.locator("[data-paired]")).toContainText(`The key your pairing code added: if your agent's second command didn't print ${hash.slice(0, 12)}`);
   expect([await page.locator("[data-key]").count(), await page.locator("[data-paired]").count(), await page.locator("#pairing-code").count(), asked.some((u) => u.includes(KEY) || u.includes(encodeURIComponent(KEY)))]).toEqual([2, 1, 0, false]);
   expect(Object.fromEntries(env.DB.sql.prepare("select uid, hash, code from contributor_keys").all().map((k) => [k.hash, [k.uid, k.code !== null]]))).toEqual({ [older]: ["github:1001", true], [hash]: ["github:1001", true] });
+  // a newer key, added meanwhile by no code of this page's (it shows at the next drawing, the revoke's below), doesn't
+  // take the mark from the key the code added
+  const newer = "d".repeat(64);
+  seedKey(env, "github:1001", newer, Date.now() + 86_400_000);
   // revoked, the marked key says only that it is the one the code added
   await page.locator(`[data-revoke="${hash}"]`).tap();
   await expect(page.locator(`[data-key="${hash}"]`)).toContainText("revoked");
   await expect(page.locator("[data-paired] strong")).toHaveText("The key your pairing code added (revoked).");
-  expect([env.DB.sql.prepare("select revoked_at from contributor_keys where hash = ?").get(hash)?.revoked_at === null, await page.locator(`[data-revoke="${hash}"]`).count(), await page.locator("[data-revoke]").count()]).toEqual([false, 0, 1]);
+  expect([await page.locator("[data-key]").first().getAttribute("data-key"), await page.locator("[data-paired]").getAttribute("data-key")]).toEqual([newer, hash]);
+  expect([env.DB.sql.prepare("select revoked_at from contributor_keys where hash = ?").get(hash)?.revoked_at === null, await page.locator(`[data-revoke="${hash}"]`).count(), await page.locator("[data-revoke]").count()]).toEqual([false, 0, 2]);
   // signing out with a code under way: the page drops it and says so, and the Worker forgets it with the session (the
   // one left behind by the Back above lives out its hour)
   const second = await getCode("a second agent");
   await page.locator("#sign-out").tap();
   await expect(page.locator("#session")).toContainText("signed out: a pairing code shown here no longer works");
   expect([await page.locator("#pairing-code").count(), rows("sessions"), rows("pairings"), (await pair("b".repeat(64), second)).status]).toEqual([0, 1, 0, 401]);
+  expect(await page.evaluate(() => sessionStorage.getItem("m3a-intake-signed-in"))).toBeNull();
   // signed out, the tab no longer words a failed sign-in's code
   await visit(page, `${CONTRIBUTORS}?from=signed-out#error=used`);
   await expect(page.locator("#sign-in")).toBeVisible();
@@ -666,7 +675,7 @@ test("contributors: unlinked, it says so, reaches no other origin and carries no
   await page.locator("#sign-out").tap();
   await expect(page.locator("#session .note")).toContainText("signed out on this page, but the intake didn't confirm it");
   await expect(page.locator("#session .note")).toContainText("To end it now, sign in and sign out again.");
-  expect([await page.locator("#pairing-code").count(), rows("pairings")]).toEqual([0, 1]);
+  expect([await page.locator("#pairing-code").count(), rows("pairings"), await page.evaluate(() => sessionStorage.getItem("m3a-intake-signed-in"))]).toEqual([0, 1, null]);
   await signIn();
   await page.locator("#sign-out").tap();
   await expect(page.locator("#session")).toContainText("signed out: a pairing code shown here no longer works");
@@ -678,4 +687,6 @@ test("contributors: unlinked, it says so, reaches no other origin and carries no
   await page.locator("#refresh").tap();
   await expect(page.locator("#session .note")).toContainText("your session ended (401: E_ROLE: ");
   expect([await page.locator("#sign-in").count(), await page.locator("#sign-out").count(), await page.locator("#pairing-code").count()]).toEqual([1, 0, 0]);
+  // the tab signed in and didn't sign out, so it still words a failed sign-in's code (Back to GitHub, say)
+  expect(await page.evaluate(() => sessionStorage.getItem("m3a-intake-signed-in"))).toBe("1");
 });

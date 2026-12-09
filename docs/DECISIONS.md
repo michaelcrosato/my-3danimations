@@ -6300,26 +6300,40 @@ michaelcrosato/my-3danimations#1 to #3 and asked for its execution on 2026-10-11
   steps, D147's Postgres 16 for the SQL test. D149 stands: the site is hosted nowhere; a host for it, if one comes back,
   is Cloudflare, the owner's call.
 - **Design** (each point held by a test):
-  - **Who:** a contributor key in `x-m3a-key` (32 characters or more, stored as SHA-256, revocable, at most 20 live)
-    submits and reads its own submissions, which fixes the old design's gap where `m3a library status` needed a second,
-    session token. The checker's and the owner's tokens are Worker secrets, compared by SHA-256; one under 32
-    characters counts as unset. The owner is `OWNER`, `github:<numeric id>`, never a login; with `M3A_INTAKE_URL` and
-    `M3A_INTAKE_OWNER_TOKEN` set, `m3a review` exports and ingests on the hosted queue as the owner.
+  - **Who:** a contributor key in `x-m3a-key` (32 or more visible ASCII characters with no spaces, any other refused
+    with 401 `E_KEY` on every route that takes a key before a lookup; stored as SHA-256, revocable, at most 20 live and
+    20 added in any 24 hours, revoked ones counted) submits and reads its own submissions, which fixes the old design's
+    gap where `m3a library status` needed a second, session token. The checker's and the owner's tokens are Worker
+    secrets, compared by SHA-256; one under 32 characters counts as unset. The owner is `OWNER`, `github:<numeric id>`,
+    never a login; with `M3A_INTAKE_URL` and `M3A_INTAKE_OWNER_TOKEN` set, `m3a review` exports and ingests on the
+    hosted queue as the owner.
   - **A key joins an account by a pairing code**, never by its hash: the signed-in page gets a one-time code (good ten
     minutes, five at once), and the agent sends it with its key to `POST /keys/pair`, so only who holds a key adds it
-    and the page never sees the key. One batch adds the key and spends the code; the key keeps the code's hash.
-  - **Sign-in** with GitHub through the Worker, with no cookie: the page keeps a verifier in sessionStorage and sends its
-    SHA-256 challenge; the state is signed (HMAC-SHA256 under a key derived from the OAuth app's secret: the challenge,
-    the page, an expiry, a nonce), so starting a sign-in touches no table and no one can fill one up; the callback,
-    once GitHub names the account, records the state, once; it hands back a one-time grant in the URL's fragment; the
-    page trades grant and verifier for an hour's session token, kept in memory. A failed sign-in comes back as a code
-    the page words, only in the tab that started it. State, grant and session are stored hashed; only the pages in
-    `PAGE_ORIGINS` may start a sign-in or get CORS.
+    and the page never sees the key. One batch adds the key and spends the code; the key keeps the code's hash. The
+    code is a password for its ten minutes (whoever sends it first adds their key), so the human checks which key it
+    added: the pair answer gives the key's SHA-256, the key list names each key's code, the page marks the key its
+    code added, and the agent's second command (a line of Node: an m3a agent has Node, macOS has no `sha256sum`)
+    prints the first 12 hex of its key's SHA-256 to compare; a used code's refusal names the key it added and when.
+    Sign-out forgets the account's open codes.
+  - **Sign-in** with GitHub through the Worker, with no cookie: the page keeps a verifier in sessionStorage and sends
+    its SHA-256 challenge; the state is signed (HMAC-SHA256 under a key derived from the OAuth app's secret: the
+    challenge, the page, an expiry, a nonce), so starting a sign-in touches no table and no one can fill one up; the
+    callback, once GitHub names the account, records the state, once; it hands back a one-time grant in the URL's
+    fragment; the page trades grant and verifier for an hour's session token, kept in memory. A failed sign-in comes
+    back as a code the page words (declined, GitHub's failure, `expired` past ten minutes, `used` for a state spent
+    already: Back to GitHub after signing in, or a second tab), only in a tab that started a sign-in or finished one,
+    until it signs out; a link from anywhere else shows nothing. A state the Worker didn't sign is refused as JSON.
+    State, grant and session are stored hashed; only the pages in `PAGE_ORIGINS` may start a sign-in or get CORS.
   - **The store:** the day's limit (20) is one conditional insert, so racing requests can't pass it (26 at once: 20
     accepted, 6 refused); a decision and its state change are one D1 batch, a transaction (the same decision twice at
     once: the second says it changed nothing); the checker's move is a compare-and-set on the state it read. Lists come
-    a page at a time (100 rows or 512 KiB of text, `after` and `next`), and the checker reads what waits for a check
-    first and the rest only when something does, so no contributor can push a run past the free plan's CPU. SQLite
+    a page at a time (`after` and `next`): 100 rows or 524,288 bytes of JSON unless one row alone, sized before any
+    text is read by each row's byte count, which every write keeps exact (a raw control character, which JSON would
+    escape six times over, is refused); each of a page's two reads is one range of the index its filters name
+    (`INDEXED BY`, so D1's statistics can't turn it into a scan of every contributor's rows), in id order, and `next`
+    follows from what the second read saw, so a row in the filter all through a walk is always listed. A key's three
+    filters at once read its own rows of that motion. The checker reads what waits for a check first and the rest
+    only when something does, so no contributor can push a run past the free plan's CPU. SQLite
     triggers refuse what no request may do: a changed text, a move outside the table, a changed or revived key, a
     changed or deleted decision.
   - **Testing** needs no Cloudflare: Node's SQLite stands in for D1 (`packages/tools/test/intake-d1.ts`) and the Worker
@@ -6330,14 +6344,16 @@ michaelcrosato/my-3danimations#1 to #3 and asked for its execution on 2026-10-11
 - **Limits** (Cloudflare's pages, read 2026-12-08): Workers Free, 100,000 requests a day, 10 ms of CPU and 50
   subrequests a request; D1 Free, 5 million rows read and 100,000 written a day, 500 MB a database, 5 GB an account,
   and a `batch` runs as one transaction. The pages don't list triggers as a feature but mention creating them;
-  workerd's D1 ran all seven. At 20 submissions a contributor a day and the checker every 15 minutes, the free plan holds.
+  workerd's D1 ran all seven. At 20 submissions a contributor a day and the checker every 15 minutes, the free plan
+  holds.
 - **Deploying** is the owner's: which Cloudflare account (52in1's, or the one the session's connector reaches, which
   is empty), a GitHub OAuth app, the Worker's secrets, the repository's Actions secrets (`M3A_INTAKE_URL`,
   `M3A_INTAKE_CHECKER_TOKEN`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`) and the contributor page's build.
   `intake-deploy.yml` runs only when dispatched, and refuses a `wrangler.jsonc` whose vars or database id aren't
-  committed filled in (a deploy sets the Worker's vars to the committed ones). `services/intake/README.md` is the
-  runbook; a contract run on the deployed Worker leaves its test rows and spends about half a contributor's day, so it
-  is better on a staging Worker of its own. The Supabase project and
+  committed filled in (a deploy sets the Worker's vars to the committed ones), read as wrangler reads it.
+  `services/intake/README.md` is the runbook; a contract run on the deployed Worker leaves its test rows, spends 8 of
+  a contributor's 20 submissions a day, and adopts one for a moment (the adopt bot could open a pull request in that
+  window), so it is better on a staging Worker of its own. The Supabase project and
   the Vercel records are the owner's to delete (HANDOFF).
 - **Why:** the owner's platform; a Worker in front of D1 keeps the one-door rule with no row-level policies to get
   right, and the queue still loses no library data if it goes (the repository is the library).
@@ -6349,6 +6365,15 @@ michaelcrosato/my-3danimations#1 to #3 and asked for its execution on 2026-10-11
   reason lost when its report was over the Worker's cap (the reasons now cut short, each gate's 20 at most); a decision
   raced against itself; the deploy wiping the vars set by hand; no command to decide on the hosted queue; the checker
   reading the whole queue each run; a dry run that moved submissions; a malformed key printed in an error; a wrong URL
-  read as "no submission"; and the runbook's gaps. All 21 are fixed, each with a test or a doc line.
+  read as "no submission"; and the runbook's gaps. All 21 are fixed, each with a test or a doc line. Then three
+  rounds re-ran every fix and looked for what it broke (each finding reproduced first), and found 44 more, each fixed
+  with a test or a doc line: a state of 4k+1 characters answering 500; keys with spaces; a used code that couldn't
+  say whose key it added; no cap on keys added; codes surviving sign-out; a callback leaving the browser on JSON;
+  pages over their budget in bytes, and lists that read a whole state or motion for one contributor's rows, or
+  dropped a row that another joining the filter pushed out; the checker's duplicate check racing a decision, a
+  transient refusal dropping a submission, and a failed check holding up adoptions; a client that followed
+  redirects with its key, took any answer's shape and quoted a refusal holding its token; T1 reading the developer's
+  own intake settings; and a deploy guard that read JSONC unlike wrangler. Not done: a throttle on wrong keys (a key
+  is 32 random characters or more, so guessing one isn't a threat a throttle would change).
 - **Answered:** the move, by the owner; the design without a response, to review.
 - **Landed in:** 0.66.0

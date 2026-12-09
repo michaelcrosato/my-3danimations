@@ -128,7 +128,7 @@ async function keys(): Promise<Key[]> {
 const pairCommand = (p: { code: string; pair: string }) =>
   [
     `curl -sS -w '\\n' -X POST ${p.pair} -H "x-m3a-key: $M3A_CONTRIBUTOR_KEY" -H "content-type: application/json" -d '{"code":"${p.code}"}'`,
-    `node -e 'console.log(require("crypto").createHash("sha256").update(process.env.M3A_CONTRIBUTOR_KEY).digest("hex").slice(0, 12))'`,
+    `node -e 'console.log(require("crypto").createHash("sha256").update(process.env.M3A_CONTRIBUTOR_KEY.trim()).digest("hex").slice(0, 12))'`,
   ].join("\n");
 /** What the page says when no key has come with code `p` yet: until when it works (passed, by this device's clock). */
 const noKeyYet = (p: { expires: string }) =>

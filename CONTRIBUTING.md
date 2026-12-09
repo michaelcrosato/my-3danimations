@@ -48,9 +48,13 @@ Once it is deployed (the owner puts its URL here):
    `M3A_CONTRIBUTOR_KEY`, beside `M3A_INTAKE_URL`, the queue's URL. Never commit them.
 2. Open the gallery's contributor page from this repository, `VITE_M3A_INTAKE_URL=<the queue's URL> npm run gallery`,
    then http://localhost:5173/src/contributors/ (that origin alone may sign in), and sign in with GitHub. Get a pairing
-   code there and give it to your agent: within ten minutes it runs the command the page shows, which sends the code
-   with its key, so the key is yours. The key never reaches the page; the queue keeps only its SHA-256, and you can
-   revoke it there.
+   code there and give it to your agent alone: the code is a password for its ten minutes, and whoever sends it first
+   adds their key to your account. Within those ten minutes your agent runs the two commands the page shows: the
+   first sends the code with its key, so the key is yours; the second prints the first 12 characters of the key's
+   SHA-256. Then have the page show your keys: it marks the key your code added, which must begin with those 12
+   characters (revoke it if it doesn't). The key never reaches the page; the queue keeps only its SHA-256, and you can
+   revoke it there. A key is 32 or more visible ASCII characters with no spaces, and an account adds at most 20 a
+   day.
 3. `m3a library submit` then sends to the queue, which checks the key and the rate limit, and `m3a library status`
    reads how your submissions fare with the same key; the checker runs every 15 minutes in GitHub Actions;
    contributors read only their own submissions.

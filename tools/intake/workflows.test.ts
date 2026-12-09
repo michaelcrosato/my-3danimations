@@ -38,7 +38,7 @@ describe("intake.yml", () => {
   it("gives the checker's token only to the steps that use it, and the workflow's token only to the adopt bot; the checkout keeps none", () => {
     const all = steps(text), secret = /\$\{\{ secrets\.M3A_INTAKE_CHECKER_TOKEN \}\}/, using = (re: RegExp) => all.filter((s) => re.test(s)).map((s) => /id: (\w+)|run: (.+)/.exec(s)?.slice(1).find(Boolean));
     expect(text.slice(0, text.indexOf("    steps:\n"))).not.toMatch(/secrets\.|GH_TOKEN/);
-    expect(using(secret)).toEqual(["store", "npm run intake -- check --json", "gh auth setup-git && npm run intake -- adopt --json"]);
+    expect(using(secret)).toEqual(["store", "check", "gh auth setup-git && npm run intake -- adopt --json"]);
     expect(using(/GH_TOKEN: \$\{\{ github\.token \}\}/)).toEqual(["gh auth setup-git && npm run intake -- adopt --json"]);
     expect([all.find((s) => s.includes("actions/checkout@"))!, all.some((s) => /run: npm ci --ignore-scripts\n/.test(`${s}\n`))]).toEqual([expect.stringMatching(/\n {10}persist-credentials: false/), true]);
   });
@@ -57,7 +57,12 @@ describe("intake.yml", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-    for (const s of rest) expect(s, s).toMatch(/^ {6}- if: (always\(\) && )?steps\.store\.outputs\.linked == 'true'\n/);
+    for (const s of rest) expect(s, s).toMatch(/^ {6}- if: (always\(\) && |\$\{\{ !cancelled\(\) && )?steps\.store\.outputs\.linked == 'true'/);
+  });
+  it("runs the adopt bot once the checker has run, even when it failed: a submission left in checking holds up no adoption", () => {
+    const adopt = steps(text).find((s) => s.includes("run: gh auth setup-git && npm run intake -- adopt"))!, check = steps(text).find((s) => s.includes("run: npm run intake -- check"))!;
+    expect(check).toMatch(/\n {8}id: check\n/);
+    expect(adopt).toMatch(/^ {6}- if: \$\{\{ !cancelled\(\) && steps\.store\.outputs\.linked == 'true' && steps\.check\.outcome != 'skipped' \}\}\n/);
   });
 });
 
@@ -117,33 +122,41 @@ describe("intake-deploy.yml", () => {
   });
   it("reads wrangler.jsonc as wrangler does: comments and trailing commas outside strings, a BOM, CRLF or CR line ends, an id in capitals; one that doesn't parse is refused saying why, never with a stack", () => {
     // each case edits `filled` where set() wrote, or by a pattern any spacing matches, and adds a comma only where
-    // none is: the committed file may hold trailing commas and comments of its own
-    const owner = /"OWNER": "github:1000"\s*,/, origins = '"PAGE_ORIGINS": "http://localhost:5173"', vars = /"vars"\s*:\s*\{/;
+    // none is, a comment between a value and its comma included: the committed file may hold trailing commas and
+    // comments of its own, and OWNER may come last; each case must change the file (a pattern that matched nothing
+    // would test nothing)
+    const gap = String.raw`(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\r\n]*)*`, comma = (re: string) => new RegExp(String.raw`(${re})(?!${gap},)`);
+    const owner = new RegExp(String.raw`"OWNER": "github:1000"(\s*,)?`), origins = '"PAGE_ORIGINS": "http://localhost:5173"', vars = /"vars"\s*:\s*\{/;
+    const changed = (config: string) => (expect(config).not.toBe(filled), config);
     // T1's other reader of the file, readJsonc (packages/tools/test/intake-d1.ts), reads each as the guard does
     const owned = (config: string) => (readJsonc(config) as { vars?: { OWNER?: string } }).vars?.OWNER;
     for (const [what, config] of [
-      ["a comment after a value", filled.replace(owner, "$& // the owner's")],
+      ["a comment after a value", filled.replace(owner, "$& // the owner's\n")],
       ["block comments, one after a brace and one on lines of its own", filled.replace(vars, "$& /* public */\n    /* the owner,\n       the app */")],
-      ["trailing commas", filled.replace(/("PAGE_ORIGINS": "[^"]*")(?!\s*,)/, "$1,").replace(/("migrations_dir"\s*:\s*"[^"]*")(?!\s*,)/, "$1,").replace(/\},?(\s*\])/, "},$1")],
+      ["trailing commas", filled.replace(comma('"PAGE_ORIGINS": "[^"]*"'), "$1,").replace(comma(String.raw`"migrations_dir"\s*:\s*"[^"]*"`), "$1,").replace(new RegExp(String.raw`\}(${gap}),?(${gap}\])`), "}$1,$2")],
       ["a value holding // and /*, a comma and a brace", filled.replace(origins, '"PAGE_ORIGINS": "http://localhost:5173,https://m3a.example/*,}"')],
       ["a BOM and CRLF line ends", `\uFEFF${filled.replace(/\r?\n/g, "\r\n")}`],
       // a line comment ends at a CR as at an LF, as wrangler reads it
-      ["CR-only line ends, a comment after a value", filled.replace(owner, "$& // the owner's").replace(/\r?\n/g, "\r")],
+      ["CR-only line ends, a comment after a value", filled.replace(owner, "$& // the owner's\n").replace(/\r?\n/g, "\r")],
       ["an id in capitals", filled.replace("3f1c2a9e-5b7d-4e2a-9c1b-0d8e7f6a5b4c", "3F1C2A9E-5B7D-4E2A-9C1B-0D8E7F6A5B4C")],
-    ]) expect([what, ...run(config!), owned(config!)]).toEqual([what, 0, "", "github:1000"]);
+    ]) expect([what, ...run(changed(config!)), owned(config!)]).toEqual([what, 0, "", "github:1000"]);
     // a comment's text is no value: one that holds "OWNER": "github:2" doesn't fill OWNER in
-    const commented = unfilled.replace(/"OWNER": ""\s*,/, '$& // "OWNER": "github:2",');
+    const commented = unfilled.replace(/"OWNER": ""(\s*,)?/, '$& // "OWNER": "github:2",\n');
+    expect(commented).not.toBe(unfilled);
     expect([...run(commented), owned(commented)]).toEqual([1, expect.stringMatching(/with OWNER \(github:<id>\), GITHUB_CLIENT_ID/), ""]);
     // nor is a file that doesn't parse, refused on one line though the parser quotes lines of it; a comma follows a
-    // value, so wrangler refuses one alone in brackets or braces, and so does this
+    // value, so wrangler refuses one alone in brackets or braces, and so does this; a backslash escapes only what JSON
+    // lets it, so one before a line separator inside a string ends no string early and opens no comment there
     for (const config of [
-      filled.replace(owner, '"OWNER": "github:1000"'),
-      filled.replace(owner, '"OWNER":\n      github,'),
+      filled.replace(/"OWNER": "github:1000"/, '"OWNER": "github:1000" "x"'),
+      filled.replace(/"OWNER": "github:1000"/, '"OWNER": github'),
+      filled.replace(origins, '"PAGE_ORIGINS": "localhost/*\\\u2028*/x"'),
       filled.replace(vars, "$& /* unclosed"),
       filled.replace(vars, '"extra": [,], $&'),
       filled.replace(vars, '"extra": {,}, $&'),
       "",
     ]) {
+      if (config) changed(config);
       expect(run(config)).toEqual([1, expect.stringMatching(/^::error::services\/intake\/wrangler\.jsonc does not parse \([^\n]+\): fix it and commit it$/)]);
       expect(() => readJsonc(config)).toThrow(SyntaxError);
     }

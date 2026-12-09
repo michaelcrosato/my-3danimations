@@ -19,8 +19,10 @@ F.15's third round (CI's T1 as two jobs, D148) on michaelcrosato/my-3danimations
 readied it for testers (WP-F.23 to F.27, D150 to D154, 0.65.0), merged as michaelcrosato/my-3danimations#39, and
 then, at the owner's word that everything is on Cloudflare now, moved the hosted intake from Supabase to a Cloudflare
 Worker and D1 (WP-F.28, D156, 0.66.0) on the branch `claude/wonderful-sagan-zsfxgc`, and fixed the 21 findings an
-adversarial review of it confirmed (pairing codes, a stateless sign-in start, paging, deciding from a terminal). This
-file is what the next session needs.
+adversarial review of it confirmed (pairing codes, a stateless sign-in start, paging, deciding from a terminal), then
+the 44 that three rounds re-running each fix found (keys' shape, checking which key a code added, pages sized in bytes
+on named indexes, the checker's races and refusals, the hosted client's answers, the deploy guard's JSONC). This file
+is what the next session needs.
 
 ## The standing goal (the owner's)
 

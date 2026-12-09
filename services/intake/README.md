@@ -20,7 +20,7 @@ deployed on a push: `intake-deploy.yml` runs only when dispatched.
     own), which answers a page at a time, `{ submissions, next }`: rows in id order (ids compare as strings), each id
     after `after`, and `next` the page's last id while more may follow, else null, so pass `next` as `after` until it
     is null (the last page may then come empty); a page is at most 100 rows, and its JSON at most 524,288 bytes of
-    UTF-8 unless its first row alone is more (that row then comes on a page of its own); `GET /submissions/<id>`;
+    UTF-8 unless it holds a single row (a row too large to share a page comes on one of its own); `GET /submissions/<id>`;
     `POST /submissions/<id>/advance` (the checker: `{ to, reason?, report?, motion? }`);
     `POST /submissions/<id>/decide` (the owner: `{ as, hash, note, date }`, `hash` the content it was decided on);
     `GET /owner` (the checker or the owner: `{ owner }`).

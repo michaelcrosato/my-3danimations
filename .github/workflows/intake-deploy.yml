@@ -48,8 +48,8 @@ jobs:
             let c;
             try {
               const t = fs.readFileSync(at, "utf8").replace(/^\uFEFF/, "")
-                .replace(/("(?:[^"\\]|\\.)*")|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g, (m, s) => s ?? m.replace(/[^\r\n]/g, " "));
-              c = JSON.parse(t.replace(/("(?:[^"\\]|\\.)*")|(?<=[^\s,[{]\s*),(?=\s*[}\]])/g, (m, s) => s ?? " "));
+                .replace(/("(?:[^"\\]|\\[\s\S])*")|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g, (m, s) => s ?? m.replace(/[^\r\n]/g, " "));
+              c = JSON.parse(t.replace(/("(?:[^"\\]|\\[\s\S])*")|(?<=[^\s,[{]\s*),(?=\s*[}\]])/g, (m, s) => s ?? " "));
             } catch (e) {
               console.log(`::error::${at} does not parse (${String(e.message).replace(/\s+/g, " ")}): fix it and commit it`);
               process.exit(1);
