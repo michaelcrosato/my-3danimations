@@ -4,7 +4,7 @@ The current state on one screen (at most 40 lines; `npm run doctrine` checks it 
 `PLAN.md` §14; decisions are in `docs/DECISIONS.md`.
 
 **Phase:** all eleven built (10 done: G10's commands passed; its confirmation blocked-owner). **Next gate:** none (M4).
-**Version:** 0.66.1. **Mode:** ultracode (D83). **Last change:** O8 deployed on Cloudflare, signing in through a GitHub App (D157).
+**Version:** 0.66.2. **Mode:** ultracode (D83). **Last change:** the dev tooling's Dependabot alerts, npm audit at 0 (D158).
 
 ## Done
 
@@ -22,11 +22,11 @@ The current state on one screen (at most 40 lines; `npm run doctrine` checks it 
   turn shown once; #32: the advisories, O8's steps 1 and 2 (D138), describe's turns and bends, a body under its floor,
   the engine sheet (D140–D142); #33: rounding, B1's floor, a batch (D143–D146); #36, #37: npm 12, T1 halved (D147–8);
   F.23 to F.27 (D150–D155, #39): the MCP launcher, the showcase (live on 52in1.com/lab), TESTING, m3a.js, a review;
-  F.28 (D156, #40): O8 moved to a Cloudflare Worker and D1, 81 review findings fixed; deployed on 52in1's account (D157).
+  F.28 (D156, #40): O8 moved to a Cloudflare Worker and D1, 81 review findings fixed; deployed (D157); advisories (D158).
 
 ## Next
 
-- The Dependabot alerts, then the tester's report (HANDOFF); testers: `docs/TESTING.md`; the owner's: homepage, batch.
+- The tester's report (HANDOFF's follow-ups); testers: `docs/TESTING.md`; the owner's: homepage, batch.
 
 ## Blocked on the owner
 

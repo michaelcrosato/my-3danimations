@@ -6424,3 +6424,32 @@ michaelcrosato/my-3danimations#1 to #3 and asked for its execution on 2026-10-11
 - **Answered:** the deploy and keeping it apart, by the owner; the GitHub App and no token in Actions, by the session
   under the owner's delegation, each reversible (delete the app and make an OAuth app; add the two Actions secrets).
 - **Landed in:** 0.66.1
+
+## D158 · 2026-12-09 · The development tooling's Dependabot alerts: five packages to their patched versions
+
+- **Principle:** 9 (pin what agents know: exact pins, moved in commits of their own), D138
+- **Call:** the owner's goal of 2026-12-09, item 2: "The 11 open Dependabot alerts on main (development scope,
+  package-lock.json: cross-spawn, hono, @hono/node-server, minimatch): move each to its patched version (an npm
+  override where a parent pins it), in a commit of its own, with T0, T1 and T2 green." Each move is its own commit:
+  - **In the lockfile alone**, each parent's range taking the patched version (set by npm's own resolution: a
+    temporary override, then none): cross-spawn 7.0.6 → 7.1.1 (alerts 15, 18, 19; eslint's and the MCP inspector's),
+    hono 4.13.13 → 4.13.16 (9 to 13) and @hono/node-server 2.1.5 → 2.1.6 (7), the inspector's.
+  - **minimatch 10.2.6 → 11.0.10 by an exact override** in package.json (alerts 14, 16): eslint (^10.2.5),
+    @eslint/config-array (^10.2.4) and @typescript-eslint/typescript-estree (^10.2.2) pin 10, and every 10.x is in the
+    advisory's range. Not 11.0.8, Dependabot's patched version: npm audit puts 11.0.6 to 11.0.9 in a newer advisory
+    (GHSA-3924-r96c-gp9w, low). minimatch 11 adds `@isaacs/nonrecursive-glob-match` (its own author's). Only eslint
+    loads it; eslint, uncached, lints the repository clean in 4.4 s, its ignores holding. The override goes once those
+    three parents take minimatch 11.
+  - **ws 8.22.0 → 8.23.0** (GHSA-37g9-w4hg-h9qr, high: memory exhausted by unbounded automatic pongs), not among the
+    alerts yet but npm audit's last advisory: ink's (the inspector's), in the lockfile alone.
+- **Checked:** `npm audit`: 0. T0 and T1 pass on each commit (T1: 133 files, 1,475 tests). T2 on the owner's box stops
+  at Playwright on `capture.e2e.ts`'s first rig (gen-0), 40 of 41 passing, and so does main without these moves (the
+  same test, the same error), while the file alone passes 9 of 9: three's WebGL readback (`_clientWaitAsync`) rejects
+  with no reason when SwiftShader's `clientWaitSync` answers `WAIT_FAILED` under four workers, so the page's catch
+  reads `.message` of `undefined`. T2's other steps, run as T2 runs them, pass: the library QA (1,398 clips), the
+  sweeps in full (30 files, 283 tests), the rate sweep on gen-0 and kaykit-knight (8,110 rows, none unbaselined).
+- **Why:** development tooling alone (eslint, the MCP inspector), nothing a package m3a ships; the smallest moves that
+  close each advisory.
+- **Answered:** the moves, by the owner's goal; 11.0.10 over 11.0.8, and ws, by the session (reversible: the lockfile
+  and the override).
+- **Landed in:** 0.66.2
