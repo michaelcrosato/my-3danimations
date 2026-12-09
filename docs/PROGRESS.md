@@ -22,11 +22,11 @@ The current state on one screen (at most 40 lines; `npm run doctrine` checks it 
   turn shown once; #32: the advisories, O8's steps 1 and 2 (D138), describe's turns and bends, a body under its floor,
   the engine sheet (D140–D142); #33: rounding, B1's floor, a batch (D143–D146); #36, #37: npm 12, T1 halved (D147–8);
   F.23 to F.27 (D150–D155, #39): the MCP launcher, the showcase (live on 52in1.com/lab), TESTING, m3a.js, a review;
-  F.28 (D156): O8 moved to a Cloudflare Worker and D1, tested on Node's SQLite and workerd; 81 review findings fixed.
+  F.28 (D156, #40): O8 moved to a Cloudflare Worker and D1, tested on Node's SQLite and workerd; 81 review findings fixed.
 
 ## Next
 
-- F.28 to merge, then O8's deploy (HANDOFF's first section); testers: `docs/TESTING.md`; the owner's: homepage, batch.
+- O8's deploy on Cloudflare (HANDOFF's first section); testers: `docs/TESTING.md`; the owner's: homepage, batch.
 
 ## Blocked on the owner
 

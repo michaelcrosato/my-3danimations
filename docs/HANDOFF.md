@@ -1,4 +1,4 @@
-# Handoff: every phase built; the follow-ups after G10 built (F.1 to F.28); F.28 to merge (2026-12-09)
+# Handoff: every phase built; the follow-ups after G10 built (F.1 to F.28); F.28 merged (#40), O8 to deploy (2026-12-09)
 
 Phase 7 merged before its gate (michaelcrosato/my-3danimations#13, D103); G7 passed on run 2 on
 michaelcrosato/my-3danimations#14 (D107); Phase 8 merged on michaelcrosato/my-3danimations#15 (G8's commands, D111);
@@ -21,8 +21,8 @@ then, at the owner's word that everything is on Cloudflare now, moved the hosted
 Worker and D1 (WP-F.28, D156, 0.66.0) on the branch `claude/wonderful-sagan-zsfxgc`, and fixed the 21 findings an
 adversarial review of it confirmed (pairing codes, a stateless sign-in start, paging, deciding from a terminal), then
 the 60 that four rounds re-running each fix found (keys' shape, checking which key a code added, pages sized in bytes
-on named indexes, the checker's races and refusals, the hosted client's answers, the deploy guard's JSONC). This file
-is what the next session needs; the section just below is where it starts.
+on named indexes, the checker's races and refusals, the hosted client's answers, the deploy guard's JSONC), merged as
+michaelcrosato/my-3danimations#40. This file is what the next session needs; the section just below is where it starts.
 
 ## The next session (2026-12-09): merge F.28, then O8 on Cloudflare
 
@@ -30,12 +30,12 @@ The owner moves this work to a Claude Code session that has git, GitHub and Clou
 merge it. Where it stands:
 
 - **The branch** `claude/wonderful-sagan-zsfxgc`: six commits on main's 385e514 (#39's merge), 6f32d6a to this
-  handoff's, WP-F.28 (D156, 0.66.0) and its records; nothing deployed, no pull request yet. Checked in the cloud
-  container (4 cores): T0 passes; T1 1,472 passed in 77.6 s; T2 40 of 41, the one `three.e2e.ts:169` (WebGPU on
-  SwiftShader's fallback adapter), which fails the same at main in a cloud container (the follow-ups below); the
-  Worker on workerd (`wrangler@4.151.2 dev --local`, nothing sent) through sign-in, pairing, the day's cap of keys,
-  submit, every list filter, the checker's moves, a decision, revoke, and the seven triggers' refusals. CI's T0 and
-  T1 are green on each push (its T2 runs on the pull request).
+  handoff's, WP-F.28 (D156, 0.66.0) and its records; nothing deployed; pull request michaelcrosato/my-3danimations#40.
+  Checked in the cloud container (4 cores): T0 passes; T1 1,472 passed in 77.6 s; T2 40 of 41, the one
+  `three.e2e.ts:169` (WebGPU on SwiftShader's fallback adapter), which fails the same at main in a cloud container (the
+  follow-ups below); the Worker on workerd (`wrangler@4.151.2 dev --local`, nothing sent) through sign-in, pairing, the
+  day's cap of keys, submit, every list filter, the checker's moves, a decision, revoke, and the seven triggers'
+  refusals. CI's T0 and T1 are green on each push (its T2 runs on the pull request).
 - **What F.28 is:** CHANGELOG 0.66.0 says it in short, D156 at length: the Worker and its D1 schema
   (`services/intake/`), the `hosted` client, the checker and the contributor page pointed at it, intake-deploy.yml,
   the Supabase backend gone; then an adversarial review's 21 findings and the 60 that four rounds re-running each fix
