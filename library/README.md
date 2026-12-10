@@ -40,7 +40,8 @@ const { clip, rest } = lib.clip("QUATERNIUS_3D2DGE/Walk_Loop");
 A set is checked the first time it is read: its content id (spec/MOTION.md §9.2) against its manifest, and each clip
 file against `sets.lock.json`, so a file changed outside the writer is named. `npm run library -- check` checks every
 set; `npm run library -- lock` writes the lock after the writer changes clips. A deprecated id resolves through the
-lock's `aliases`, with a warning naming its successor.
+lock's `aliases`, with a warning naming its successor. A pack's lock (`npm run pack`) also names the sets the other
+opt-in packs hold (`elsewhere`), so an install without one refuses their clips naming the pack to add (`E_NO_SET`).
 
 Clips change only through the canonical serializer (core's `serialize`, then the library's writer), one change at a
 time (PLAN.md §8.4). Contributions enter through the intake queue and the owner's review, and the adopt bot commits

@@ -21,7 +21,7 @@
 // script runs; each card says what its clip should show, its description its file's, loop or once and its length, its
 // travel its facts' (a submission's measured on the page) (G8's batch too, screenshot check-output/review/guide.png:
 // the guide and the first card), deciding nothing.
-// The contributor page says the hosted intake isn't open, reaches no other origin and carries no secret; built linked
+// The contributor page, unlinked, says it isn't linked to the hosted intake, reaches no other origin and carries no secret; built linked
 // to the intake Worker (run in this process on a stand-in D1, at an origin of its own, GitHub's sign-in stood in for,
 // D156, its authorize page one the human taps), it words a failed sign-in's code only in a tab that started a sign-in
 // or finished one (Back to GitHub after signing in: `used`; signed out: nothing), in words of its own for `expired` and
@@ -500,7 +500,7 @@ test("contributors: unlinked, it says so, reaches no other origin and carries no
   page.on("request", (r) => asked.push(r.url()));
   await serve(page, SITE);
   await visit(page, CONTRIBUTORS);
-  await expect(page.locator("#state")).toContainText("The hosted intake isn't open yet (O8)");
+  await expect(page.locator("#state")).toContainText("This page isn't linked to the hosted intake");
   await expect(page.locator("#state")).toContainText("intake.localStore");
   expect([await page.locator("#sign-in").count(), asked.filter((u) => !u.startsWith(ORIGIN))]).toEqual([0, []]);
   await page.screenshot({ path: join(OUT, "contributors-phone.png"), fullPage: true });

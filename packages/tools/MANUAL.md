@@ -74,8 +74,8 @@ it; `hurt` flinches an upper-body layer while the legs go on.
 The game: compile the recipe, serve the graph its clips, step it every frame.
 
 ```ts
-import { existsSync, readFileSync } from "node:fs";
-import { Animator, playable, recipe } from "@m3a/core";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { Animator, playable, recipe, serialize } from "@m3a/core";
 import { openLibrary } from "@m3a/library/node";
 import { attach, bind } from "@m3a/three";
 import { character, loadGlb, variant } from "@m3a/three/test-characters";
@@ -83,10 +83,11 @@ import { character, loadGlb, variant } from "@m3a/three/test-characters";
 const library = openLibrary();                                 // the CC0 default pack
 const read = (file: string) => JSON.parse(readFileSync(file, "utf8"));
 const slash = recipe.compile(read("slash.json"), library.resolver());
+const baked: Record<string, string> = {};                      // each clip served, as text
 const clips = (id: string) => {
-  if (id === slash.clip.id) return playable(slash.clip, slash.rest);
-  const { clip, rest } = library.clip(id);
-  return playable(clip, rest);
+  const { clip, rest } = id === slash.clip.id ? slash : library.clip(id), out = playable(clip, rest);
+  baked[id] = serialize(out);
+  return out;
 };
 const knight = read("knight.json");
 const glb = existsSync("character.glb") ? readFileSync("character.glb") : character(variant(7)).glb;  // or a test rig (tests, bodies unlike yours)
@@ -94,6 +95,7 @@ const glb = existsSync("character.glb") ? readFileSync("character.glb") : charac
 const scene = (await loadGlb(glb, { textures: false })).scene;
 const bound = bind(scene);
 const animator = new Animator(bound.core).play(knight, clips);   // throws E_GRAPH naming each issue
+writeFileSync("clips.json", JSON.stringify(baked));   // a page has no library: fetch this as baked, play(knight, (id) => parseClip(baked[id]))
 const player = attach(animator, bound);
 let damage = 0;
 animator.on("hit", () => (damage += 25));                        // on the blade's strike, not a timer
@@ -273,8 +275,7 @@ writeFileSync("walk_weary.json", serialize(made.clip));    // as the library wri
 
 `recipe.compile` and `actions.compileAction` read clips through `library.resolver()`, which throws `E_TIER` (Tiers)
 for an installed pack's clip past the game's tiers, and `recipe.RecipeError` for any other unknown id (its `.issues`
-hold `R-E008`, the nearest id in its fix, if any). Edits: faster, `retime` (`speed: 1.5`); bigger, `exaggerate` (`amount: 1.25`); anticipation, a `pose` the
-other way first.
+hold `R-E008`, the nearest id in its fix, if any). Anticipation: a `pose` the other way first.
 `m3a edit <clip> --ops <json> --save-as WORKSHOP/<Name>` applies steps to a copy, with undo.
 
 ## Make: actions
@@ -364,7 +365,7 @@ mine.clip("MOCAP/Wave_Short").tier;                               // "local"
 ## Grow: contribute to the library
 
 `m3a library submit <clip> --by "<who made it>"` sends a clip (compiled: a recipe takes no `--by`) to the intake queue
-(`.cache/intake/` until the hosted one opens); `m3a library status [<id>]` lists yours: `submitted`, then `bounced`
+(`.cache/intake/` without a paired contributor key); `m3a library status [<id>]` lists yours: `submitted`, then `bounced`
 (with the fix) or `awaiting review`: the owner adopts each. It is `CC0-1.0`, or keeps the license and credit of the
 CC BY or CMU clip it derives from; its provenance gives its method and tool (`recipe.compile` writes them), who made it
 (`--by`: an agent with its human), a model's prompt (`--prompt`) and a learned motion model's training-data
@@ -378,8 +379,8 @@ npx m3a library submit check-output/recipe.compile/Slash_Hit.clip.json --improve
 ## Tools: the m3a command, MCP and the console
 
 Every tool is served four ways: `tools.call(name, args, { host: nodeHost() })` (`tools` from `@m3a/tools`, `nodeHost`
-from `@m3a/tools/node`), the `m3a` command, MCP (`npx m3a mcp`, stdio; `.` written `_`), and `__M3A_TOOLS__` on a page
-(`installConsole(tools)`).
+from `@m3a/tools/node`), the `m3a` command, MCP (`npx -c "m3a mcp"`, stdio; `.` written `_`), and `__M3A_TOOLS__` on
+a page (`installConsole(tools)`).
 
 <!-- tools: written by node tools/manual/main.ts -->
 - `m3a search <query> [--limit]`: Library clips for a game moment in words and filters, best first
@@ -407,7 +408,7 @@ from `@m3a/tools/node`), the `m3a` command, MCP (`npx m3a mcp`, stdio; `.` writt
 <!-- /tools -->
 
 ```sh
-npx m3a help                     # every tool, one line each
+npx m3a help                     # every tool
 npx m3a help graph.sim           # its flags and examples
 ```
 
@@ -423,7 +424,6 @@ npx m3a help graph.sim           # its flags and examples
 ## Rules and common mistakes
 
 - Clips are data: never edit `clip.keys` by hand; `fix` repairs, a recipe or `m3a edit` makes a new clip.
-- A catalog `speed` is % of its own body's hip height a second; on yours, `contactRoot(...).speed` (mm/s).
 - Don't move or scale the bones: `bind` reads them once and `attach` writes their rotations.
 - Act on events, not timers; cut, don't blend, between two lying poses.
 - `set` and `trigger` are read from the next step. Parameters aren't smoothed: ease a blend's over 0.2 s, or the

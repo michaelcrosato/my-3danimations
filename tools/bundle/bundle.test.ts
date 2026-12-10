@@ -1,13 +1,16 @@
 // The packaging's cheap parts (WP-7.4), in T1: the bundle's manifest (a CC0 game manifest whose clips the library has,
 // every clip the manual's complete example names among them), the tier filter that keeps cc-by and cmu sets out of the
-// default library pack, the workspace's package.json files (every path one names is a file the workspace has, so a
+// default library pack and the lock each pack ships (naming the sets the other opt-in packs hold), the workspace's
+// package.json files (every path one names is a file the workspace has, so a
 // fresh install links the m3a bin) and the published ones (exports, types and the m3a bin pointed at dist/, the bin
 // with its shebang, CHANGELOG.md, three's types an optional peer, the library's license naming its clips', "private"
 // kept unless made publishable; the tools' manual and m3a's skill, named by its "files"), the subset m3a.js carries,
 // the library it opens, its host's files in memory (what a tool writes read back, game.json's tiers, a sheet's PNG
 // bytes, paths named as the Node host names them, however a key is set, the directory itself no file) and its cli
 // running m3a calls on the example's files, its own zlib (any inflater reads it back), the install the pack's report
-// ends with (each tarball's path one word to sh, a space in it too), the manual's complete example as the extractor
+// ends with (each tarball's path one word to sh, a space in it too) and its MCP line (`npx -c "m3a mcp"`, the line
+// every document an agent is told to start the server by gives: where nothing is installed it says `m3a: not found`
+// and asks npm for nothing, where m3a is it serves every tool), the manual's complete example as the extractor
 // reads it, its recorded form (the program on @m3a/three, its player recorded), its headless
 // form and the stand-ins it imports (binding and playing as @m3a/three does, bit for bit, the two records equal), its
 // rewrite for m3a.js, its sh lines read as sh reads them, and how the check's `m3a mcp` step fails (a bin missing,
@@ -18,7 +21,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { inflateSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import { Animator, playable } from "../../packages/core/src/index.ts";
@@ -28,7 +31,7 @@ import * as threeApi from "../../packages/three/src/index.ts";
 import { character, loadGlb, variant } from "../../packages/three/test-characters/index.ts";
 import { tools } from "../../packages/tools/src/index.ts";
 import { ROOT } from "../run/cli.ts";
-import { BENCH_WORDS, installLine, jsSpecifiers, PACKAGES, packedChangelog, packReport, packSets, publishable, publishedExports, publishedManifest, REPOSITORY, SKILL_LINE, stagedManifest, tiersOf, TOOLS_FILES, withDataLicenses } from "./build.ts";
+import { BENCH_WORDS, installLine, jsSpecifiers, PACKAGES, packedChangelog, packedLock, packReport, packSets, publishable, publishedExports, publishedManifest, MCP_LINE, REPOSITORY, SKILL_LINE, stagedManifest, tiersOf, TOOLS_FILES, withDataLicenses } from "./build.ts";
 import { zlib } from "./deflate.ts";
 import { argvOf, callsOnSingle, completeExample, forSingle, HEADLESS, headlessForm, importsOf, PLAYED, RECORDED, recordedForm, sameRun, SECTION, STANDINS } from "./example.ts";
 import * as headless from "./headless.ts";
@@ -97,6 +100,13 @@ describe("the library's packs", () => {
     expect(packs.library!.length).toBeGreaterThan(0);
     for (const [pack, tier] of [["library", "cc0"], ["library-cc-by", "cc-by"], ["library-cmu", "cmu"]]) expect(packs[pack!]!.filter((s) => tiers[s] !== tier)).toEqual([]);
     expect(Object.values(packs).flat().sort()).toEqual(Object.keys(tiers).filter((s) => tiers[s] !== "local").sort());
+  });
+  it("locks each pack's sets and names the sets the other opt-in packs hold, so an install without one names that pack", () => {
+    const tiers = tiersOf(), packs = packSets(tiers), of = (pack: string) => Object.fromEntries(packs[pack]!.map((s) => [s, tiers[s]]));
+    const own = packedLock(packs.library!);
+    expect([Object.keys(own.sets), own.elsewhere]).toEqual([packs.library, { ...of("library-cc-by"), ...of("library-cmu") }]);
+    expect([own.elsewhere!.STYLE100, own.elsewhere!.CMU_CURATED]).toEqual(["cc-by", "cmu"]);
+    expect(packedLock(packs["library-cc-by"]!).elsewhere).toEqual(of("library-cmu")); // a CC0 set is the default pack's, always there
   });
 });
 
@@ -204,6 +214,11 @@ describe("the subset m3a.js carries", () => {
     host.files.delete("game.json");
     expect(host.library!().tiers).toEqual(["cc0"]);
   });
+  it("names a call as each of its entries takes it: tools.call's reply a tool and its arguments, cli's a command line", async () => {
+    const { cli, host } = bundled(data), clip = "QUATERNIUS_3D2DGE/Punch_Jab";
+    const [api, line] = [(await tools.call("describe", { clip }, { host })).next, (await cli(["describe", clip])).text.trimEnd().split("\n").at(-1)];
+    expect([api, line]).toEqual([`\`show {"clip":"${clip}","from":0.133}\` reads the keys at its strike; \`sheet {"clip":"${clip}"}\` draws it`, `next: \`show ${clip} --from 0.133\` reads the keys at its strike; \`sheet ${clip}\` draws it`]);
+  });
   it("gives a sheet's image back as PNG bytes, in the call's pngs and in its files", async () => {
     const { host } = bundled(data), pngs = new Map<string, Uint8Array>();
     const r = await tools.call("sheet", { clip: "QUATERNIUS_3D2DGE/Punch_Jab", frames: 4 }, { host, pngs });
@@ -281,6 +296,39 @@ describe("the install npm run pack's report ends with", () => {
     expect(TOOLS_FILES["skills/m3a"]).toBeDefined();
     expect((pkgOf("three").peerDependencies as Record<string, string>).three).toBe("0.182.0");
   });
+  it("adds the MCP server as the project's own m3a: where none is installed it says m3a isn't found, asking npm for nothing", () => {
+    expect(shWords(MCP_LINE)).toEqual(["claude", "mcp", "add", "m3a", "--", "npx", "-c", "m3a mcp"]);
+    // where agents are told to start it: each gives that command, and README.md and docs/TESTING.md that line; none
+    // gives `npx m3a mcp` or `npx --no-install m3a mcp`, which ask npm for the unclaimed name `m3a` where m3a isn't
+    // installed (the tester's E404, read as "not on npm"; without --no-install npx would install what npm holds)
+    for (const f of ["README.md", "docs/TESTING.md", "llms.txt", "skills/m3a/SKILL.md", "packages/tools/MANUAL.md"]) {
+      const text = readFileSync(join(ROOT, f), "utf8"), lines = [...text.matchAll(/claude mcp add [^\n`(]*/g)].map((m) => m[0].trim());
+      expect([text.includes('npx -c "m3a mcp"'), /npx (--no-install )?m3a mcp/.test(text), lines.every((l) => l === MCP_LINE)], f).toEqual([true, false, true]);
+      expect(lines.length > 0, f).toBe(f === "README.md" || f === "docs/TESTING.md");
+    }
+    // started as a client starts it, not under this test's npm (its npm_* settings, its node_modules/.bin on PATH);
+    // npm offline, so a lookup in the registry would fail as one
+    const [command, ...args] = shWords(MCP_LINE).slice(5), own = Object.entries(process.env).filter(([k]) => !/^npm_/i.test(k));
+    const env = { ...Object.fromEntries(own), PATH: (process.env.PATH ?? "").split(delimiter).filter((p) => !p.includes(join("node_modules", ".bin"))).join(delimiter), npm_config_offline: "true", npm_config_update_notifier: "false" };
+    // in a directory with nothing installed: `-c` runs no package, so it never asks the registry for one
+    const dir = mkdtempSync(join(tmpdir(), "m3a-mcp-"));
+    try {
+      const r = spawnSync(command!, args, { cwd: dir, input: "", encoding: "utf8", env });
+      expect([r.status, r.stdout, /\bm3a: (command )?not found/.test(r.stderr), /E404|ENOTCACHED|registry/.test(r.stderr)], r.stderr).toEqual([127, "", true, false]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    // where it is installed (this workspace links @m3a/tools's bin) it serves every tool, nothing else on its stdout
+    const messages = [
+      { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "bundle.test", version: "0" } } },
+      { jsonrpc: "2.0", method: "notifications/initialized" },
+      { jsonrpc: "2.0", id: 2, method: "tools/list" },
+    ];
+    const r = spawnSync(command!, args, { cwd: ROOT, env, input: messages.map((m) => `${JSON.stringify(m)}\n`).join(""), encoding: "utf8", timeout: 60_000 });
+    const replies = r.stdout.trim().split("\n").map((l) => JSON.parse(l) as { id: number; result: { tools?: { name: string }[] } });
+    expect([r.status, replies.map((m) => m.id)], r.stderr).toEqual([0, [1, 2]]);
+    expect(replies[1]!.result.tools!.map((t) => t.name)).toEqual(tools.list().map((t) => t.name.replace(/\./g, "_")));
+  }, 60_000);
 });
 
 describe("the complete example", () => {

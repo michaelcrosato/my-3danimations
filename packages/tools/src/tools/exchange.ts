@@ -193,6 +193,13 @@ function termsOf(doc: GltfDoc, names: readonly string[], cat: Catalog | null): {
   return { licenses, credit: anims.map((an) => text(an.extras?.credit)).find((c) => c !== undefined) ?? copyright };
 }
 
+/** The licenses a file's animations state (termsOf) that are SPDX ids, one for each set of ids (idsOf), and those
+ *  that are none. */
+function statedOf(licenses: readonly string[]): { stated: string[]; unread: string[] } {
+  const ids = licenses.filter((l) => isLicense(spelt(l)));
+  return { stated: [...new Map(ids.map((l) => [idsOf(l), l])).values()], unread: licenses.filter((l) => !ids.includes(l)) };
+}
+
 /** The format legend's lines a set's manifest carries: the first set's, by name, that has them. */
 function legendOf(lib: LibraryAccess): string[] {
   for (const set of lib.source.sets().sort()) {
@@ -242,14 +249,15 @@ export const importMotion = defineTool<{ path: string; set: string; license?: st
       // a glTF no table names is placed on io's bone maps by its names, as import would read it, or refused: its names
       // following none, or one whose joints it lacks (data's rig null: import reads it as no rig)
       const from = a.from ?? 0, shown = capped(m.names.slice(from), 50), placed = m.posed && m.names.length ? posedRig(m.doc!, it) : undefined, refused = placed === null || typeof placed === "object";
-      const rig = m.rig ?? (typeof placed === "string" ? `gltf:${placed}` : null);
+      // the license its animations state, when they state one: the hint passes it, else says where it comes from
+      const rig = m.rig ?? (typeof placed === "string" ? `gltf:${placed}` : null), says = m.doc ? statedOf(termsOf(m.doc, m.names, cat).licenses).stated : [];
       const rigLine = placed === null ? "rig: none import knows by its bone names; import refuses it" : typeof placed === "object" ? `rig gltf:${placed.map} lacks ${placed.joints}; import refuses it` : `rig ${rig ?? "unknown by name (import may refuse it)"}`;
       return {
         verdict: `import ${it}: ${count(m.names.length, "animation")}, ${rigLine}; nothing written`,
         data: { file: it, kind, rig, set: null, license: null, clips: shown.rows.map((name) => ({ name })), ...(shown.more ? { more: shown.more } : {}), skipped: [], notes: [], mean_fit: null, worst: null },
         lines: [...shown.rows, ...more(shown.more, "animation", `${call("import", at, { list: true, from: from + 50 })} lists them`)],
         next: refused ? byShape
-          : m.names.length ? `${call("import", at, { set: a.set === "IMPORT" ? undefined : a.set, license: "<license>" })} fits them into ${dir}/`
+          : m.names.length ? `${call("import", at, { set: a.set === "IMPORT" ? undefined : a.set, license: says.length === 1 ? spelt(says[0]!) : "<its license>" })} fits them into ${dir}/${says.length === 1 ? ", under the license its animations state" : ": its license is the SPDX id its source gives the file (CC0-1.0, CC-BY-4.0, ...)"}`
           : `it holds no animation to import${glTF ? `; ${call("export", ["QUATERNIUS_3D2DGE/Walk_Loop"], { character: given(file, a.path) })} plays a library clip on it, if it is a character` : ""}`,
       };
     }
@@ -257,8 +265,7 @@ export const importMotion = defineTool<{ path: string; set: string; license?: st
     // call's: the ids each names compared as sets (idsOf), so a composed clip's and one in another case are the file's;
     // the fix passes the file's ids as the library spells them, quoted as a shell takes them (arg). One that names no
     // SPDX id can't be compared: a note says the clips carry the call's
-    const license = a.license!, terms = m.doc ? termsOf(m.doc, m.names, cat) : { licenses: [], credit: undefined }, ids = terms.licenses.filter((l) => isLicense(spelt(l)));
-    const stated = [...new Map(ids.map((l) => [idsOf(l), l])).values()], unread = terms.licenses.filter((l) => !ids.includes(l));
+    const license = a.license!, terms = m.doc ? termsOf(m.doc, m.names, cat) : { licenses: [], credit: undefined }, { stated, unread } = statedOf(terms.licenses);
     if (stated.some((l) => idsOf(l) !== idsOf(license))) {
       const says = stated.join(" and "), fix = stated.length === 1 ? `pass \`--license ${arg(spelt(stated[0]!))}\`` : 'import the animations of each license apart, "$skip" leaving out the others';
       throw new ToolError("E_ARGS", `the file says its animations are ${says} (each animation's extras.license); --license ${license} contradicts it: ${fix}`, true);
@@ -355,7 +362,9 @@ export const importMotion = defineTool<{ path: string; set: string; license?: st
       ],
       findings,
       next: findings
-        ? `cut a take with the catalog's "$pick", or leave a clip out with "$skip" and its reason, then ${call("import", at, { set: a.set, license, catalog: got === null ? "<catalog>" : got.path === null ? "<the catalog's JSON>" : given(named(got.path, "the catalog's"), got.path) })}`
+        ? got === null
+          ? `write catalog.json (the manual's "Ship: licenses and import" shows one): its "$pick" cuts a take, its "$skip" leaves a clip out with its reason; then ${call("import", at, { set: a.set, license, catalog: "catalog.json" })}`
+          : `cut a take with the catalog's "$pick", or leave a clip out with "$skip" and its reason, then ${call("import", at, { set: a.set, license, catalog: got.path === null ? "<the catalog's JSON>" : given(named(got.path, "the catalog's"), got.path) })}`
         : `${call("license.check", [], { set: a.set })} fails it for a shipped game (D10: local); to use it here, set "tiers" to include "local" and "ships": false in game.json, then ${call("metrics", [worst.id])}`,
     };
   },

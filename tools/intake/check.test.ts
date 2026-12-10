@@ -370,7 +370,7 @@ describe("the hosted store", () => {
     // the URL alone (an owner who also submits, M3A_CONTRIBUTOR_KEY beside it): the reply says it is the local queue
     // and which setting reviews the hosted one; with neither setting, nothing is said
     const said = async (env: NodeJS.ProcessEnv) => (await new Registry(REVIEW).call("review", {}, { host: { ...nodeHost(D), intake: () => nodeReviewHost(D, { today, env }) } })).lines;
-    const note = "M3A_INTAKE_URL is set without M3A_INTAKE_OWNER_TOKEN, so this is the local queue under .cache/intake/: set M3A_INTAKE_OWNER_TOKEN (the owner's token, services/intake/README.md) to review the hosted one";
+    const note = "M3A_INTAKE_URL is set without M3A_INTAKE_OWNER_TOKEN, so this is the local queue under .cache/intake/: set M3A_INTAKE_OWNER_TOKEN (the owner's token, https://github.com/michaelcrosato/my-3danimations/blob/main/services/intake/README.md) to review the hosted one";
     expect([(await said({ M3A_INTAKE_URL: H.M3A_INTAKE_URL, M3A_CONTRIBUTOR_KEY: "c".repeat(40) }))[0], (await said({})).includes(note)]).toEqual([note, false]);
   });
 });

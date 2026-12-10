@@ -1,13 +1,14 @@
 // The opt-in packs (D10, WP-7.4): the default pack holds the CC0 sets alone; a game that installs `@m3a/library-cc-by`
 // beside it and opts in to cc-by sees that pack's sets, verified against the pack's own lock, and its license text; one
-// that opts in to a tier whose pack isn't installed is told the install that brings it. Laid out as npm installs them,
-// in a temporary node_modules whose sets link to the repository's.
+// that opts in to a tier whose pack isn't installed is told the install that brings it, and a set of a pack it lacks is
+// refused naming that pack (the lock npm run pack writes names them). Laid out as npm installs them, in a temporary
+// node_modules whose sets link to the repository's.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import type { LibraryLock } from "../../src/index.ts";
-import { installedPacks, licenseText, openLibrary, withPacks } from "../../src/node.ts";
+import { LibraryError, packHint, type LibraryLock } from "../../src/index.ts";
+import { installedPacks, licenseText, openLibrary, packLock, withPacks } from "../../src/node.ts";
 
 const LIB = join(import.meta.dirname, "../../../../library"), LOCK = JSON.parse(readFileSync(join(LIB, "sets.lock.json"), "utf8")) as LibraryLock;
 const base = mkdtempSync(join(tmpdir(), "m3a-packs-")), mods = join(base, "node_modules/@m3a");
@@ -55,5 +56,23 @@ describe("the opt-in packs", () => {
     said.length = 0;
     openLibrary({ dir: join(LIB, "sets"), packs: {}, tiers: ["cc0", "cc-by", "cmu"], warn: (m) => said.push(m) });
     expect(said).toEqual([]);
+  });
+  it("names the pack that holds a set this install lacks, from the lock npm run pack writes (packLock), and no pack for any other set", () => {
+    // the default pack alone, its lock as npm run pack writes it: its sets', and the sets the opt-in packs hold
+    const tiers = { QUATERNIUS_3D2DGE: "cc0", STYLE100_IDLE: "cc-by", CMU_CURATED: "cmu" } as const, lock = packLock(LOCK, ["QUATERNIUS_3D2DGE"], tiers);
+    expect([Object.keys(lock.sets), lock.aliases, lock.elsewhere]).toEqual([["QUATERNIUS_3D2DGE"], {}, { CMU_CURATED: "cmu", STYLE100_IDLE: "cc-by" }]);
+    expect(packLock(LOCK, ["STYLE100_IDLE"], tiers).elsewhere).toEqual({ CMU_CURATED: "cmu" }); // a cc0 set is the default pack's, always there
+    const alone = join(base, "alone"), id = openLibrary({ dir: join(LIB, "sets"), tiers: ["cc0", "cc-by"] }).catalog("STYLE100_IDLE")[0]!.id;
+    mkdirSync(join(alone, "sets"), { recursive: true });
+    symlinkSync(join(LIB, "sets/QUATERNIUS_3D2DGE"), join(alone, "sets/QUATERNIUS_3D2DGE"));
+    writeFileSync(join(alone, "sets.lock.json"), JSON.stringify(lock));
+    const lib = openLibrary({ dir: join(alone, "sets"), packs: {}, tiers: ["cc0", "cc-by"], warn: () => undefined });
+    expect(["STYLE100_IDLE", "CMU_CURATED", "QUATERNIUS_3D2DGE", "NOPE", "constructor"].map((s) => lib.missingPack(s))).toEqual(["cc-by", "cmu", null, null, null]);
+    expect(() => lib.clip(id)).toThrow(new LibraryError("E_NO_SET", `library: no set "STYLE100_IDLE" in this install: it is a cc-by set; ${packHint("cc-by")}`));
+    expect(packHint("cc-by")).toBe("the cc-by sets ship apart from the CC0 default pack (D10); add the m3a-library-cc-by tarball npm run pack writes to the install (m3a's README, \"Use it\"), or npm install @m3a/library-cc-by once published");
+    expect(() => lib.about("NOPE")).toThrow('library: no set "NOPE"; the sets are QUATERNIUS_3D2DGE');
+    // with the pack installed, its set is the library's: nothing is missing, and its clip verifies against the pack's lock
+    const both = openLibrary({ dir: join(alone, "sets"), packs: { "cc-by": cc }, tiers: ["cc0", "cc-by"] });
+    expect([both.missingPack("STYLE100_IDLE"), both.missingPack("CMU_CURATED"), both.clip(id).tier]).toEqual([null, "cmu", "cc-by"]);
   });
 });

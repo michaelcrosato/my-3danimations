@@ -1,6 +1,7 @@
 // Characters for the tools (PLAN.md WP-7.2b, D93): a character file (.glb, .gltf or .vrm) read through @m3a/io's
 // skeleton reader and bound through core (recognize, an agent's mapping patch, bind), never three.js's loader, which
-// fails in Node and renames bones, so a patch names the file's own bones. A VRM's humanoid (1.0's or 0.x's) maps its
+// fails in Node and renames bones, so a patch names the file's own bones, or three's names for them (threeName: what
+// its bind reports, "DEF-spine002" for "DEF-spine.002"). A VRM's humanoid (1.0's or 0.x's) maps its
 // bones before any patch. A foot that ends with no child gets an end bone where its mesh ends, on the sole (D49), as
 // three's bind gives it, so the body bound here stands as the game's does (a compressed mesh, whose weights io can't
 // read, gives none: every joint is kept and the report says so; so does a mesh whose positions io can't read, which
@@ -38,7 +39,8 @@ export const meshIssue = (issue: string): boolean => /^mesh (compressed|unreadab
  *  kept: a broken weights accessor, three's loader refuses the whole file). */
 const mend = (i: string): string => (/^mesh compressed/.test(i) ? "re-export it uncompressed for exact soles" : /^mesh unreadable/.test(i) ? "re-export it so io can read its weights (as is, every joint is kept)" : "re-export it so io can read it, for exact soles");
 
-/** A mapping an agent writes: each humanoid bone's source bone (the file's own name), or null to unmap it. */
+/** A mapping an agent writes: each humanoid bone's source bone (the file's own name, or three's for it: threeName), or
+ *  null to unmap it. */
 export interface MappingPatch {
   bones: Record<string, string | null>;
 }
@@ -188,13 +190,27 @@ function deepest(sk: SkeletonIn): number {
   return Math.max(0, ...depth.values());
 }
 
-/** Refuses (E_ARGS, with the closest name) a patch naming a bone that isn't humanoid, or one the character lacks. */
-function checkPatch(sk: SkeletonIn, m: MappingPatch): void {
-  const names = sk.bones.map((b) => b.name);
+/** A bone's name as three.js's glTF loader gives it, and three's bind reports it (three r182's
+ *  PropertyBinding.sanitizeNodeName): each whitespace character an underscore, `[ ] . : /` dropped. */
+export const threeName = (name: string): string => name.replace(/\s/g, "_").replace(/[[\].:/]/g, "");
+
+/** Patch `m` with each source bone the file's own name: a name the file has as given, else the one bone three names so
+ *  (threeName). Refuses (E_ARGS, with the closest name) a bone that isn't humanoid, a source the character has in
+ *  neither form, or a three name two of its bones share (naming them, for the file's own name). */
+function checkPatch(sk: SkeletonIn, m: MappingPatch): MappingPatch {
+  const names = sk.bones.map((b) => b.name), own = new Set(names), bones: Record<string, string | null> = {};
   for (const [h, src] of Object.entries(m.bones)) {
     if (!skeleton.HUMANOID_BONES.includes(h)) throw new ToolError("E_ARGS", `mapping: ${quote(h)} is not a VRM 1.0 humanoid bone${didYouMean(h, skeleton.HUMANOID_BONES)}`, true);
-    if (src !== null && (typeof src !== "string" || !names.includes(src))) throw new ToolError("E_ARGS", `mapping: ${h}: the character has no bone ${quote(src)}${typeof src === "string" ? didYouMean(src, names) : ""}`, true);
+    if (src === null || (typeof src === "string" && own.has(src))) {
+      bones[h] = src;
+      continue;
+    }
+    const as3 = typeof src === "string" ? names.filter((n) => threeName(n) === src) : [];
+    if (as3.length > 1) throw new ToolError("E_ARGS", `mapping: ${h}: three names ${count(as3.length, "bone")} of the character ${quote(src)} (${as3.map((n) => quote(n)).join(", ")}): give the file's own name`, true);
+    if (!as3.length) throw new ToolError("E_ARGS", `mapping: ${h}: the character has no bone ${quote(src)}${typeof src === "string" ? didYouMean(src, names) : ""}`, true);
+    bones[h] = as3[0]!;
   }
+  return { ...m, bones };
 }
 
 /** Refuses (E_ARGS) a patch that leaves two humanoid bones or more naming one source bone, one of them by the patch
@@ -226,16 +242,17 @@ export async function characterOf(ctx: ToolContext, ref: string, mapping?: Mappi
   if (deep > MAX_DEPTH) throw new ToolError("E_LIMIT", `${name}: a chain of ${deep} bones; a character's chains may be at most ${MAX_DEPTH} bones long`);
   const named = skeleton.recognize(sk), byVrm = vrm !== null && Object.keys(vrm).length > 0;
   let rec = byVrm ? skeleton.patchMapping(sk, named, vrm) : named;
-  if (mapping) {
-    checkPatch(sk, mapping);
-    rec = skeleton.patchMapping(sk, rec, mapping.bones);
-    checkShared(rec, mapping);
+  // the patch with the file's own names (a bone as three names it taken as the file's)
+  const patch = mapping ? checkPatch(sk, mapping) : null;
+  if (patch) {
+    rec = skeleton.patchMapping(sk, rec, patch.bones);
+    checkShared(rec, patch);
   }
   if (byVrm) {
     // a VRM's humanoid is the file's own word, not a hand patch; a required bone it doesn't give is said, with how it was found
-    const given = (h: string) => h in vrm || (mapping ? h in mapping.bones : false), how = named.method === "table" ? `by name (${named.table})` : "by topology";
+    const given = (h: string) => h in vrm || (patch ? h in patch.bones : false), how = named.method === "table" ? `by name (${named.table})` : "by topology";
     const own = skeleton.REQUIRED_BONES.filter((h) => rec.bones[h] && !given(h)).map((h) => `${h}: not in its VRM humanoid; found ${how}`);
-    rec = { ...rec, issues: [...own, ...rec.issues.filter((i) => mapping || i !== "patched by hand")] };
+    rec = { ...rec, issues: [...own, ...rec.issues.filter((i) => patch || i !== "patched by hand")] };
   }
   if (!Object.keys(rec.bones).length) throw new ToolError("E_RIG", `${name}: no humanoid bone recognized among its ${sk.bones.length} bones, by name or by shape; give each bone in mapping {bones: {hips: "<its bone>", ...}}`);
   // the weights unread (every joint kept; a compressed mesh gives no soles), and the soles' mesh unread if it was

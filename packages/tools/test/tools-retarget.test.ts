@@ -2,10 +2,13 @@
 // vector giving its expected mapping (the rig's table, its limb lengths, and every proportion the mapping decides as
 // the origin's importer measured them); findings for a bone unmapped (no body, its likely bone named though the
 // unmapped bones' cap cuts it, a fill-in call next), swapped arms (bent at rest, its turntable attached), hips on the
-// rig's root and bones named by their shape alone; its refusals, and no absolute path echoed. retarget.apply judging
+// rig's root and bones named by their shape alone; its refusals, and no absolute path echoed. A patch naming bones as
+// three names them (threeName, three's sanitizeNodeName: what its bind reports) binding as by the file's names, a name
+// in neither form refused, and one three gives two bones. retarget.apply judging
 // clips as the sweep does (D80): swapped arms miss their points (inspect's issue a warning), hips on the root (that
 // issue the next call; a row's reasons capped), a body that adds a fail finding (its frames drawn, its line first), a
-// warn it adds listed, a VRM's humanoid, the tiny rig, clips as a path and as JSON named as given; a rig without chest
+// warn it adds listed, a VRM's humanoid, the tiny rig, clips as a path and as JSON named as given, a clip the sensors
+// fail by itself failed though the body adds no fail (own and played fail; D80's judge passes it); a rig without chest
 // bones read limb by limb, its torso the joints the spanning bone carries (D107), and one missing only its neck read
 // whole, a shoulder mapped to a helper bone failing as it does with the neck (no bone spans a point); its refusals (too
 // many clips or none, misspelt clips before any plays, clips past 600 s in all, a character missing a bone, a patch
@@ -19,14 +22,16 @@
 // working directory for the file: the tools only read, and write images (and recipe.compile its clip file).
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { openLibrary } from "@m3a/library/node";
 import { turntable } from "@m3a/sensors";
 import { png } from "@m3a/sensors/node";
+import { PropertyBinding } from "three";
 import { afterAll, describe, expect, it } from "vitest";
 import { nodeHost } from "../src/node.ts";
 import { Registry, type Reply, type ToolContext } from "../src/registry/index.ts";
-import { characterOf, type MappingPatch } from "../src/tools/body.ts";
+import { characterOf, threeName, type MappingPatch } from "../src/tools/body.ts";
 import { COMPOSE, EXCHANGE, RETARGET } from "../src/tools/index.ts";
-import { boundHolds, heldStretches, MAX_HOLD, MAX_REREAD, reread, spannedSpine, TORSO, valueData, valueText } from "../src/tools/judge.ts";
+import { boundHolds, heldStretches, MAX_HOLD, MAX_REREAD, onBody, reread, spannedSpine, TORSO, valueData, valueText } from "../src/tools/judge.ts";
 import { character, variant } from "../../three/test-characters/index.ts";
 import { exampleCwd, hintedCalls, ROOT, runExamples } from "./helpers/surfaces.ts";
 
@@ -50,10 +55,11 @@ for (const [f, data] of Object.entries({
   "renamed.gltf": { ...rigify, nodes: rigify.nodes.map((n, i) => ({ ...n, name: i === 1 ? HIPS : `n${i}` })) }, "rigify-vrm.gltf": { ...rigify, extensions: { VRMC_vrm: { specVersion: "1.0", humanoid: { humanBones: human } } } },
   "packed.gltf": { ...rigify, extensionsUsed: [MESHOPT], extensionsRequired: [MESHOPT] }, "long.json": { ...walk, dur: 598.7, keys: walk.keys.map((k) => ({ ...k, t: Math.round((k.t * 598_700) / 1.333) / 1000 })) },
   "hair.gltf": { ...rig, nodes: hair, animations: undefined }, "chain.gltf": { asset: { version: "2.0" }, nodes: [{ name: "a", children: [1] }, { name: "b", children: [2] }, { name: "c" }] },
+  "twins.gltf": { asset: { version: "2.0" }, nodes: [{ name: "arm.L", children: [1] }, { name: "arm:L", children: [2] }, { name: "c" }] },
   "my punch.json": JSON.parse(text("library/sets/QUATERNIUS_3D2DGE/Punch_Jab.json")) as object,
 })) writeFileSync(join(cwd, f), JSON.stringify(data));
 /** Calls a retarget tool on the Node host in the file's working directory; its PNGs go to `pngs`. */
-const call = async (tool: string, args: object, pngs?: Map<string, Uint8Array>) => (await reg.call(tool, args, { host, pngs })) as Reply<Row>;
+const call = async (tool: string, args: object, pngs?: Map<string, Uint8Array>) => (await reg.call(tool, args, { host, pngs, form: "cli" })) as Reply<Row>;
 /** A reply's next (or a refusal's message): each call in it, as the m3a command parses it, none with a problem. */
 const runs = (hint: string) => hintedCalls(hint).map((h) => (h.problem ? h : { tool: h.tool, args: h.args }));
 
@@ -118,6 +124,26 @@ describe("the retarget tools", () => {
     expect([chain.status, chain.error]).toEqual(["error", { code: "E_RIG", message: 'chain.gltf: no humanoid bone recognized among its 3 bones, by name or by shape; give each bone in mapping {bones: {hips: "<its bone>", ...}}' }]);
     expect([abs.verdict, abs.lines[0], abs.next]).toEqual([expect.stringMatching(/^retarget.inspect the character's file: 31 bones/), "rest: T, the arms 2° below level", expect.stringMatching(/^`retarget.apply <the character's file> --clips /)]);
     expect([json.error, [abs, json].map((r) => JSON.stringify(r).includes(cwd))]).toEqual([{ code: "E_ARGS", message: `the character's file is not a character: give a .glb, .gltf or .vrm file, "tiny" or gen-<seed>` }, [false, false]]);
+  });
+
+  it("takes a patch's bones as three names them too (its bind reports them so): the same body as by the file's names; a name in neither form refused, and one three gives two bones", async () => {
+    // three's names: whitespace an underscore, [ ] . : / dropped, as three's own sanitizeNodeName on every Rigify bone
+    const odd = ["mixamorig:Hips", "DEF-spine.002", "a b\tc", "x[0]/y"];
+    expect([...rigify.nodes.map((n) => n.name), ...odd].filter((n) => threeName(n) !== PropertyBinding.sanitizeNodeName(n))).toEqual([]);
+    const three = { bones: { leftUpperArm: "DEF-forearmL", leftLowerArm: "DEF-upper_armL" } }, named = Object.values(three.bones);
+    expect(named.map((n) => rigify.nodes.some((x) => x.name === n))).toEqual([false, false]); // not the file's own names
+    // the swapped arms bind as with the file's names: the same report, patch and lines; the hints keep the patch as given
+    const [byFile, byThree] = [await call("retarget.inspect", { character: RIGIFY, mapping: SWAP }), await call("retarget.inspect", { character: RIGIFY, mapping: three })];
+    expect([byThree.status, byThree.data, byThree.lines]).toEqual([byFile.status, byFile.data, byFile.lines]);
+    expect([(byThree.data!.patch as MappingPatch).bones.leftUpperArm, runs(byThree.next).at(-1)]).toEqual(["DEF-forearm.L", { tool: "retarget.apply", args: { character: RIGIFY, clips: [WALK], mapping: three } }]);
+    expect((await rigifyBody(three)).bound!.restPts).toEqual((await rigifyBody(SWAP)).bound!.restPts);
+    // played: the same rows
+    const [played, playedFile] = [await call("retarget.apply", { character: RIGIFY, clips: [WALK], mapping: three }), await call("retarget.apply", { character: RIGIFY, clips: [WALK], mapping: SWAP })];
+    expect(played.data!.clips).toEqual(playedFile.data!.clips);
+    // a name the file has in neither form, and one three gives two of its bones ("arm.L" and "arm:L")
+    const [none, twins] = [await call("retarget.inspect", { character: RIGIFY, mapping: { bones: { leftUpperArm: "DEF-forearmLL" } } }), await call("retarget.inspect", { character: "twins.gltf", mapping: { bones: { hips: "armL" } } })];
+    expect([none.error, twins.error]).toEqual([{ code: "E_ARGS", message: 'mapping: leftUpperArm: the character has no bone "DEF-forearmLL"; did you mean "DEF-forearm.L"?' },
+      { code: "E_ARGS", message: 'mapping: hips: three names 2 bones of the character "armL" ("arm.L", "arm:L"): give the file\'s own name' }]);
   });
 
   it("retarget.apply plays clips on a generated character, gen-<seed>, with no file, as on its .glb (D119)", async () => {
@@ -200,6 +226,16 @@ describe("the retarget tools", () => {
     const tiny = await call("retarget.apply", { character: "tiny", clips: ["my punch.json", text("library/sets/QUATERNIUS_3D2DGE/Walk_Loop.json")] });
     expect([tiny.status, tiny.verdict, tiny.data!.mapped, tiny.lines.map((l) => l.split(":")[0])]).toEqual(["ok", "retarget.apply tiny: 2 of 2 clips pass on it (hip height 950 mm)", "table", ["PASS 'my punch.json'", `PASS ${WALK} (the clip's JSON)`]]);
     expect(runs(tiny.next)).toEqual([{ tool: "license.check", args: { clips: ["my punch.json", "<the clip's JSON>"] } }]);
+  });
+
+  it("retarget.apply fails a clip the sensors fail by itself (own fail, played fail), though the body adds no fail and D80's judge passes it; its next names metrics", async () => {
+    const JOG = "MESH2MOTION/Jog", r = await call("retarget.apply", { character: "gen-7", clips: [JOG, WALK] }), why = "the sensors fail the clip itself (own fail, played fail); this body adds no fail";
+    expect([r.status, r.verdict, r.data!.passed, r.data!.failed, r.lines]).toEqual(["findings", "retarget.apply gen-7: 1 of 2 clips passes on it (hip height 1088 mm)", 1, 1, [`FAIL ${JOG}: ${why}`, `PASS ${WALK}: own warn, played pass, reach 0 mm`]]);
+    expect(r.data!.clips).toMatchObject([{ clip: JOG, ok: false, own: "fail", played: "fail", reach: 0, why: [why], worse: [] }, { clip: WALK, ok: true, why: [] }]);
+    expect([r.images, runs(r.next)]).toEqual([[], [{ tool: "metrics", args: { clip: JOG } }, { tool: "search", args: { query: "Jog" } }]]);
+    // the judge the sweep keeps passes the pair, as D80 has it: it asks only what the body adds
+    const { clip, rest } = openLibrary().clip(JOG), j = onBody(clip, rest, (await characterOf({} as ToolContext, "gen-7")).bound!, "gen-7");
+    expect([j.ok, j.own, j.played, j.why]).toEqual([true, "fail", "fail", []]);
   });
 
   it("says a compressed mesh in both tools, as no mapping issue: inspect ok with no turntable, its patch line's advice, the next plays clips; apply notes it, no warning", async () => {

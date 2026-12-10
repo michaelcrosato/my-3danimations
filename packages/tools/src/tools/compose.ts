@@ -13,7 +13,8 @@
 // its transitions test, its parameters; and, by a run without poses first, what its fades play out and a held clip
 // played at several times at once), and a clip holding its feet too long (judge.ts MAX_HOLD, MAX_REREAD) are refused
 // before they run. Issues come as rows (code, where, message, fix), at most 20; every capped list's cut is counted in
-// the data's `more` ({issues: 5}) and in a more line.
+// the data's `more` ({issues: 5}) and in a more line. A run's sensor findings and warnings come whole, five of each, or
+// every one when the call is verbose: no file keeps them (the trace holds the states and hits).
 import { graph as G, ops, playable, recipe, serialize, type AnimClip, type Clip, type Rest } from "@m3a/core";
 import { LibraryError, withFacts } from "@m3a/library";
 import { metrics } from "@m3a/sensors";
@@ -22,9 +23,9 @@ import { quote, type Schema } from "../registry/schema.ts";
 import { compareTraces, filmstrip, simulate, traceText, validateScript, type SimScript, type Trace } from "../sim/index.ts";
 import { bodyOf, CHARACTER, characterName, MAPPING, type MappingPatch } from "./body.ts";
 import { boundHolds, MAX_REREAD, type Reread } from "./judge.ts";
-import { bounded, clipResolver, fits, given, loadClip, naming, prose, refusal, suggestId, type ClipRef } from "./clips.ts";
-import { call, capped, count, cut, fileOrJson, mm, more, output, round, sec } from "./common.ts";
-import { sample } from "./samples.ts";
+import { bounded, clipResolver, compiledClip, compiledPath, fits, given, loadClip, naming, prose, refusal, suggestId, type ClipRef } from "./clips.ts";
+import { absolute, call, capped, count, cut, fileOrJson, mm, more, output, round, sec } from "./common.ts";
+import { sample, scriptFor } from "./samples.ts";
 import { WORKSHOP } from "./workshop.ts";
 
 /** A recipe, graph or script parameter. */
@@ -227,14 +228,7 @@ export function faded(layers: readonly G.GraphLayer[], entered: readonly { layer
 /** The clip file recipe.compile wrote for a G-E009's clip id, when the working directory holds it under that id: the
  *  file to pass, before any other fix (a project's own recipe may share an id with the manual's). */
 async function compiledFor(ctx: ToolContext, i: Issue): Promise<string | null> {
-  const id = /^clip (\S+) is not/.exec(i.message)?.[1] ?? "", name = id.split("/")[1];
-  if (!name) return null;
-  const path = `check-output/recipe.compile/${name}.clip.json`, text = await ctx.tryRead(path).catch(() => null);
-  try {
-    return text !== null && (JSON.parse(text) as { id?: unknown }).id === id ? path : null;
-  } catch {
-    return null;
-  }
+  return compiledClip(ctx, /^clip (\S+) is not/.exec(i.message)?.[1] ?? "");
 }
 
 /** A G-E009 (a clip neither the library at the game's tiers, the workshop nor the clips given have) with the fix that
@@ -317,7 +311,7 @@ export const recipeCompile = defineTool<{ recipe: string }, unknown>({
     }
     // the clip as the library writes one, its facts and contacts measured (a strike the simulation looks for a hit at),
     // named .clip.json so no report.json (the CLI's --json) takes its place
-    const clip = withFacts(made.clip, made.rest), text = serialize(clip), path = ctx.write(`check-output/recipe.compile/${clip.id.split("/")[1]}.clip.json`, text);
+    const clip = withFacts(made.clip, made.rest), text = serialize(clip), path = ctx.write(compiledPath(clip.id), text);
     const m = metrics(clip, made.rest), p = clip.provenance, [mean, worst] = clip.quality.fit, found = capped(m.findings, 3);
     const contacts = Object.values(clip.contacts ?? {}).reduce((n: number, v) => n + (Array.isArray(v) ? v.length : 0), 0);
     return {
@@ -357,6 +351,10 @@ export const graphValidate = defineTool<{ graph: string; clips?: string[] }, unk
     const ids = ok ? [...new Set(G.layersOf(g.graph).flatMap((L) => Object.values(L.states).flatMap(G.clipsOf)))] : [], licenses: Record<string, number> = {};
     for (const id of ids) ((l) => (licenses[l] = (licenses[l] ?? 0) + 1))(g.find(id)!.clip.provenance.license);
     const n = (k: "states" | "transitions") => all.reduce((s, L) => s + L[k], 0), lic = Object.entries(licenses).map(([l, k]) => `${k} ${l}`).join(", ");
+    // a graph that checks runs on the manual's script of its id; any other on the script its caller writes to a file
+    // named after it (as the manual's knight.json has knight-sim.json), said what one is
+    const script = g.id === null ? undefined : scriptFor(g.id), own = `${(g.id ?? "graph").split("/").pop()}-sim.json`;
+    const sim = call("graph.sim", [g.as], { script: script ?? own, clips: g.clips });
     return {
       verdict: `graph.validate ${g.title}: ${ok ? `PASS, ${count(all.length, "layer")}, ${count(n("states"), "state")}, ${count(n("transitions"), "transition")}, ${count(ids.length, "clip")} (${lic})` : `FAIL, ${count(g.issues.length, "issue")}`}`,
       data: { id: g.id, ok, issues: x.rows, layers: layers.rows, parameters: Object.fromEntries(parameters.rows), clips: ids.length, licenses, ...cuts({ issues: x, layers, parameters }) },
@@ -366,7 +364,9 @@ export const graphValidate = defineTool<{ graph: string; clips?: string[] }, unk
         ...more(layers.more, "layer"), ...more(parameters.more, "parameter"),
       ],
       findings: !ok,
-      next: ok ? `${call("graph.sim", [g.as], { script: "<script>", clips: g.clips })} runs it as a game would` : `fix each issue as its fix says, then ${call("graph.validate", [g.as], { clips: g.clips })} again`,
+      next: !ok ? `fix each issue as its fix says, then ${call("graph.validate", [g.as], { clips: g.clips })} again`
+        : script ? `${sim} runs it as a game would`
+        : `write its game's input over time as a script to ${own} (the manual's knight-sim.json is one), then ${sim} runs it as a game would`,
     };
   },
 });
@@ -398,7 +398,7 @@ export const graphSim = defineTool<{ graph: string; script: string; character: s
     // the run's cost, once the graph checks: what its graph and script hold (runCost), each read every step
     const Ls = g.issues.length ? [] : G.layersOf(g.graph);
     if (Ls.length) runCost(Ls, Object.keys(g.graph.parameters ?? {}).length, script, n);
-    const again = (expect = want?.flag) => call("graph.sim", [g.as], { script: s.flag, character: a.character === "tiny" ? undefined : given(character, a.character), mapping: a.mapping, clips: g.clips, expect });
+    const again = (expect = want?.flag, verbose?: true) => call("graph.sim", [g.as], { script: s.flag, character: a.character === "tiny" ? undefined : given(character, a.character), mapping: a.mapping, clips: g.clips, expect, verbose });
     const cache = new Map<string, AnimClip | undefined>(), clips = (id: string) => {
       if (!cache.has(id)) cache.set(id, ((c) => c && playable(c.clip, c.rest))(g.find(id)));
       return cache.get(id);
@@ -418,25 +418,29 @@ export const graphSim = defineTool<{ graph: string; script: string; character: s
     if (film) ctx.image(name, filmstrip(run, frames));
     const diff = want ? compareTraces(want.data as Trace, tr) : null, sens = run.sensors, last = run.path.at(-1) ?? { forward: 0, right: 0, yaw: 0 };
     const entered = tr.states.filter((e) => e.from !== null), path = [...tr.states.filter((e) => e.from === null && e.layer === "base"), ...entered].map((e) => (e.layer === "base" ? e.state : `${e.layer}:${e.state}`));
-    const [states, hits, found, warned] = [capped(entered, 20), capped(tr.hits, 10), capped(sens?.findings ?? [], 5), capped(run.warnings, 5)];
+    // the sensors' findings and the warnings, which no file keeps: five of each, every one when the call is verbose
+    const shown = ctx.verbose ? Infinity : 5, listed = `${again(undefined, true)} lists them`;
+    const [states, hits, found, warned] = [capped(entered, 20), capped(tr.hits, 10), capped(sens?.findings ?? [], shown), capped(run.warnings, shown)];
     const rates = run.rates.map((r) => r.rate), rate = rates.length ? [round(Math.min(...rates), 2), round(Math.max(...rates), 2)] : null;
     const total = sens?.findings.length ?? 0, failing = sens?.findings.filter((f) => f.level === "fail").length ?? 0;
     const said = sens ? `sensors ${sens.verdict.toUpperCase()}${total ? ` (${failing} fail, ${total - failing} warn)` : ""}, slide ${mm(sens.slide)}` : "no sensors (one step)";
-    // the one way to hold later runs to this trace: a copy out of check-output/, which the next run overwrites
-    const keep = `copy ${written} out of check-output/ (the next run overwrites it) and pass the copy: ${again("<copy>")}`, seen = film ? " (the filmstrip shows it)" : "";
+    // the one way to hold later runs to this trace: a copy out of check-output/, which the next run overwrites, named
+    // beside the script's file (as spec/sims/ keeps each script's trace), else in the working directory
+    const beside = s.path !== null && !absolute(s.path) && s.path.includes("/") ? s.path.slice(0, s.path.lastIndexOf("/") + 1) : "", copy = `${beside}${name}.trace.json`;
+    const keep = `copy ${written} to ${copy} (the next run overwrites check-output/) and pass the copy: ${again(copy)}`, seen = film ? " (the filmstrip shows it)" : "";
     return {
       verdict: `graph.sim ${s.title} on ${who}: ${tr.steps} steps, ${cut(path.join(" > "), 60)}; ${count(tr.events.length, "event")}, ${count(tr.hits.length, "hit window")}; ${said}; went ${mm(last.forward)}${want ? `; trace ${diff === null ? "matches" : "differs"}` : ""}`,
       data: {
         ...none, steps: tr.steps, events: tr.events.length, trace: written, matches: want ? diff === null : null, diff, issues: [],
         states: states.rows.map((e) => ({ t: round(e.t, 3), layer: e.layer, state: e.state, from: e.from })), hits: hits.rows.map((h) => ({ t0: round(h.t0, 3), t1: round(h.t1, 3), layer: h.layer, state: h.state, clip: h.clip })),
         went: { forward: round(last.forward), right: round(last.right), yaw: round(last.yaw) }, rate, sensors: sens && { verdict: sens.verdict, slide: round(sens.slide), skate: sens.skate },
-        findings: found.rows.map((f) => ({ metric: f.metric, level: f.level, t0: round(f.t0, 3), t1: round(f.t1, 3), where: f.where ?? null, message: cut(f.message) })), warnings: warned.rows.map((w) => cut(w)),
+        findings: found.rows.map((f) => ({ metric: f.metric, level: f.level, t0: round(f.t0, 3), t1: round(f.t1, 3), where: f.where ?? null, message: f.message })), warnings: warned.rows,
         ...cuts({ states, hits, findings: found, warnings: warned }),
       },
       lines: [
-        ...warned.rows, ...more(warned.more, "warning"),
+        ...warned.rows, ...more(warned.more, "warning", listed),
         ...(diff === null ? [] : [`trace differs: ${diff}`]),
-        ...found.rows.map((f) => `${f.level.toUpperCase()} ${f.metric}: ${cut(f.message)}`), ...more(found.more, "finding", "fix these, then run it again"),
+        ...found.rows.map((f) => `${f.level.toUpperCase()} ${f.metric}: ${f.message}`), ...more(found.more, "finding", listed),
         ...hits.rows.map((h) => `hit ${span(h.t0, h.t1)} ${h.layer}:${h.state} ${h.clip}`), ...more(hits.more, "hit window", "the trace has them all"), ...more(states.more, "state change", "the trace has them all"),
         `went ${mm(last.forward)} forward, ${mm(last.right)} right, turned ${round(last.yaw)}°${rate ? `; stride warped ${rate[0]}–${rate[1]}×` : ""}`,
       ],

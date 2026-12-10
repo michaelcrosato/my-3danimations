@@ -4,6 +4,64 @@ One version for every `@m3a` package and the spec (`node tools/version.ts`). Whi
 features, patch for fixes. One line per change, under the part it touched (**Spec**, **Core**, **Sensors**, **IO**,
 **Library**, **Three**, **Tools**, **Repo**, **Docs**).
 
+## 0.66.3 · 2026-12-09
+
+The tester's report (D154's final check), each defect fixed with a test: WP-F.29 (D159), a page's clips, which the
+manual's complete example now bakes; WP-F.30 (D160 to D164), the MCP replies; WP-F.31 (D165 to D167), search, a pack
+an install lacks, fix then submit, and the hosted queue named now that O8 is open; WP-F.32 (D168 to D170), graph.sim's
+findings, three's bone names and retarget.apply's verdict.
+
+### Core
+- The clip, set and recipe validators' fix lines say what they ask for (the fields provenance or a `_set.json` holds,
+  `"skeleton": "humanoid"`, the tool that writes a field) instead of citing `spec/MOTION.md`, `spec/SKELETON.md` and
+  `spec/RECIPE.md`, which an install lacks (D163).
+
+### Sensors
+- `fix` keeps `facts.by` (the library's revision, `m3a-facts@1`) when it measures a clip's facts again (D167).
+
+### Library
+- Search breaks a tie between equal scores by how much of a clip's tags and name the query answers: "walk" puts
+  MESH2MOTION/Walk and the Walk_Loops first, "sword slash" the Sword_Attacks (D165).
+- A pack's lock lists the sets the other opt-in packs hold (`elsewhere`, with their tiers); `Library#missingPack(set)`
+  reads it and `packHint(tier)` words the pack to add; a missing set's `E_NO_SET` names that pack (D166).
+
+### Tools
+- Each surface writes the calls a reply names its own way (D160): the CLI a command line; MCP its tool's name and the
+  arguments as JSON (`retarget_apply {"character":"tiny","clips":[...]}`, `help X` as X's inputSchema); the API, the
+  console handle and m3a.js's `tools.call` the registry's name and the same JSON. A reply's data is the same on all.
+- A clip tool given the manual's recipe, graph or script id (`KNIGHT/Slash_Hit`, `GRAPHS/Knight`, `SIMS/Knight`) says
+  what it is and names the call that compiles or runs it, or the file recipe.compile made of it here, before any
+  did-you-mean (D161).
+- Next hints hold no placeholder a caller can't fill (D162): graph.validate names the script (`--script SIMS/Knight`
+  for the manual's graph), graph.sim the trace's copy for `--expect`, film a time for `--around`, import the license
+  its animations state and `catalog.json`.
+- Replies cite the manual's sections, a tool, or the repository's URL, never a file an install lacks (D163).
+- graph.sim gives the sensors' findings whole: five and a line naming the call that lists them all, or every one with
+  `--verbose`; `sim.simulate` keeps every finding (D168).
+- A `--mapping` patch takes a bone by the name three's loader gives it (`DEF-spine002` for `DEF-spine.002`), as `bind`
+  reports it; a three name two bones share is refused, naming both (D169).
+- retarget.apply fails a clip the sensors fail on its own body or as played, saying so, its next `metrics <clip>`
+  (D170); G4's sweep judges as before.
+- license.check, describe, metrics, sheet and the graph tools name the pack that holds a set this install lacks (the
+  cc-by pack for `STYLE100`), and the opt-in when the game leaves its tier out; a failed license.check gives no
+  credits block (`data.block` is ""); its `--set` on such a set is `E_NO_SET` (D166).
+- `m3a library submit` takes a clip `m3a fix` saved; one an older fix saved (`facts.by` core's version) is refused,
+  saying to run fix again on the library clip (D167). A local submission's reply names the hosted queue and a paired
+  contributor key beside the issue route.
+
+### Repo
+- `npm run pack` writes each pack's lock with `elsewhere`, and its report prints the MCP line beside the install and
+  skill lines (`tools/bundle/build.ts` `MCP_LINE`).
+- The contributor page, built without the hosted intake's URL, says it isn't linked to it and how to link it.
+
+### Docs
+- The manual's complete example bakes the clips its graph plays into `clips.json` and gives a page's call to play them
+  (`parseClip`); its test replays the simulation on them (D159). The rules list's catalog-speed line and the edits
+  sentence go (each said elsewhere): 7,997 of 8,000 tokens.
+- The MCP line is `claude mcp add m3a -- npx -c "m3a mcp"` in README, `docs/TESTING.md`, `llms.txt`, the skill and the
+  manual: it never asks npm for a package, so outside an install it says `m3a: not found` (D164). The manual's Grow
+  line and the local store's header say a contributor key sends to the hosted queue.
+
 ## 0.66.2 · 2026-12-09
 
 Dependabot's 11 alerts on the development tooling, and npm audit's two newer advisories (D158).

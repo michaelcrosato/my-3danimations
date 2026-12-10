@@ -127,7 +127,7 @@ async function act(a: Args & { do: NonNullable<Args["do"]> }, ctx: ToolContext, 
       verdict: `review: ${what}`,
       data: { do: a.do, store: q.store, submissions: s.rows, clips: c.rows, outcomes: [], path: null },
       lines: [...s.rows.map(line), ...more(s.more, "submission"), ...c.rows.map(line), ...more(c.more, "clip")],
-      next: first ? `decide on refs as listed: ${call("review", [q.submissions.length ? "adopt" : "approve", first], { note: "<why>" })} (${q.submissions.length ? "or archive, reject; approve or flag a clip" : "or flag"})` : "the queue is empty: nothing awaits review",
+      next: first ? `decide on refs as listed: ${call("review", [q.submissions.length ? "adopt" : "approve", first], { note: "<your reason>" })} (${q.submissions.length ? "or archive, reject; approve or flag a clip" : "or flag"})` : "the queue is empty: nothing awaits review",
     };
   }
   let r: ReviewFile;

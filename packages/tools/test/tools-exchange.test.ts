@@ -64,7 +64,7 @@ function licensed(b: Buffer, license: string): Buffer {
 async function inCwd(body: (call: (tool: string, args: object) => Promise<Reply>, cwd: string, host: Host) => Promise<void>): Promise<void> {
   const { cwd, rm } = exampleCwd(), reg = new Registry([...EXCHANGE, ...SHIP, ...COMPOSE]), host = nodeHost(cwd);
   try {
-    await body((tool, args) => reg.call(tool, args, { host }), cwd, host);
+    await body((tool, args) => reg.call(tool, args, { host, form: "cli" }), cwd, host);
   } finally {
     rm();
   }
@@ -109,7 +109,7 @@ describe("exchange", () => {
     inCwd(async (call, cwd, host) => {
       writeFileSync(join(cwd, "my chain.gltf"), JSON.stringify({ asset: { version: "2.0" }, nodes: [0, 1, 2].map((i) => ({ name: `b${i}`, ...(i < 2 ? { children: [i + 1] } : {}) })) }));
       const list = await call("import", { path: RIG, list: true }), none = await call("import", { path: "my chain.gltf", list: true });
-      expect([list.verdict, list.data, list.next]).toEqual([`import ${RIG}: 3 animations, rig gltf:unreal; nothing written`, expect.objectContaining({ clips: [{ name: "A_TPose" }, { name: "Wave_Loop" }, { name: "Step_RM" }], set: null }), `\`import ${RIG} --license <license>\` fits them into imports/IMPORT/`]);
+      expect([list.verdict, list.data, list.next]).toEqual([`import ${RIG}: 3 animations, rig gltf:unreal; nothing written`, expect.objectContaining({ clips: [{ name: "A_TPose" }, { name: "Wave_Loop" }, { name: "Step_RM" }], set: null }), `\`import ${RIG} --license <its license>\` fits them into imports/IMPORT/: its license is the SPDX id its source gives the file (CC0-1.0, CC-BY-4.0, ...)`]);
       expect([(await call("import", { path: RIG, list: true, from: 1 })).data]).toEqual([expect.objectContaining({ clips: [{ name: "Wave_Loop" }, { name: "Step_RM" }] })]);
       expect([none.verdict, none.next]).toEqual(["import 'my chain.gltf': 0 animations, rig unknown by name (import may refuse it); nothing written", "it holds no animation to import; `export QUATERNIUS_3D2DGE/Walk_Loop --character 'my chain.gltf'` plays a library clip on it, if it is a character"]);
       const r = await call("import", { path: RIG, set: "RIG", license: "CC0-1.0", catalog: "spec/vectors/tier1b/rig-catalog.json" }), d = r.data as Data;
@@ -250,7 +250,7 @@ describe("exchange", () => {
       expect([jit.status, (jit.data as Data).rig, jit.verdict, jit.lines.at(-1), jit.next]).toEqual(["findings", "bvh:unreal", expect.stringMatching(/^import the motion file: 1 clip into imports\/JIT\/ .*; 1 past the fit limits$/), expect.stringMatching(/^JIT\/jitter .* \(past 40\/300 mm\)$/), 'cut a take with the catalog\'s "$pick", or leave a clip out with "$skip" and its reason, then `import <the motion file> --set JIT --license CC0-1.0 --catalog <the catalog\'s file>`']);
       expect([m.title, m.credit, m.sources.JIT.file, m.sources.JIT.origin]).toEqual(["jitter.bvh, imported", "jitter.bvh, CC0-1.0", "jitter.bvh", "jitter.bvh, imported by m3a import"]);
       // the hint's catalog with none given, one given inline, and one by a relative path (one the shell would split)
-      for (const [catalog, as] of [[undefined, "<catalog>"], ["{}", "<the catalog's JSON>"], ["none.json", "none.json"], ["my cat.json", "'my cat.json'"]]) {
+      for (const [catalog, as] of [[undefined, "catalog.json"], ["{}", "<the catalog's JSON>"], ["none.json", "none.json"], ["my cat.json", "'my cat.json'"]]) {
         const r = await call("import", { path: "jitter.bvh", set: "JIT", license: "CC0-1.0", ...(catalog === undefined ? {} : { catalog }) });
         expect([r.status, r.next.split("then ")[1]]).toEqual(["findings", `\`import jitter.bvh --set JIT --license CC0-1.0 --catalog ${as}\``]);
       }
@@ -288,7 +288,7 @@ describe("exchange", () => {
       writeFileSync(join(cwd, "long wave.gltf"), longWave(readFileSync(join(cwd, RIG), "utf8"), 130));
       const long = await call("import", { path: "long wave.gltf", set: "LONG", license: "CC0-1.0" }), d = long.data as Data & { skipped: object[] };
       expect([long.status, d.clips.map((c) => c.id), d.skipped]).toEqual(["findings", ["LONG/A_TPose", "LONG/Step_RM"], [{ name: "Wave_Loop", why: `130 s long, past the 120 s one import fits; cut it with the catalog's "$pick" [take, from s, to s]` }]]);
-      expect([long.verdict, long.next.split(",")[0]]).toEqual([expect.stringMatching(/; 1 skipped$/), 'cut a take with the catalog\'s "$pick"']);
+      expect([long.verdict, long.next.split(";")[0]]).toEqual([expect.stringMatching(/; 1 skipped$/), 'write catalog.json (the manual\'s "Ship: licenses and import" shows one): its "$pick" cuts a take, its "$skip" leaves a clip out with its reason']);
       // 501 picks of a frame each refused for their count, three of 100 s for their total, before any fit
       const picks = (n: number, len: number) => JSON.stringify({ $pick: Object.fromEntries(Array.from({ length: n }, (_, i) => [`P${i}`, ["Wave_Loop", (i % 10) * 0.1, (i % 10) * 0.1 + len]])) });
       expect(refused(await call("import", { path: "long wave.gltf", set: "LONG", license: "CC0-1.0", catalog: picks(501, 1 / 30) }))).toEqual(["usage", "E_ARGS", "501 takes to fit, past the 500 one import fits; $skip some, or import them in parts into other sets"]);
@@ -321,7 +321,7 @@ describe("exchange", () => {
       for (const n of placed.nodes) n.name = mb[n.name] ?? n.name;
       writeFileSync(join(cwd, "placed.gltf"), JSON.stringify(placed));
       const known = await call("import", { path: "placed.gltf", list: true });
-      expect([known.verdict, known.next]).toEqual(["import placed.gltf: 3 animations, rig gltf:motionbuilder; nothing written", "`import placed.gltf --license <license>` fits them into imports/IMPORT/"]);
+      expect([known.verdict, known.next]).toEqual(["import placed.gltf: 3 animations, rig gltf:motionbuilder; nothing written", "`import placed.gltf --license <its license>` fits them into imports/IMPORT/: its license is the SPDX id its source gives the file (CC0-1.0, CC-BY-4.0, ...)"]);
       // its names following MotionBuilder's but lacking a joint that map needs (LeftToeBase renamed; then both toes):
       // list and import name the joints, as io does, each offering the calls that take it by its shape
       const toes = (...sides: string[]) => JSON.stringify({ ...placed, nodes: placed.nodes.map((n) => (sides.some((S) => n.name === `${S}ToeBase`) ? { ...n, name: n.name.replace("ToeBase", "Toe_Base") } : n)) });
@@ -341,6 +341,8 @@ describe("exchange", () => {
       writeFileSync(join(cwd, "game.json"), JSON.stringify({ tiers: ["cc0", "cc-by"] }));
       const vrma = ((await call("export", { clip: "STYLE100/Akimbo_Walk", character: RIG })).data as { file: string }).file, copyright = glbJson(readFileSync(join(cwd, vrma))).asset.copyright;
       expect([vrma, copyright]).toEqual(["check-output/export/STYLE100_Akimbo_Walk-on-rig.vrma", "100STYLE, Mason, Starke and Komura (CC BY 4.0)"]);
+      // listed, its hint passes the license its animations state, no placeholder
+      expect((await call("import", { path: vrma, list: true })).next).toBe(`\`import ${vrma} --license CC-BY-4.0\` fits them into imports/IMPORT/, under the license its animations state`);
       // a --license that contradicts it refused, its fix a flag to set on the same call; a known id in another case too
       const args = { path: vrma, set: "AKIMBO", license: "CC0-1.0" }, wrong = await call("import", args), lower = await call("import", { ...args, license: "cc0-1.0" });
       expect(refused(wrong)).toEqual(["usage", "E_ARGS", "the file says its animations are CC-BY-4.0 (each animation's extras.license); --license CC0-1.0 contradicts it: pass `--license CC-BY-4.0`"]);

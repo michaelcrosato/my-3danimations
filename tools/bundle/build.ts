@@ -8,13 +8,14 @@
 // without the Repo sections and the lines about the benchmark, whose briefs a fresh agent must not see answered). The
 // tools' pack holds the manual and m3a's agentskills.io skill (skills/m3a/, D119). The library's default pack holds the
 // CC0 sets alone (its license the code's and theirs); each other tier that ships (cc-by, cmu) is a pack of its own,
-// `@m3a/library-<tier>`, found by the library's loader when installed beside it (D10). Nothing here publishes.
+// `@m3a/library-<tier>`, found by the library's loader when installed beside it (D10); each pack's lock names the
+// sets the other packs hold, so an install without one names that pack for them. Nothing here publishes.
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { checkSets, creditsBlock, type LibraryLock, type Tier } from "../../packages/library/src/index.ts";
-import { directory, licenseText, PACKS as OPT_IN } from "../../packages/library/src/node.ts";
+import { directory, licenseText, packLock, PACKS as OPT_IN } from "../../packages/library/src/node.ts";
 import { ROOT } from "../run/cli.ts";
 
 /** What a packed text file may not name: the benchmark's graders, known-good solutions and held-out runs (D107). */
@@ -69,6 +70,12 @@ export interface Packed {
 /** Where a game puts m3a's skill once the packages are installed (an agent such as Claude Code reads a project's
  *  .claude/skills/). */
 export const SKILL_LINE = "mkdir -p .claude/skills && cp -r node_modules/@m3a/tools/skills/m3a .claude/skills/";
+
+/** How a game's agent gets m3a's MCP server (Claude Code's line; another client runs the command after `--`).
+ *  `npx -c` runs the `m3a` the project installed and never fetches one: started where m3a isn't installed, the server
+ *  stops with "m3a: not found". `npx --no-install m3a mcp` asked npm for the unclaimed name `m3a` first and stopped
+ *  with npm's E404, which read as "not on npm"; plain `npx m3a mcp` would install whatever npm holds under it. */
+export const MCP_LINE = 'claude mcp add m3a -- npx -c "m3a mcp"';
 
 /** A word as a POSIX shell reads it back: as it is when the shell leaves it whole, else single-quoted (the m3a CLI's
  *  shellWord, packages/tools/src/cli.ts). */
@@ -157,12 +164,16 @@ export function withDataLicenses(code: string, data: readonly string[]): string 
   return [...new Set([code, ...data])].join(" AND ");
 }
 
-/** Copies sets into a pack, with the lock narrowed to them (aliases to them kept) and their license texts. */
+/** The lock a pack holding `sets` ships: the repository's narrowed to them (`packLock`: aliases to them kept, and the
+ *  sets the other opt-in packs hold named with their tiers, so an install without one names it). */
+export function packedLock(sets: readonly string[]): LibraryLock {
+  return packLock(JSON.parse(readFileSync(join(ROOT, "library/sets.lock.json"), "utf8")) as LibraryLock, sets, tiersOf());
+}
+
+/** Copies sets into a pack, with their lock (`packedLock`) and license texts. */
 function stageSets(dir: string, sets: readonly string[]): void {
-  const lock = JSON.parse(readFileSync(join(ROOT, "library/sets.lock.json"), "utf8")) as LibraryLock, held = new Set(sets);
   for (const s of sets) cpSync(join(SETS, s), join(dir, "sets", s), { recursive: true });
-  const aliases = Object.fromEntries(Object.entries(lock.aliases ?? {}).filter(([, to]) => held.has(to.split("/")[0]!)));
-  writeFileSync(join(dir, "sets.lock.json"), `${JSON.stringify({ ...lock, sets: Object.fromEntries(sets.map((s) => [s, lock.sets[s]!])), aliases }, null, 1)}\n`);
+  writeFileSync(join(dir, "sets.lock.json"), `${JSON.stringify(packedLock(sets), null, 1)}\n`);
   mkdirSync(join(dir, "LICENSES"), { recursive: true });
   for (const l of licensesOf(sets)) cpSync(join(ROOT, "library/LICENSES", `${l}.txt`), join(dir, "LICENSES", `${l}.txt`));
 }

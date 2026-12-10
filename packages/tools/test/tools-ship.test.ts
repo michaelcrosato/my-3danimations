@@ -1,15 +1,17 @@
 // Ship (PLAN.md WP-7.2a): license.check on every surface, then its failing inputs: a tier not opted in to, a clip or set
 // that isn't there, local content shipped, a wrong call, and a workshop copy, clip file or clip JSON checked as each
 // library clip it names and by its own license, its credit owed (a CC BY credit with its source's and license's URLs
-// and what m3a changed); and on a surface that reads no files (a host with a library alone, a page's).
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+// and what m3a changed); on a surface that reads no files (a host with a library alone, a page's); and in an install
+// without the cc-by pack, which names that pack for a STYLE100 clip and gives no credits block when the check fails.
+import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { credited, tierOf, TIERS } from "@m3a/library";
+import { credited, packHint, tierOf, TIERS, type LibraryLock, type Tier } from "@m3a/library";
+import { packLock } from "@m3a/library/node";
 import { describe, expect, it } from "vitest";
 import { nodeHost } from "../src/node.ts";
 import { libraryAccess } from "../src/node/library.ts";
 import { Registry, type Reply } from "../src/registry/index.ts";
-import { SHIP } from "../src/tools/index.ts";
+import { CHECK, FIND, SHIP } from "../src/tools/index.ts";
 import { exampleCwd, ROOT, runExamples } from "./helpers/surfaces.ts";
 import { workshopClip } from "./helpers/workshop.ts";
 
@@ -162,6 +164,44 @@ describe("ship", () => {
       expect((await call({})).verdict).toBe("license.check every set (tiers cc0): PASS, 0 credits owed");
       // a clip given as a path still needs the files the surface hasn't: its finding says to pass the text
       expect(found(await call({ clips: ["walk.json"] }))).toEqual(["findings", ["walk.json: this surface reads no files (walk.json); pass the text instead"]]);
+    } finally {
+      rm();
+    }
+  });
+
+  it("names the cc-by pack for a STYLE100 clip or set an install without it lacks (the default pack alone), and gives no credits block on a failure", async () => {
+    // the default pack as npm run pack writes it: the CC0 sets, its lock (packLock: theirs, and the sets the opt-in packs
+    // hold) and the license texts beside them; no opt-in pack installed
+    const every = libraryAccess(ROOT, TIERS), tiers = Object.fromEntries(every.source.sets().map((s) => [s, every.library.about(s).tier]));
+    const cc0 = Object.keys(tiers).filter((s) => tiers[s] === "cc0"), { cwd, rm } = exampleCwd(false), dir = join(cwd, "pack/sets");
+    mkdirSync(dir, { recursive: true });
+    for (const s of cc0) symlinkSync(join(ROOT, "library/sets", s), join(dir, s));
+    symlinkSync(join(ROOT, "library/LICENSES"), join(cwd, "pack/LICENSES"));
+    writeFileSync(join(cwd, "pack/sets.lock.json"), JSON.stringify(packLock(JSON.parse(readFileSync(join(ROOT, "library/sets.lock.json"), "utf8")) as LibraryLock, cc0, tiers)));
+    const reg = new Registry(SHIP), host = { ...nodeHost(cwd), library: (t?: readonly Tier[]) => libraryAccess(cwd, t, dir, {}) };
+    const call = (args: object) => reg.call("license.check", args, { host }), PACK = packHint("cc-by"), block = (r: Reply) => (r.data as { block: string }).block;
+    try {
+      // opted in to cc-by: the pack named (as the warning on top names it for the tier), not a did-you-mean; no block
+      const opted = await call({ clips: [AKIMBO], tiers: ["cc0", "cc-by"] });
+      expect([opted.status, opted.lines, block(opted)]).toEqual(["findings", [`warning: library: no cc-by set is installed: ${PACK}`, `fail ${AKIMBO}: STYLE100 is a cc-by set this install lacks; ${PACK}`], ""]);
+      // (the registry's own reply names the call as the API takes it, tools.call's two arguments)
+      expect(opted.next).toBe(`fix each failing line as it says (each names its fix), then \`license.check {"clips":["${AKIMBO}"],"tiers":["cc0","cc-by"]}\` again: it gives the credits block once it passes`);
+      // not opted in: the opt-in too; a clip missing from a set this install has keeps its did-you-mean
+      const cc0Only = await call({ clips: [AKIMBO, "QUATERNIUS_3D2DGE/Walk_Lop"] });
+      expect([found(cc0Only), cc0Only.lines.at(-1), block(cc0Only)]).toEqual([["findings", [
+        `${AKIMBO}: STYLE100 is a cc-by set this install lacks, and this game opts into cc0: opt in and add its pack, or use a clip from those tiers; ${PACK}`,
+        'QUATERNIUS_3D2DGE/Walk_Lop: no clip "QUATERNIUS_3D2DGE/Walk_Lop" in the library; did you mean "QUATERNIUS_3D2DGE/Walk_Loop"?',
+      ]], 'fail QUATERNIUS_3D2DGE/Walk_Lop: no clip "QUATERNIUS_3D2DGE/Walk_Lop" in the library; did you mean "QUATERNIUS_3D2DGE/Walk_Loop"?', ""]);
+      // the set itself is refused naming its pack; a set no pack holds keeps its did-you-mean
+      expect((await call({ set: "STYLE100", tiers: ["cc0", "cc-by"] })).error).toEqual({ code: "E_NO_SET", message: `STYLE100 is a cc-by set this install lacks; ${PACK}` });
+      expect((await call({ set: "STYLE100" })).error).toMatchObject({ code: "E_NO_SET", message: `STYLE100 is a cc-by set this install lacks, and this game opts into cc0: opt in and add its pack, or use another set; ${PACK}` });
+      expect((await call({ set: "QUATERNIUS_3D2D" })).error).toMatchObject({ code: "E_ARGS", message: expect.stringMatching(/^no set "QUATERNIUS_3D2D"; did you mean "QUATERNIUS_3D2DGE"\?/) });
+      // what the install has passes, with its block
+      const walk = await call({ clips: ["MESH2MOTION/Walk"] });
+      expect([walk.status, walk.lines, block(walk)]).toEqual(["ok", ["Motion: CC0 clips from the m3a library; no credit is owed."], "Motion: CC0 clips from the m3a library; no credit is owed."]);
+      // the clip tools name that pack too, as license.check words it, not a did-you-mean (this game opts into cc0)
+      const clipTools = new Registry([...FIND, ...CHECK]), lacks = `STYLE100 is a cc-by set this install lacks, and this game opts into cc0: opt in and add its pack, or use a clip from those tiers; ${PACK}`;
+      for (const tool of ["describe", "metrics", "sheet"]) expect((await clipTools.call(tool, { clip: AKIMBO }, { host })).error, tool).toMatchObject({ code: "E_NO_SET", message: lacks });
     } finally {
       rm();
     }

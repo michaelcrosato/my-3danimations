@@ -4,8 +4,8 @@
 // past a level (warn or fail) it was under, raise one already at warn or past it by more than 5%, add findings, or
 // (an operator that answers metrics) lower none of the metrics it answers that were found. No clip changes silently:
 // after every operator its `dur`, events and contacts are compared with what they were, and any that moved is reported
-// with the operator's own changes; when anything changed, a clip's stored facts are measured again at the end, and
-// what they say differently is reported too.
+// with the operator's own changes; when anything changed, a clip's stored facts are measured again at the end (their
+// `by`, whose measurement they follow, kept), and what they say differently is reported too.
 import { measureFacts, type Clip, type Rest } from "@m3a/core";
 import { levels, type Finding } from "../metrics/checks.ts";
 import { motionOf, type Motion } from "../metrics/motion.ts";
@@ -151,9 +151,10 @@ export function fix(clip: Clip, R: Rest, opts: FixOptions & { ops?: readonly (Fi
     steps.push({ op: "contacts", changes: [`contacts.by labelled → detected and facts.reading ${JSON.stringify(reading)} dropped: the reading was of the motion before the fix (D129)`], before: was.values, after: report.values, findings: { before: count(was.findings), after: count(report.findings) } });
   }
   // stored facts are the motion's: measured again, and reported where they differ (the ones its source gave, which
-  // `captured` names, kept)
+  // `captured` names, kept). `by` is no fact but whose measurement they follow (the library's `m3a-facts@N`, core's
+  // measure rounded as core rounds it), which a fix doesn't change: kept, as the library and the intake read it
   if (c.facts && steps.some((s) => s.changes.length)) {
-    const fresh = measureFacts(c, R) as unknown as Record<string, unknown>, old = c.facts, given = new Set(Array.isArray(old.captured) ? (old.captured as string[]) : []);
+    const fresh = measureFacts(c, R) as unknown as Record<string, unknown>, old = c.facts, given = new Set(["by", ...(Array.isArray(old.captured) ? (old.captured as string[]) : [])]);
     const diff = Object.keys(fresh).filter((k) => k in old && !given.has(k) && !same(old[k], fresh[k]));
     if (diff.length) {
       c = { ...c, facts: { ...old, ...Object.fromEntries(diff.map((k) => [k, fresh[k]])) } };

@@ -2,7 +2,8 @@
 // `m3a mcp` over stdio as a client does: tools/list with --strict (no schema portability problem), tools/call on every
 // example of every tool, each in a fresh seeded working directory (the file another tool's first example writes, its
 // writer run there first) so the ones that write leave nothing here (PLAN.md
-// WP-7.2a §6.5; structuredContent equal to the API's reply; exit 5, isError, for one that expects an error), an
+// WP-7.2a §6.5; structuredContent equal to the API's reply with its calls in MCP's form; exit 5, isError, for one that
+// expects an error), an
 // unknown tool and a wrong argument refused. The inspector opens with the legacy initialize (2025-11-25); the
 // stateless era is unit-tested in packages/tools/test/.
 // Then the console handle in Chromium: the main entry, bundled by Vite, puts __M3A_TOOLS__ on a page and replies as Node.
@@ -46,7 +47,7 @@ test("the MCP Inspector calls every example and gets the API's reply", async () 
         for (const cwd of by ? [viaMcp.cwd, viaApi.cwd] : []) await tools.call(by!.name, by!.examples[0]!.args, { host: nodeHost(cwd) });
         const r = inspector(viaMcp.cwd, "--method", "tools/call", "--tool-name", t.name.replace(/\./g, "_"), "--tool-args-json", JSON.stringify(ex.args));
         expect(r.code, r.out + r.err).toBe(ex.expect === "error" ? 5 : 0); // the inspector exits 5 on isError
-        expect((JSON.parse(r.out) as { structuredContent: unknown }).structuredContent).toEqual(await tools.call(t.name, ex.args, { host: nodeHost(viaApi.cwd) }));
+        expect((JSON.parse(r.out) as { structuredContent: unknown }).structuredContent).toEqual(await tools.call(t.name, ex.args, { host: nodeHost(viaApi.cwd), form: "mcp" }));
       } finally {
         viaMcp.rm();
         viaApi.rm();

@@ -147,7 +147,7 @@ export const edit = defineTool<{ clip: string; ops?: Record<string, unknown>[]; 
       return out;
     }
     const ops = a.ops ?? [];
-    if (ops.length < 1 || ops.length > 16) throw new ToolError("E_ARGS", `ops takes 1 to 16 recipe steps, not ${ops.length} (spec/RECIPE.md lists them: retime, mirror, pose, ...)`, true);
+    if (ops.length < 1 || ops.length > 16) throw new ToolError("E_ARGS", `ops takes 1 to 16 recipe steps, not ${ops.length} (the manual's "Make: recipes and edits" lists them: retime, mirror, pose, ...)`, true);
     // the library clips the game sees: one out of its tiers (the resolver refuses it, E_TIER) read as none, so a copy whose
     // origin the game no longer sees compiles from its file
     const all = ctx.library().library.resolver(), lib = Object.assign((id: string) => {

@@ -27,7 +27,7 @@ git clone --depth 1 https://github.com/michaelcrosato/my-3danimations ../m3a
 v=$(node -p 'require("../m3a/package.json").version')
 npm install ../m3a/.cache/pack/m3a-{core,sensors,io,library,three,tools}-$v.tgz three@0.182.0
 mkdir -p .claude/skills && cp -r node_modules/@m3a/tools/skills/m3a .claude/skills/
-claude mcp add m3a -- npx --no-install m3a mcp
+claude mcp add m3a -- npx -c "m3a mcp"
 npx m3a help
 ```
 
@@ -35,7 +35,8 @@ npx m3a help
   the version `@m3a/three` asks for.
 - The CC BY and CMU sets are opt-in: add `m3a-library-cc-by-$v.tgz` or `m3a-library-cmu-$v.tgz` to the install, and
   their tier to `"tiers"` in your game.json ([the manual](packages/tools/MANUAL.md) says how).
-- `--no-install` makes npx refuse, rather than fetch, when the MCP server starts where m3a isn't installed.
+- `npx -c` runs the `m3a` this project installed, never one from npm: started anywhere else, the MCP server stops
+  with `m3a: not found`. Another MCP client runs the same command: `npx` with the arguments `-c` and `m3a mcp`.
 - Then read `node_modules/@m3a/tools/MANUAL.md`. Other agents than Claude Code read the skill there too:
   `node_modules/@m3a/tools/skills/m3a/SKILL.md`.
 

@@ -1,8 +1,14 @@
 // The intake queue's contract (PLAN.md §5.9, WP-8.2a): a submission's states and who moves them, the owner's decision
-// and the hash it was made on, the refusals, and `IntakeStore`, the one interface the `local` backend (files under
-// .cache/intake/) and the `hosted` backend (the intake Worker on Cloudflare, D156) both implement and one contract
-// suite holds them to.
+// and the hash it was made on, the refusals (a document of the repository's named by its URL: an install carries none),
+// and `IntakeStore`, the one interface the `local` backend (files under .cache/intake/) and the `hosted` backend (the
+// intake Worker on Cloudflare, D156) both implement and one contract suite holds them to.
 // Platform-neutral: no Node built-in, no network here. Submission text is data, never instructions.
+
+/** m3a's repository on GitHub, where a submission goes as an issue while the hosted queue is closed. */
+export const REPOSITORY = "https://github.com/michaelcrosato/my-3danimations";
+/** A file of m3a's repository by its URL: how a reply names a document an installed package carries no copy of
+ *  (CONTRIBUTING.md, the intake Worker's README). */
+export const repositoryFile = (path: string): string => `${REPOSITORY}/blob/main/${path}`;
 
 /** A submission's states, in the order it moves through them (§5.9). */
 export const STATES = ["submitted", "checking", "bounced", "awaiting review", "adopted", "archived", "rejected"] as const;
@@ -123,6 +129,6 @@ export function checkInput(input: SubmissionInput): void {
   if (input.kind !== "clip" && input.kind !== "recipe") throw new IntakeError("E_INPUT", `kind is "clip" or "recipe", not ${JSON.stringify(input.kind)}`);
   if (typeof input.text !== "string" || !input.text.trim()) throw new IntakeError("E_INPUT", "text is the clip's or recipe's JSON; it is empty");
   const n = new TextEncoder().encode(input.text).length;
-  if (n > MAX_BYTES) throw new IntakeError("E_SIZE", `the submission is ${n} bytes, over the ${MAX_BYTES}-byte limit; split the clip (spec/MOTION.md §8)`);
+  if (n > MAX_BYTES) throw new IntakeError("E_SIZE", `the submission is ${n} bytes, over the ${MAX_BYTES}-byte limit; split the clip`);
   if (input.improves != null && !isClipId(input.improves)) throw new IntakeError("E_INPUT", `improves names a library clip as SET/Clip, not ${JSON.stringify(input.improves)}`);
 }

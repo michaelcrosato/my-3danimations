@@ -40,7 +40,7 @@ export interface SimResult {
   /** The body's points (on the root) after each step, and the root in the world (with poses). */
   frames: Float32Array[];
   root: { forward: number; right: number; yaw: number }[];
-  /** The sensors on the whole run, read in the world (with poses). */
+  /** The sensors on the whole run, read in the world (with poses): every finding (fails first, then by time), whole. */
   sensors: { verdict: "pass" | "warn" | "fail"; slide: number; skate: number; findings: SimFinding[] } | null;
   /** What the run did that a game would want to know: a strike that has no hit event to open a window. */
   warnings: string[];
@@ -227,7 +227,7 @@ export function simulate(opts: SimOptions): SimResult {
   let sensors: SimResult["sensors"] = null;
   if (poses && frames.length > 1) {
     const r = checks.measure(checks.motionOfFrames(frames, body.rest, { rate, root, id: script.id }));
-    sensors = { verdict: r.verdict, slide: r1(r.values.slide), skate: r1(r.values.skate), findings: r.findings.slice(0, 12).map((f) => ({ metric: f.metric, level: f.level, t0: r6(f.t0), t1: r6(f.t1), ...(f.where ? { where: f.where } : {}), message: f.message })) };
+    sensors = { verdict: r.verdict, slide: r1(r.values.slide), skate: r1(r.values.skate), findings: r.findings.map((f) => ({ metric: f.metric, level: f.level, t0: r6(f.t0), t1: r6(f.t1), ...(f.where ? { where: f.where } : {}), message: f.message })) };
   }
   return { trace, path, rates, frames, root, sensors, warnings };
 }

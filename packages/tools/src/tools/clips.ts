@@ -1,14 +1,16 @@
 // One way to name a clip for every clip tool (PLAN.md WP-7.2): a library id (SET/Name, at the game's tiers), a workshop
 // copy (WORKSHOP/Name: workshop/Name.json, its origin and rest kept in its history while that history is the file's), a
 // .json path, or the clip's JSON. A file or JSON clip is checked with @m3a/core's validator and takes its rest from a
-// set's manifest. A refusal names the closest id, or the game.json line that opts in to a tier. And a recipe resolver
+// set's manifest. A refusal names the closest id, or the game.json line that opts in to a tier; an id no set has that
+// names the clip recipe.compile made here, or the manual's recipe, graph or script, is said to. And a recipe resolver
 // over the library and the workshop, with the bounds on a recipe (its running length, steps, samples, the samples its
 // clip's keys are fitted to, and the list points its steps read at each sample) that compiling it needs.
 import { format, recipe, validate, validation, type Clip, type Rest } from "@m3a/core";
-import { LibraryError, tierOf, type SourceAbout, type Tier } from "@m3a/library";
+import { LibraryError, packHint, tierOf, type SourceAbout, type Tier } from "@m3a/library";
 import { ToolError, type LibraryAccess, type ToolContext } from "../registry/registry.ts";
 import { closest, quote } from "../registry/schema.ts";
-import { absolute, arg, count, oneLine } from "./common.ts";
+import { absolute, arg, call, count, oneLine } from "./common.ts";
+import { sample, SAMPLES, scriptFor } from "./samples.ts";
 import { readTarget, WORKSHOP, workshopName } from "./workshop.ts";
 
 /** Where a clip's rest comes from: the set and key (the clip's restSrc) of a manifest's source, with that source. */
@@ -135,7 +137,12 @@ export async function readClip(ctx: ToolContext, ref: string): Promise<ClipData>
   }
   if (given.startsWith("{")) return fromText(lib, given, "text", null, null);
   if (/\.json$/i.test(given)) return fromText(lib, await ctx.read(given), "file", given, null);
-  return fromLibrary(lib, given);
+  try {
+    return fromLibrary(lib, given);
+  } catch (err) {
+    // an id no set has may name what the working directory or the manual holds: said, before the closest clip
+    throw (err instanceof ToolError && (err.code === "E_NO_SET" || err.code === "E_NO_CLIP") && (await namedElsewhere(ctx, given))) || err;
+  }
 }
 
 /** A clip from its text: parsed and checked with core's validator (read mode), its rest from its history (`kept`) or a
@@ -191,9 +198,18 @@ export function suggestId(lib: LibraryAccess, id: string): string | undefined {
   return begins ?? pool.find((x) => nameOf(x) === near);
 }
 
-/** A library refusal as a tool's: an unknown clip or set (usage, naming the closest visible id), a tier the game hasn't
- *  opted in to (usage, naming the line to add to game.json), or a tampered file (an error). */
+/** A set an opt-in pack holds that this install lacks (`Library#missingPack`), said alike by every tool: that pack named,
+ *  as `packHint` adds it, and the opt-in too when the game's `tiers` leave the set's tier out (`instead`: what else the
+ *  caller may do then). */
+export const lacked = (set: string, tier: Tier, tiers: readonly Tier[], instead: string): string =>
+  `${set} is a ${tier} set this install lacks${tiers.includes(tier) ? "" : `, and this game opts into ${tiers.join(", ")}: opt in and add its pack, or ${instead}`}; ${packHint(tier)}`;
+
+/** A library refusal as a tool's: an unknown clip or set (usage, naming the closest visible id, or the pack that holds a
+ *  set this install lacks: lacked), a tier the game hasn't opted in to (usage, naming the line to add to game.json), or
+ *  a tampered file (an error). */
 export function refusal(err: LibraryError, id: string, lib?: LibraryAccess): ToolError {
+  const set = id.split("/")[0]!, apart = lib && id.includes("/") && (err.code === "E_NO_SET" || err.code === "E_NO_CLIP") ? lib.library.missingPack(set) : null;
+  if (apart) return new ToolError("E_NO_SET", lacked(set, apart, lib!.tiers, "use a clip from those tiers"), true);
   const said = err.message.replace(/^library: /, ""), near = lib && err.code !== "E_TIER" && err.code !== "E_TAMPERED" ? suggestId(lib, id) : undefined;
   const hint = near ? `; did you mean ${quote(near)}?` : "";
   if (err.code === "E_TAMPERED") return new ToolError(err.code, said);
@@ -204,6 +220,46 @@ export function refusal(err: LibraryError, id: string, lib?: LibraryAccess): Too
   if (!id.includes("/")) return new ToolError("E_NO_CLIP", `${quote(id)} is no clip id: give SET/Name (search finds them), a .json path or the clip's JSON${hint}`, true);
   if (/names rest/.test(said)) return new ToolError("E_REST", said);
   return new ToolError(err.code, `no ${err.code === "E_NO_SET" ? `set ${quote(id.split("/")[0])}` : `clip ${quote(id)}`}${hint}`, true);
+}
+
+/** The file recipe.compile writes a recipe's clip of id `id` to: check-output/recipe.compile/<Name>.clip.json. */
+export const compiledPath = (id: string): string => `check-output/recipe.compile/${id.split("/")[1]}.clip.json`;
+
+/** The file recipe.compile wrote for clip id `id` (compiledPath), when the working directory holds it with that id: a
+ *  recipe of that id compiled here. Null otherwise, and on a surface that reads no files. */
+export async function compiledClip(ctx: ToolContext, id: string): Promise<string | null> {
+  if (!id.split("/")[1]) return null;
+  const path = compiledPath(id), text = await ctx.tryRead(path).catch(() => null);
+  try {
+    return text !== null && (JSON.parse(text) as { id?: unknown }).id === id ? path : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The manual's script of `id` or the one that runs its graph `id` (samples.ts), and that graph: [graph, script]. */
+function manualRun(id: string): [string, string | undefined] | undefined {
+  const script = sample("script", id), graph = script !== undefined ? (JSON.parse(script) as { graph: string }).graph : sample("graph", id) !== undefined ? id : undefined;
+  return graph === undefined ? undefined : [graph, script !== undefined ? id : scriptFor(graph)];
+}
+
+/**
+ * What a library id no set has names, when the working directory or the manual says (the tester's `describe
+ * KNIGHT/Slash_Hit`, answered with an unrelated clip): the clip recipe.compile made of that id here (compiledClip: the
+ * file to give in its place); or the manual's recipe, graph or script of that id (samples.ts), no clip, with the call
+ * that compiles the recipe, or the one that runs the graph on its script, the recipes it plays compiled first (each
+ * as the manual's complete example does). Undefined when neither does.
+ */
+async function namedElsewhere(ctx: ToolContext, id: string): Promise<ToolError | undefined> {
+  const compiled = await compiledClip(ctx, id), not = (what: string, next: string) => new ToolError("E_NO_CLIP", `${quote(id)} is the manual's ${what}, not a clip`, true, { next });
+  if (compiled !== null) return new ToolError("E_NO_CLIP", `no library clip ${quote(id)}: ${compiled} is the clip recipe.compile made of that id here`, true, { next: `give ${compiled} in its place` });
+  if (sample("recipe", id) !== undefined) return not("recipe", `${call("recipe.compile", [id])} compiles it into ${compiledPath(id)}, the clip file to give in its place`);
+  const run = manualRun(id);
+  if (!run) return undefined;
+  const [graph, script] = run, plays = Object.keys(SAMPLES.recipe).filter((r) => SAMPLES.graph[graph]!.includes(JSON.stringify(r)));
+  const made = await Promise.all(plays.map(async (r) => ({ r, file: await compiledClip(ctx, r) }))), first = made.filter((m) => m.file === null).map((m) => call("recipe.compile", [m.r]));
+  const sim = call("graph.sim", [graph], { script, clips: made.length ? made.map((m) => m.file ?? compiledPath(m.r)) : undefined });
+  return not(graph === id ? "graph" : "script, game input over time", `${first.length ? `${first.join(", ")} compiles the clip it plays; then ` : ""}${sim} runs it`);
 }
 
 /** The most steps a recipe (or an edit's chain) compiles in one call. */

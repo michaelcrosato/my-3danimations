@@ -46,7 +46,7 @@ export function validateClip(data: unknown, opts: ValidateOptions = {}): Result 
   const need = (name: string, type: "string" | "number" | "boolean" | "array" | "object") => {
     const v = data[name];
     if (v === undefined) {
-      f.add("M2-E003", at({ field: name }), `"${name}" is missing`, `add "${name}" (spec/MOTION.md §4)`);
+      f.add("M2-E003", at({ field: name }), `"${name}" is missing`, `add "${name}", or make the clip with recipe.compile, edit or import, which write every field`);
       return false;
     }
     const ok = type === "array" ? Array.isArray(v) : type === "object" ? isObj(v) : typeof v === type;
@@ -68,7 +68,7 @@ export function validateClip(data: unknown, opts: ValidateOptions = {}): Result 
   if (need("fps", "number") && !((data.fps as number) > 0 && Number.isFinite(data.fps))) f.add("M2-E014", at({ field: "fps" }), `fps ${data.fps} must be above 0`);
   if (need("tags", "array") && !(data.tags as unknown[]).every((t) => typeof t === "string")) f.add("M2-E004", at({ field: "tags" }), "tags are strings");
   need("desc", "string");
-  if (need("skeleton", "string") && data.skeleton !== "humanoid") f.add("M2-E016", at({ field: "skeleton" }), `skeleton ${JSON.stringify(data.skeleton)} is not "humanoid"`, "2.0 knows the humanoid body plan only (spec/SKELETON.md)");
+  if (need("skeleton", "string") && data.skeleton !== "humanoid") f.add("M2-E016", at({ field: "skeleton" }), `skeleton ${JSON.stringify(data.skeleton)} is not "humanoid"`, "2.0 knows the humanoid body plan only: write \"skeleton\": \"humanoid\"");
   if (need("restSrc", "string") && !(data.restSrc as string)) f.add("M2-E017", at({ field: "restSrc" }), "restSrc is empty", "name the set's sources entry whose shares the keys decode with");
   if (data.requires !== undefined) {
     if (!Array.isArray(data.requires) || !data.requires.every((r) => typeof r === "string")) f.add("M2-E004", at({ field: "requires" }), "requires is a list of field names");
@@ -77,7 +77,7 @@ export function validateClip(data: unknown, opts: ValidateOptions = {}): Result 
   provenance(f, at, data.provenance, lint);
   quality(f, at, data.quality);
   if (data.review !== undefined) review(f, at, data.review);
-  if (data.facts !== undefined && (!isObj(data.facts) || typeof data.facts.by !== "string")) f.add("M2-E004", at({ field: "facts" }), "facts is an object with \"by\": the tool that measured them", "facts are written by tools (spec/MOTION.md §7.3)");
+  if (data.facts !== undefined && (!isObj(data.facts) || typeof data.facts.by !== "string")) f.add("M2-E004", at({ field: "facts" }), "facts is an object with \"by\": the tool that measured them", "facts are written by the tools that measure them: leave them out");
   else if (isObj(data.facts) && data.facts.reading !== undefined) reading(f, at, data.facts.reading, data.contacts, lint);
   if (lint) for (const k of Object.keys(data)) if (!(CLIP_FIELDS as readonly string[]).includes(k)) f.add("M2-W001", at({ field: k }), `unknown field "${k}"`, nearest(k, CLIP_FIELDS) ? `did you mean "${nearest(k, CLIP_FIELDS)}"?` : "readers ignore it; remove it or propose it for the next minor version");
 
@@ -176,7 +176,7 @@ export function validateClip(data: unknown, opts: ValidateOptions = {}): Result 
 }
 
 function provenance(f: Findings, at: (w?: Where) => Where, p: unknown, lint: boolean): void {
-  if (p === undefined) return void f.add("M2-E003", at({ field: "provenance" }), "\"provenance\" is missing", "every clip says where it came from (spec/MOTION.md §7.4)");
+  if (p === undefined) return void f.add("M2-E003", at({ field: "provenance" }), "\"provenance\" is missing", "every clip says where it came from: its src, method, license, ai and producer");
   if (!isObj(p)) return void f.add("M2-E004", at({ field: "provenance" }), "provenance is an object");
   for (const k of ["src", "method", "license", "ai"]) if (typeof p[k] !== "string" || !p[k]) f.add(p[k] === undefined ? "M2-E003" : "M2-E004", at({ field: `provenance.${k}` }), `provenance.${k} is ${p[k] === undefined ? "missing" : "not a word"}`);
   if (!isObj(p.producer) || typeof p.producer.tool !== "string" || typeof p.producer.version !== "string") f.add(p.producer === undefined ? "M2-E003" : "M2-E004", at({ field: "provenance.producer" }), "provenance.producer is { tool, version }", "name the tool and version that wrote the clip");
@@ -254,7 +254,7 @@ function quality(f: Findings, at: (w?: Where) => Where, q: unknown): void {
   if (q === undefined) return void f.add("M2-E003", at({ field: "quality" }), "\"quality\" is missing", "every clip carries its fit and QA verdict");
   if (!isObj(q)) return void f.add("M2-E004", at({ field: "quality" }), "quality is an object");
   const fit = q.fit;
-  if (!Array.isArray(fit) || fit.length !== 2 || !fit.every((x) => Number.isInteger(x) && (x as number) >= 0)) f.add(fit === undefined ? "M2-E003" : "M2-E004", at({ field: "quality.fit" }), "quality.fit is [mean, worst], whole millimetres", "measure it against the source frames the clip was fitted from; [0, 0] only when there were none (spec/MOTION.md §7.5)");
+  if (!Array.isArray(fit) || fit.length !== 2 || !fit.every((x) => Number.isInteger(x) && (x as number) >= 0)) f.add(fit === undefined ? "M2-E003" : "M2-E004", at({ field: "quality.fit" }), "quality.fit is [mean, worst], whole millimetres", "measure it against the source frames the clip was fitted from; [0, 0] only when there were none");
   if (!(QA_VERDICTS as readonly unknown[]).includes(q.qa)) f.add(q.qa === undefined ? "M2-E003" : "M2-E016", at({ field: "quality.qa" }), `qa ${JSON.stringify(q.qa)} is not one of ${QA_VERDICTS.join(", ")}`);
   if (typeof q.qaVersion !== "string") f.add(q.qaVersion === undefined ? "M2-E003" : "M2-E004", at({ field: "quality.qaVersion" }), "quality.qaVersion is a string");
   if (q.qa === "baselined" && !(typeof q.baseline === "string" && q.baseline.trim())) f.add("M2-E003", at({ field: "quality.baseline" }), "a baselined clip gives its reason", "add quality.baseline: why the warnings are accepted");
@@ -272,7 +272,7 @@ function review(f: Findings, at: (w?: Where) => Where, r: unknown): void {
 // it misstates them. A name this reader doesn't know is a later implementation's, so only lint flags it.
 function reading(f: Findings, at: (w?: Where) => Where, r: unknown, c: unknown, lint: boolean): void {
   if (typeof r !== "string") return void f.add("M2-E004", at({ field: "facts.reading" }), "facts.reading is the name of a contact reading");
-  if (!isObj(c) || c.by !== "labelled") f.add("M2-E016", at({ field: "facts.reading" }), `facts.reading "${r}" names the reading of labelled contacts, and contacts.by is ${JSON.stringify(isObj(c) ? c.by : undefined)}`, "a reading's contacts are labelled (spec/MOTION.md §7.1); remove facts.reading, or write the reading's contacts");
+  if (!isObj(c) || c.by !== "labelled") f.add("M2-E016", at({ field: "facts.reading" }), `facts.reading "${r}" names the reading of labelled contacts, and contacts.by is ${JSON.stringify(isObj(c) ? c.by : undefined)}`, "a reading's contacts are labelled; remove facts.reading, or write the reading's contacts");
   else if (lint && !(CONTACT_READINGS as readonly string[]).includes(r)) f.add("M2-W007", at({ field: "facts.reading" }), `facts.reading "${r}" is not one of this reader's readings`, nearest(r, CONTACT_READINGS) ? `did you mean "${nearest(r, CONTACT_READINGS)}"?` : `readings are ${CONTACT_READINGS.join(", ")}`);
 }
 

@@ -20,7 +20,8 @@
 // the same way (./recorded.ts), which the headless form's record must equal; on m3a.js its m3a calls run through
 // m3a.js's own cli, given the files the example has and its program wrote (./example.ts `callsOnSingle`). The example
 // runs as written, given its named files alone. Nothing is published (O2); the report ends with the install a game
-// pastes (the default packs' tarballs by absolute path, three, the skill's copy line, the opt-in packs named).
+// pastes (the default packs' tarballs by absolute path, three, the skill's copy line, the MCP server's, the opt-in packs
+// named).
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -31,7 +32,7 @@ import { checkVerdicts } from "../qa/library.ts";
 import { qa, type LibraryClip } from "../qa/qa.ts";
 import { finish, fmtMs, parseArgs, ROOT, usage, type Report, type Step } from "../run/cli.ts";
 import { check as versionCheck } from "../version.ts";
-import { BENCH_WORDS, build, installLine, OUT, REPOSITORY, SKILL_LINE, TOOLS_FILES, type Packed } from "./build.ts";
+import { BENCH_WORDS, build, installLine, MCP_LINE, OUT, REPOSITORY, SKILL_LINE, TOOLS_FILES, type Packed } from "./build.ts";
 import { callsOnSingle, completeExample, forSingle, headlessForm, PLAYED, RECORDED, recordedForm, sameRun, SECTION, STANDINS, type Example, type SingleCli } from "./example.ts";
 import { mcpTools } from "./mcp.ts";
 import { buildSingle, bundleData, readManifest } from "./single.ts";
@@ -66,15 +67,16 @@ function filesIn(dir: string, skip: readonly string[]): Record<string, Uint8Arra
 }
 
 /** The report's next step once the packs are built: in a game project, the one `npm install` of the default packs by
- *  absolute path with three at @m3a/three's peer, and the skill's copy line, each on a line of its own, ready to paste;
- *  then the opt-in packs that install takes, m3a.js, and (unchecked) the check. */
+ *  absolute path with three at @m3a/three's peer, the skill's copy line and the MCP server's, each on a line of its own,
+ *  ready to paste; then the opt-in packs that install takes, m3a.js, and (unchecked) the check. */
 function installNext(packs: Readonly<Record<string, Packed>>, checked: boolean): string {
   const three = (JSON.parse(readFileSync(join(ROOT, "packages/three/package.json"), "utf8")) as { peerDependencies: { three: string } }).peerDependencies.three;
   const { install, optIn } = installLine(packs, three);
   return [
-    "in a game project (Node 24.2 or later), install the packs, then give its agent m3a's skill:",
+    "in a game project (Node 24.2 or later), install the packs, then give its agent m3a's skill and MCP server:",
     install,
     SKILL_LINE,
+    MCP_LINE,
     `opt in to the cc-by or cmu clips by adding ${optIn.join(" or ")} to that install (and their tier to game.json's "tiers"); one file without installing: ${join(OUT, "single/m3a.js")}; ${checked ? "nothing is published here (publish.yml publishes, D130)" : "npm run pack -- --check proves them"}`,
   ].join("\n");
 }

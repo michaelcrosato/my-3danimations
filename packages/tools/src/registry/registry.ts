@@ -1,11 +1,13 @@
 // The tool registry (PLAN.md §5.6, WP-7.1): `defineTool` checks one definition and a Registry calls it the same way for
 // every surface (the TypeScript API, the m3a CLI, the MCP server, the console handle): arguments checked against the
-// schema, edits' if_revision and request_id, images recorded with their size and token cost, one Reply. Platform-neutral:
-// what a platform supplies (files read and written, the library, images) comes in as a Host; the Node entry has one.
+// schema, edits' if_revision and request_id, images recorded with their size and token cost, one Reply, the calls it
+// names written in the form of the surface it goes to (./command.ts). Platform-neutral: what a platform supplies (files
+// read and written, the library, images) comes in as a Host; the Node entry has one.
 import type { Library, LibrarySource, Tier } from "@m3a/library";
 import type { Image } from "@m3a/sensors";
 import type { ReviewHost } from "../intake/review.ts";
 import type { IntakeStore } from "../intake/types.ts";
+import { akaOf, inForm, type Form } from "./command.ts";
 import { REPLY_ID, imageTokens, type ImageRef, type Reply, type Status } from "./reply.ts";
 import { check, closed, didYouMean, quote, type Schema } from "./schema.ts";
 
@@ -64,6 +66,10 @@ export interface ToolContext {
   /** The intake store as the contributor this surface submits as (WP-9.1a, `library`), and the clock its days are
    *  counted by; once per call. */
   contributor(): { store: IntakeStore; today(): string };
+  /** Whether the call asked for every detail (`verbose`, which never reaches `run` as an argument): the text keeps
+   *  every line then, and a tool whose capped list no file keeps (graph.sim's findings: its trace holds the states and
+   *  hits, not the sensors' read) gives that list whole, in its data too. */
+  verbose: boolean;
 }
 
 /** What a platform supplies, each part optional: files read (as text or bytes), written and removed (ToolContext says
@@ -211,11 +217,9 @@ export interface Description {
   edit: boolean;
 }
 
-/** The parameter `name` stands for on `t` when it is no parameter but another command's name for one (`aka`), else
- *  undefined. */
-export function akaOf(t: ToolDef, name: string): string | undefined {
-  return t.aka && Object.hasOwn(t.aka, name) && !Object.hasOwn(t.params.properties ?? {}, name) ? t.aka[name] : undefined;
-}
+/** The parameter a name stands for on a tool when it is another command's name for one (command.ts, beside the
+ *  grammar that reads it). */
+export { akaOf } from "./command.ts";
 
 /** A tool's description. */
 export function describeTool(t: Tool): Description {
@@ -269,10 +273,12 @@ export function usage(tool: string, code: string, message: string, next: string)
   return reply(tool, "usage", { verdict: `${tool}: usage error: ${message}`, next }, [], { code, message });
 }
 
-/** How a surface calls: its platform's host, and a map that receives each image's PNG bytes (MCP sends them). */
+/** How a surface calls: its platform's host, a map that receives each image's PNG bytes (MCP sends them), and the
+ *  form the reply writes the calls it names in (command.ts: the CLI's, MCP's, or the API's, the default). */
 export interface CallOptions {
   host?: Host;
   pngs?: Map<string, Uint8Array>;
+  form?: Form;
 }
 
 /** A set of tools, called the same way by every surface. */
@@ -299,22 +305,34 @@ export class Registry {
     return this.#tools.get(name) ?? this.#tools.get(name.replace(/_/g, "."));
   }
 
-  /** A usage reply for a name that is no tool, naming the closest. */
+  /** A usage reply for a name that is no tool, naming the closest; in the CLI's form (inForm writes it in another). */
   unknown(name: string): Reply {
-    return usage("m3a", "E_TOOL", `no tool ${quote(name)}${didYouMean(name, [...this.#tools.keys()])}`, `m3a help lists the ${this.#tools.size} tools`);
+    return usage("m3a", "E_TOOL", `no tool ${quote(name)}${didYouMean(name, [...this.#tools.keys()])}`, `\`help\` lists the ${this.#tools.size} tools`);
   }
 
-  /** Calls a tool and replies; a wrong call replies with status usage and a failing tool with status error, never a throw. */
+  /** A reply with the calls it names written in `form` (command.ts inForm): the reply itself in the CLI's form, the one
+   *  the tools write. */
+  inForm(r: Reply, form: Form): Reply {
+    return inForm(r, form, (n) => this.get(n));
+  }
+
+  /** Calls a tool and replies, the calls the reply names written in `opts.form` (the API's by default); a wrong call
+   *  replies with status usage and a failing tool with status error, never a throw. */
   async call(name: string, args: unknown = {}, opts: CallOptions = {}): Promise<Reply> {
+    return this.inForm(await this.#reply(name, args, opts), opts.form ?? "api");
+  }
+
+  /** A call's reply in the CLI's form: the one an edit's request_id keeps, as a retry may come through another surface. */
+  async #reply(name: string, args: unknown, opts: CallOptions): Promise<Reply> {
     const tool = this.get(name);
     if (!tool) return this.unknown(name);
-    const fixArgs = `${tool.name}'s schema lists its arguments and examples (m3a help ${tool.name})`;
+    const fixArgs = `\`help ${tool.name}\` lists its arguments and examples`;
     // another command's name for a parameter (npm run sim's input) told the tool's own before any other check
     const aka = args && typeof args === "object" && !Array.isArray(args) ? Object.keys(args).find((k) => akaOf(tool, k)) : undefined;
     if (aka) return usage(tool.name, "E_ARGS", `unknown argument ${quote(aka)}; did you mean ${quote(akaOf(tool, aka))}? (${tool.name} calls it ${akaOf(tool, aka)}; takes ${Object.keys(tool.schema.properties ?? {}).join(", ")})`, fixArgs);
     const problem = check(args, tool.schema);
     if (problem) return usage(tool.name, "E_ARGS", problem, fixArgs);
-    const a: Record<string, unknown> = { ...(args as Record<string, unknown>) };
+    const a: Record<string, unknown> = { ...(args as Record<string, unknown>) }, verbose = a.verbose === true;
     delete a.verbose;
     for (const [k, s] of Object.entries(tool.schema.properties ?? {})) if ((!Object.hasOwn(a, k) || a[k] === undefined) && s.default !== undefined) a[k] = structuredClone(s.default);
     const images: ImageRef[] = [], host = opts.host ?? {}, libs = new Map<string, LibraryAccess>();
@@ -356,6 +374,7 @@ export class Registry {
         if (!host.contributor) throw lacks("keeps no contributor's intake store");
         return (contributor ??= host.contributor());
       },
+      verbose,
     };
     let key: string | undefined, sent: string | undefined;
     // the call's library warnings (a deprecated id), first among the lines so the 20-line cut keeps them

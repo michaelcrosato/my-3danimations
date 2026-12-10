@@ -1,64 +1,80 @@
-# Handoff: every phase built; the follow-ups after G10 built (F.1 to F.28); F.28 merged (#40), O8 deployed (D157)
+# Handoff: every phase built; the follow-ups after G10 built (F.1 to F.32); O8 deployed (D157); a tester's report fixed
 
 Phase 7 merged before its gate (michaelcrosato/my-3danimations#13, D103); G7 passed on run 2 on
 michaelcrosato/my-3danimations#14 (D107); Phase 8 merged on michaelcrosato/my-3danimations#15 (G8's commands, D111);
 Phase 9 on michaelcrosato/my-3danimations#16 (G9's commands passed on run 2, D115); Phase 10 on
 michaelcrosato/my-3danimations#17 (G10's commands passed on run 1, D117). After it, an audit (D118, D119) on
-michaelcrosato/my-3danimations#18, then the five follow-ups that need nothing from the owner, WP-F.1 to F.5 (PLAN.md
-§10 "After G10", D121 to D125), on michaelcrosato/my-3danimations#20, three more, WP-F.6 to F.8 (D126 to D128),
-on michaelcrosato/my-3danimations#21, and WP-F.9 (D129) on michaelcrosato/my-3danimations#22. Then D131 and the
-records (michaelcrosato/my-3danimations#23, #24), WP-F.11 (D132, #25), G8's pass (D133, #26), and the owner's asks
-after it: WP-F.12 (D134, #27), F.13 (D135, #28) and F.14 (D136, michaelcrosato/my-3danimations#29, merged as b66f248),
-then the records after it (#30, 8c88b42, main's head). On 2026-10-24 a session checked the environment (everything
-the work needs is here, and the Supabase connector is now connected), corrected the records and wrote the next goal
-below (D137), merged as michaelcrosato/my-3danimations#31 (801f067). On 2026-10-27 the owner started it: items 1 and 2
-(D138) and WP-F.15 to F.18 (D139 to D142) on michaelcrosato/my-3danimations#32, then F.19 to F.21 (D143 to D146) on
-#33 and the records (#34, #35). The same day a session on the owner's own box (not a cloud container, D147) checked it
-and wrote the goal below; the owner started it: WP-F.22 (npm 12's pack) on michaelcrosato/my-3danimations#36 and
-F.15's third round (CI's T1 as two jobs, D148) on michaelcrosato/my-3danimations#37. On 2026-12-08 a cloud session
-readied it for testers (WP-F.23 to F.27, D150 to D155, 0.65.0), merged as michaelcrosato/my-3danimations#39, and
-then, at the owner's word that everything is on Cloudflare now, moved the hosted intake from Supabase to a Cloudflare
-Worker and D1 (WP-F.28, D156, 0.66.0) on the branch `claude/wonderful-sagan-zsfxgc`, and fixed the 21 findings an
-adversarial review of it confirmed (pairing codes, a stateless sign-in start, paging, deciding from a terminal), then
-the 60 that four rounds re-running each fix found (keys' shape, checking which key a code added, pages sized in bytes
-on named indexes, the checker's races and refusals, the hosted client's answers, the deploy guard's JSONC), merged as
-michaelcrosato/my-3danimations#40; on 2026-12-09 O8 was deployed on 52in1's Cloudflare account (D157, 0.66.1). This
-file is what the next session needs; the section just below is where it starts.
+michaelcrosato/my-3danimations#18, then the five follow-ups that need nothing from the owner, WP-F.1 to F.5 (PLAN.md §10
+"After G10", D121 to D125), on michaelcrosato/my-3danimations#20, three more, WP-F.6 to F.8 (D126 to D128), on
+michaelcrosato/my-3danimations#21, and WP-F.9 (D129) on michaelcrosato/my-3danimations#22. Then D131 and the records
+(michaelcrosato/my-3danimations#23, #24), WP-F.11 (D132, #25), G8's pass (D133, #26), and the owner's asks after it:
+WP-F.12 (D134, #27), F.13 (D135, #28) and F.14 (D136, michaelcrosato/my-3danimations#29, merged as b66f248), then the
+records after it (#30, 8c88b42, main's head). On 2026-10-24 a session checked the environment (everything the work needs
+is here, and the Supabase connector is now connected), corrected the records and wrote the next goal below (D137),
+merged as michaelcrosato/my-3danimations#31 (801f067). On 2026-10-27 the owner started it: items 1 and 2 (D138) and
+WP-F.15 to F.18 (D139 to D142) on michaelcrosato/my-3danimations#32, then F.19 to F.21 (D143 to D146) on #33 and the
+records (#34, #35). The same day a session on the owner's own box (not a cloud container, D147) checked it and wrote the
+goal below; the owner started it: WP-F.22 (npm 12's pack) on michaelcrosato/my-3danimations#36 and F.15's third round
+(CI's T1 as two jobs, D148) on michaelcrosato/my-3danimations#37. On 2026-12-08 a cloud session readied it for testers
+(WP-F.23 to F.27, D150 to D155, 0.65.0), merged as michaelcrosato/my-3danimations#39, and then, at the owner's word that
+everything is on Cloudflare now, moved the hosted intake from Supabase to a Cloudflare Worker and D1 (WP-F.28, D156,
+0.66.0) on the branch `claude/wonderful-sagan-zsfxgc`, and fixed the 21 findings an adversarial review of it confirmed
+(pairing codes, a stateless sign-in start, paging, deciding from a terminal), then the 60 that four rounds re-running
+each fix found (keys' shape, checking which key a code added, pages sized in bytes on named indexes, the checker's races
+and refusals, the hosted client's answers, the deploy guard's JSONC), merged as michaelcrosato/my-3danimations#40; on
+2026-12-09 a session on the owner's box deployed O8 on 52in1's Cloudflare account (D157, 0.66.1,
+michaelcrosato/my-3danimations#41), moved the development tooling to its patched versions (D158, 0.66.2, #42) and fixed
+the tester's report (WP-F.29 to F.32, D159 to D170, 0.66.3, #43). This file is what the next session needs; the section
+just below is where it starts.
 
-## The next session (2026-12-09): after O8's deploy, the Dependabot alerts and the tester's report
+## The next session (after 2026-12-09): a second tester round, the run loops, and the owner's asks
 
-O8 is deployed (D157, 0.66.1, from the branch `claude/o8-intake-on-cloudflare`): the Worker `m3a-intake` at
-https://m3a-intake.michael-crosato.workers.dev on 52in1's Cloudflare account, D1 `m3a-intake` with migration 0001,
-its three secrets, the Actions secrets `M3A_INTAKE_URL` and `M3A_INTAKE_CHECKER_TOKEN`; sign-in through the GitHub
-App `m3a-intake`, made by `tools/intake/github-app.ts` (its client secret piped from GitHub's API into wrangler); the
-check that leaves no rows passed; the owner signed in on the contributor page and paired a key. The owner delegated
-the technical calls to the session ("going forward, you need to make the decisions") and handles no secret: a
-session may, kept out of chat and out of every file but the owner's `~/.config/m3a/`.
+The owner's goal of 2026-12-09 is done: O8 deployed (D157, 0.66.1, #41), the development tooling's Dependabot alerts
+closed (D158, 0.66.2, #42), each defect of the tester's report in the tools, the MCP replies and m3a.js fixed with a
+test (WP-F.29 to F.32, D159 to D170, 0.66.3, #43), and these records rewritten. The owner delegated the technical calls
+to the session ("going forward, you need to make the decisions") and handles no secret: a session may, kept out of
+chat and out of every file but the owner's `~/.config/m3a/`.
 
+- **O8, deployed** (D157, from `claude/o8-intake-on-cloudflare`): the Worker `m3a-intake` at
+  https://m3a-intake.michael-crosato.workers.dev on 52in1's Cloudflare account, D1 `m3a-intake` with migration 0001,
+  its three secrets; the Actions secrets `M3A_INTAKE_URL` and `M3A_INTAKE_CHECKER_TOKEN`; sign-in through the GitHub
+  App `m3a-intake`, made by `tools/intake/github-app.ts` (its client secret piped from GitHub's API into wrangler); the
+  check that leaves no rows passed; the owner signed in on the contributor page and paired a key.
 - **On the owner's box** (`~/.config/m3a/`, mode 600, never printed): `intake.env` holds `M3A_INTAKE_URL`,
   `M3A_INTAKE_CHECKER_TOKEN`, `M3A_INTAKE_OWNER_TOKEN` and the owner's agent's `M3A_CONTRIBUTOR_KEY` (load it with
   `set -a; . ~/.config/m3a/intake.env; set +a`); `github-app.env` holds the app's client secret.
-- **Next, in order** (the owner's goal of 2026-12-09): the Dependabot alerts are done (D158, 0.66.2: five packages to
-  their patched versions, minimatch by an override; `npm audit` 0); next the tester's report ("Follow-ups recorded"
-  below, D154's final check), each defect fixed with a test as a WP; then the records.
 - **Deploys** stay by hand from the owner's box (`npx --yes wrangler@4.151.2 deploy --config
   services/intake/wrangler.jsonc`, with `npm_config_ignore_scripts=true WRANGLER_SEND_METRICS=false`): no Cloudflare
   API token in Actions, since the account also holds 52in1's production (D157).
+- **Next, in order:**
+  1. A second tester round on 0.66.3 (`docs/TESTING.md`): the first round's report is fixed (F.29 to F.32); what a
+     tester finds next comes back as issues.
+  2. The CC0 travelling run loops ("Follow-ups recorded" below): a WP for `tools/import/import.ts` to start such a loop
+     at its quietest in-flight frame, regenerating MESH2MOTION's loops and their records; the two `core` Quaternius
+     clips wait for D63's re-import, and a foot's heading pointing straight down is a format change, a decision first.
+  3. What F.30 and F.31 left (the same list): refusals that name a CLI flag in prose, and the lock's note.
+- **The owner's, as asks** (none is a session's work): D129's three calls; D122's contacts; D67's census; K5 and key
+  fit; the review batch (D146); npm and the release (O2); the Supabase project `m3a-intake` (delete that project alone,
+  never the integration, which also holds `bmbptv-records`); the repository's homepage (the dead Vercel site),
+  description and topics; G9's contract run (a staging Worker and three accounts' keys); the GitHub OAuth app made
+  first for the intake, unused since the GitHub App (delete it or keep it); linking the intake to 52in1's accounts,
+  which the owner put off until m3a is tested ("lets keep it separate ... for now").
 - **Done outside the repository (2026-12-09):** the repository's 239 Vercel deployment records (vercel[bot]'s) and its
-  `Preview` and `Production` environments (no secrets, no variables) deleted, at the owner's word. The owner's still:
-  the Supabase project `m3a-intake`, which no connector here reaches (the Supabase connector's one organization has no
-  projects, the Vercel connector's team no projects and no integrations): delete that project alone, never the
-  integration, which also holds `bmbptv-records`; the repository's homepage (the dead Vercel site), description and
-  topics.
+  `Preview` and `Production` environments (no secrets, no variables) deleted, at the owner's word.
 - **Learned here:** on the owner's box T2 runs with
-  `CHROMIUM_PATH=$HOME/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome` (build 1194 isn't there), and
-  `three.e2e.ts:169` fails there as in the cloud container while CI's T2 passes it: the local browser's, not three's.
-  Git has no identity there: commit as `Claude <noreply@anthropic.com>`, per commit. workerd outlives `npx`'s kill and
-  keeps answering on port 8787 over a deleted database (`E_STORE` on every route): stop it (`pkill -f workerd`) before
-  the next run. The pinned wrangler and the compatibility date move together (a test holds both). Never run
-  Playwright against 52in1.com; leave no branch, stash or pull request in 52in1's repository.
-  Cloudflare's API can answer a secret's PUT with a 500 (code 10013): it took it 20 s later. Making a GitHub App asks
-  for GitHub's sudo mode (the owner's GitHub Mobile or passkey): the one step of it a session can't do.
+  `CHROMIUM_PATH=$HOME/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome` (build 1194 isn't there).
+  Its SwiftShader is flaky, more so after a restart ("Follow-ups recorded" says how): `three.e2e.ts:169` failed
+  there and then passed, and `capture.e2e.ts` fails, in the whole run or alone. CI's T2 passes both and decides; T2's
+  steps after Playwright run there by hand, as `tools/run/e2e.ts` lists them. Git has no identity
+  there: commit as `Claude <noreply@anthropic.com>`, per commit. workerd outlives `npx`'s kill and keeps answering on
+  port 8787 over a deleted database (`E_STORE` on every route): stop it (`pkill -f workerd`) before the next run. The
+  pinned wrangler and the compatibility date move together (a test holds both). Never run Playwright against
+  52in1.com; leave no branch, stash or pull request in 52in1's repository. Cloudflare's API can answer a secret's PUT
+  with a 500 (code 10013): it took it 20 s later. Making a GitHub App asks for GitHub's sudo mode (the owner's GitHub
+  Mobile or passkey): the one step of it a session can't do. A power-down empties the session's scratchpad under
+  `/tmp`: keep drafts under `.cache/` (ignored by git). Lanes in worktrees cut from main and picked onto one branch
+  meet in each other's pinned texts (F.31's test pinned a `next` that F.30 rewrote in the API's form): run T1 after
+  the last pick, not only in each lane.
 
 ## The standing goal (the owner's)
 
@@ -180,22 +196,21 @@ none of their triggers has fired). Add `ultracode` to the goal to run its WPs in
 
 ## Where things stand
 
-- **Version 0.65.0 on main, 0.66.0 on `claude/wonderful-sagan-zsfxgc`.** Every WP through 10.2, F.1 to F.28 is done
-  (F.28 to merge: the next session's section above); G0-G8 passed; G9
-  and G10's command sets passed and each waits on the owner (blocked-owner, its ask on its PR):
+- **Version 0.66.3 on main.** Every WP through 10.2, F.1 to F.32 is done; G0-G8 passed; G9 and G10's command sets
+  passed and each waits on the owner (blocked-owner, its ask on its PR):
   - **G8** (#15): **passed** on 2026-10-22 (D133): the owner's review of G8-run-1's `queue-0.56.0.json` on the
     site's review page, applied with `npx m3a review ingest` (20 decisions, 18 approved, 2 flagged); its notes are
     FEEDBACK-LOG F7, its two task proposals REVIEW-PROPOSALS. It found 74 of 98 STYLE100 idles frozen, Jump_Twist cut
     before its jump and names that mislead an agent: WP-F.12 (D134, the page's guide and each card's "What it should
     show") and WP-F.13 (D135: frozen clips 102 → 17, each fit bounded by the clip's own motion, steady knees, recipes
     keeping the sway, a still check in QA and the intake, Jump_Twist cut again) are done.
-  - **G9** (#16): the contract suite against O8's deployed Worker; an adoption through a merged PR; the owner's
-    approval of 70% of `bench/results/gates/G9-run-2/queue.json`. O8's setup is `services/intake/README.md` (D156):
-    the D1 database and the Worker on the owner's Cloudflare account, the GitHub OAuth app, the Worker's secrets, the
-    Actions secrets `M3A_INTAKE_URL` and `M3A_INTAKE_CHECKER_TOKEN` (intake.yml), `M3A_INTAKE_HOSTED` (ci.yml's
-    `intake-contract`, dispatched with that gate), `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
-    (intake-deploy.yml), and "Allow GitHub Actions to create and approve pull requests". The Supabase project of D138
-    is superseded and was never linked.
+  - **G9** (#16): the contract suite against a staging Worker with three accounts' keys; an adoption through a merged
+    PR; the owner's approval of 70% of `bench/results/gates/G9-run-2/queue.json`. O8 is deployed (D157): the Worker,
+    its D1 database and its secrets on 52in1's Cloudflare account, sign-in through a GitHub App, the Actions secrets
+    `M3A_INTAKE_URL` and `M3A_INTAKE_CHECKER_TOKEN` (intake.yml), and "Allow GitHub Actions to create and approve
+    pull requests" on. Still the owner's for that gate: the staging Worker and the secret `M3A_INTAKE_HOSTED` (ci.yml's
+    `intake-contract`); deploys stay by hand, so `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
+    (intake-deploy.yml) stay unset. The Supabase project of D138 is superseded and was never linked.
   - **G10** (#17): another repository consumes the package or certifies against the vectors, and the owner confirms
     it (O9: proposed in docs/MIGRATING.md and spec/conformance/CERTIFYING.md, never acted on there).
   - **O2 answered (D130): publish now under `@m3a/*`.** The session built `publish.yml` (WP-F.10) and never publishes;
@@ -280,7 +295,7 @@ none of their triggers has fired). Add `ultracode` to the goal to run its WPs in
 
 ## Next, in order
 
-0. **First:** the tester's report (the next session's section above). The ask of
+0. **First:** the next session's section above (a second tester round, the run loops). The ask of
    2026-12-08 (above, D150 to D154): built; testers' reports come back as issues (`docs/TESTING.md`).
    The goal of 2026-10-27 (D147, D148): done on #36 and #37, the owner's asks posted on #37 once.
 1. Whatever the owner sends back: their verdict on Pick_Up_Basket (above), the batch's review file (`npx m3a review
@@ -295,37 +310,42 @@ none of their triggers has fired). Add `ultracode` to the goal to run its WPs in
 
 ## Follow-ups recorded, owned by no WP yet
 
-- D154's open points: the manual is at 7,998 of 8,000 tokens (a line more needs a cut or a decision); the CC BY change
-  note is one constant for every set.
-- D154's final check, left for a call of their own (the tester's report: a three.js knight built from the manual alone):
-  - A browser page has no documented way to get library clips: `openLibrary` is Node's; the tester baked
-    `serialize(playable(clip, rest))` to a JSON file and read it with `parseClip` (hash-identical). A bake command or a
-    fetch-backed source, shown with the complete example.
-  - Every CC0 travelling run loop fails `metrics` (MESH2MOTION/Jog, Run_Female, Sprint; both Quaternius sets'
-    Jog_Fwd_Loop and Sprint_Loop), two of them marked `core`; retarget.apply calls such a clip PASS ("own fail,
-    played fail"); the "jog" loops travel at 5 to 6 m/s.
-  - graph.sim's finding messages are cut short in `data.findings` and under `--verbose` too.
-  - Without the cc-by pack, license.check on a `STYLE100/...` clip says "no clip, did you mean" (not the pack) and
-    prints the "no credit is owed" block under the failure.
-  - `--mapping` takes glTF bone names (`DEF-spine.002`); three's `bind` reports them sanitized (`DEF-spine002`), which
-    the CLI refuses.
-  - Search ranks strafes and turns over walks for "walk", a block over the attack for "sword slash".
-  - MCP replies' `next:` are CLI lines (`m3a help ...`); clip tools (describe, metrics, sheet) answer the manual's
-    recipe id with an unrelated "did you mean"; some `next:` keep a placeholder (`<script>`, `<copy>`); other replies
-    still cite `spec/MOTION.md` and `spec/RECIPE.md`.
-  - `npx --no-install m3a mcp` outside an install fails with npm's E404 for `m3a`, which reads as "not on npm".
-  - `m3a library submit` refuses a clip `m3a fix` saved: its `facts.by` is `m3a-core@0.65.0`, not the gate's `tool@N`
-    (since 26a747b).
+- D154's open points: the manual is at 7,997 of 8,000 tokens (D159; a line more needs a cut or a decision); the CC BY
+  change note is one constant for every set.
+- D154's final check (the tester's report: a three.js knight built from the manual alone): each defect in the tools,
+  the MCP replies and m3a.js fixed with a test, WP-F.29 to F.32 (D159 to D170, #43). What it left:
+  - **The CC0 travelling run loops fail `metrics`** (MESH2MOTION/Jog, Run_Female, Sprint; both Quaternius sets'
+    Jog_Fwd_Loop and Sprint_Loop, two of them `core`): seamVelocity on all seven (toe or knee 3.94 to 7.72 m/s against
+    fail levels of 3.69 to 3.86), twistFlip on five (a foot's heading 164 to 174° with the foot straight down: both
+    Jog_Fwd_Loops and Run_Female; a straight leg's twist 170 to 177°: both Sprint_Loops), jitter on Run_Female (96 mm,
+    fail 87). Not travel against stride (slide 3 to 28 mm, skate 0) nor the import's scale (both rigs, hips 877 and
+    917 mm, cover 5.5 m a cycle): 5 to 6 m/s is the source's bounding loop (0.1 s stance, 0.37 s flight, 2.5 to 2.8 m
+    steps; M2M's copies 1.25 times longer, 4.7 m/s). Each loop is cut on the left heel strike; restarted mid-flight in
+    memory, keys unchanged, seamVelocity drops to 1.25 m/s (M2M Jog, then passing), 2.2 (Q Jog), 3.12 (Run_Female),
+    3.28 (M2M Sprint, a warning) and 4.16 (Q Sprint). The fix: `tools/import/import.ts` starts a travelling loop at
+    its quietest in-flight frame (every key the source's), regenerating MESH2MOTION's loops and records (a phase shift,
+    which a blend by normalized time notices); the two `core` Quaternius clips wait for D63's re-import; a foot's
+    heading straight down is a format change (core's encoder), a decision first. retarget.apply now fails them (D170).
+  - Some refusals still name a CLI flag in prose (`library submit`'s `--by`, import's "`--license X` contradicts",
+    the workshop's `--save_as`), which reads as the CLI's on MCP (D163).
+  - The lock's `about` note, which `npm run library -- lock` writes and every pack's lock carries, cites
+    `spec/MOTION.md` §9.2 (never a reply; D163's test lists it): it can name the repository's URL at the next lock.
+  - A pack made before 0.66.3 has no `elsewhere` in its lock, so its missing sets still read "no set, did you mean"
+    (D166); a clip an older `m3a fix` saved keeps core's version in `facts.by`, and submit refuses it, saying to run
+    fix again (D167).
 - T2 in a cloud container on 2026-12-08 (Chrome for Testing 158.0.8127.88, the pre-installed browser): one test
   fails, `tests/e2e/three.e2e.ts:169` (WebGPURenderer on the WebGPU backend): on SwiftShader's fallback adapter the
   device is destroyed at the first readback ("A valid external Instance reference no longer exists"). It fails the same
   way at main (38c6475) in a worktree, alone and in the whole run; the other 40 pass. CI's own browser is not that one,
   and the test is kept as it is (not skipped): it needs a run on the owner's box or a CI T2 to say whether three or the
   browser moved.
-- T2's Playwright on the owner's box (2026-12-09, D158): `capture.e2e.ts`'s first rig (gen-0) fails in the whole run,
-  at main as on the branch, and passes alone (9 of 9): three's WebGL readback (`_clientWaitAsync`) rejects with no
-  reason when SwiftShader's `clientWaitSync` answers `WAIT_FAILED` under four workers. CI passes it. If it should hold
-  there too: capture could turn a reasonless rejection into a `CaptureError` and read back once more.
+- T2's Playwright on the owner's box (2026-12-09): `capture.e2e.ts` fails there, at main as on a branch: in the morning
+  its first rig (gen-0) in the whole run alone, passing alone (9 of 9, D158); after a restart, 1 to 5 of its 9 rigs
+  alone too, with one worker as with four, at main's code as on #43's branch. Three's WebGL readback
+  (`_clientWaitAsync`) rejects with no reason when SwiftShader's `clientWaitSync` answers `WAIT_FAILED`, so the
+  page's catch reads `.message` of `undefined`. `three.e2e.ts:169` (WebGPU) failed there in the morning and passed
+  after the restart. CI passes both. If capture should hold there too: it could turn a reasonless rejection into a
+  `CaptureError` and read back once more.
 - A T2 hang seen once (2026-10-28, #37's 70a2754, a slow runner: Playwright 331 s): `tests/e2e/review.e2e.ts:553`
   ("one card at a time"), at line 410, waited out its 240 s on `__m3a.frame()`, whose readback (three's
   `readRenderTargetPixelsAsync`) never settled after the held clock resumed. The page and the test were unchanged since
@@ -353,7 +373,7 @@ none of their triggers has fired). Add `ultracode` to the goal to run its WPs in
   under sweeping feet). No reading the planter holds exists; a contact that moves with the foot (a slide the planter
   follows) would be a new kind of contact, the spec's call.
 - Manual: gap 1's page loader (`directory`, `defaultSets`, `new Library(source)`) and the types the consumer lab names
-  (left to the compiler) are all MIGRATING still lists; the manual is at 7,999 of 8,000 tokens (D128).
+  (left to the compiler) are all MIGRATING still lists; the manual is at 7,997 of 8,000 tokens (D159).
 - Intake: refusing every clip added outside the adopt bot (§8.4 after G9). D113's call stands until the importers'
   and procedural sets' regenerations go through the bot; then `gatesOf` refuses an added clip without intake
   provenance (a fixture planting a clean clip into an existing set proves it).

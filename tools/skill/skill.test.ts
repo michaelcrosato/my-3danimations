@@ -102,15 +102,16 @@ const aboutMcp = (before: string) => /\bMCP\b/.test(before.split(/[.!?]\s+|\n\s*
 
 /**
  * What a text names, from its backtick spans: `m3a` commands (`npx m3a`, `m3a` or `node <the CLI's file>`, the tool
- * and its arguments), MCP names (a name with `_`, or a dotted tool name in a sentence that speaks of MCP, as a reader
- * would call it there), paths, packages and clip ids (a span or a command's word with a slash, or ending in a file's
- * extension; a whole `<placeholder>` is none of them), and the API's names given with their entry.
+ * and its arguments; `npx -c "m3a mcp"`, the MCP server's line, read as `npx m3a mcp`: the same bin), MCP names (a
+ * name with `_`, or a dotted tool name in a sentence that speaks of MCP, as a reader would call it there), paths,
+ * packages and clip ids (a span or a command's word with a slash, or ending in a file's extension; a whole
+ * `<placeholder>` is none of them), and the API's names given with their entry.
  */
 function named(text: string): { commands: Command[]; mcp: string[]; paths: string[]; imports: Imported[] } {
   const out = { commands: [] as Command[], mcp: [] as string[], paths: [] as string[], imports: [] as Imported[] };
   const pathlike = (w: string) => !/^<.*>$/.test(w) && !w.startsWith("-") && /^[\w.@<>/-]+$/.test(w) && (w.includes("/") || /\.(md|txt|tsv|json|ts|js|glb|gltf)$/.test(w));
   for (const m of text.matchAll(/`([^`\n]+)`/g)) {
-    const span = m[1]!, cmd = /^(npx m3a|m3a|node \S*tools\/(?:src|dist)\/node\.[jt]s) (\S+)(.*)$/.exec(span);
+    const span = m[1]!.replace(/^npx -c "(m3a [^"]+)"$/, "npx $1"), cmd = /^(npx m3a|m3a|node \S*tools\/(?:src|dist)\/node\.[jt]s) (\S+)(.*)$/.exec(span);
     if (cmd) {
       const args = words(cmd[3]!);
       out.commands.push({ via: cmd[1]!, tool: cmd[2]!, args });

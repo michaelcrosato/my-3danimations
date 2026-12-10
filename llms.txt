@@ -15,7 +15,9 @@ repository, `npm ci`, then `npx m3a help`. In your own project: clone it beside 
 in the clone, then one `npm install` of the six tarballs it writes to .cache/pack/ (core, sensors, io, library, three,
 tools) with `three@0.182.0`, and copy node_modules/@m3a/tools/skills/m3a to .claude/skills/. The commands are in
 [the README](README.md), under "Use it". Never run `npx m3a` before installing: npx would fetch whatever npm holds
-under that name (nobody has claimed it yet). Testing m3a for its owner: [docs/TESTING.md](docs/TESTING.md).
+under that name (nobody has claimed it yet). The MCP server is `npx -c "m3a mcp"`, run in that project: `-c` runs the
+project's own `m3a`, never one from npm, and stops with `m3a: not found` anywhere else. Testing m3a for its owner:
+[docs/TESTING.md](docs/TESTING.md).
 
 ## Docs
 

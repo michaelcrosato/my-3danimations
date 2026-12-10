@@ -34,7 +34,7 @@ Setup (Node 24.2 or later: check `node --version`):
 4. mkdir -p .claude/skills && cp -r node_modules/@m3a/tools/skills/m3a .claude/skills/
    (not Claude Code? read node_modules/@m3a/tools/skills/m3a/SKILL.md)
 5. Check: npx m3a version prints "m3a <version>, clip format 2.0".
-   For the MCP server: claude mcp add m3a -- npx --no-install m3a mcp
+   For the MCP server: claude mcp add m3a -- npx -c "m3a mcp" (run it here: elsewhere it stops with "m3a: not found")
 Read node_modules/@m3a/tools/MANUAL.md before you write code. Then: <THE TASK>.
 
 When you are done, or stuck, write M3A-REPORT.md in this project, with these sections:
@@ -118,5 +118,6 @@ repository's URL or its raw `llms.txt` is all a tester needs:
 npm install @m3a/tools @m3a/three three@0.182.0
 ```
 
-The skill and the manual ship inside `@m3a/tools` as before; the MCP line stays `claude mcp add m3a -- npx --no-install
-m3a mcp`. README.md, llms.txt and this page then drop the clone-and-pack route.
+The skill and the manual ship inside `@m3a/tools` as before; the MCP line stays
+`claude mcp add m3a -- npx -c "m3a mcp"` (`npx m3a` would still fetch the unclaimed name `m3a`, not `@m3a/tools`).
+README.md, llms.txt and this page then drop the clone-and-pack route.

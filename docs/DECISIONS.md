@@ -3449,6 +3449,8 @@ michaelcrosato/my-3danimations#1 to #3 and asked for its execution on 2026-10-11
   which shardfall's dry run asked for, and the official Inspector proves the server against a client not written here.
 - **Answered:** no: made without a response, to review.
 - **Landed in:** v0.46.0
+- **Superseded in part by D160 and D168:** a reply's calls are written in each surface's form
+  (its data stays one), and `verbose` reaches a tool as `ctx.verbose`.
 
 ## D93 · 2026-10-16 · WP-7.2 split in two; the tools' tiers, writes and characters
 
@@ -6193,6 +6195,8 @@ michaelcrosato/my-3danimations#1 to #3 and asked for its execution on 2026-10-11
   still need `/mcp`. A version bump followed by `/compact` reinstalls under a running server (the stamp changes).
 - **Answered:** no: made without a response, to review (the owner asked for problems fixed before testing starts).
 - **Landed in:** the launcher, the hook, README, llms.txt, `docs/TESTING.md`, `docs/MIGRATING.md`, 0.65.0
+- **Superseded in part by D164:** the MCP line is `claude mcp add m3a -- npx -c "m3a mcp"`: `--no-install` still asked
+  npm for the name.
 
 ## D153 · 2026-12-08 · m3a.js runs on its own host; the manual's example needs no character.glb; thresholds in the value's unit
 
@@ -6453,3 +6457,206 @@ michaelcrosato/my-3danimations#1 to #3 and asked for its execution on 2026-10-11
 - **Answered:** the moves, by the owner's goal; 11.0.10 over 11.0.8, and ws, by the session (reversible: the lockfile
   and the override).
 - **Landed in:** 0.66.2
+
+## D159 · 2026-12-09 · A page's clips: the manual's complete example bakes them, not a tool or a fetch-backed source
+
+- **Principle:** 1 (an agent uses the package from the manual alone), 2 (one registry, its tools' budget: D112)
+- **Call:** the tester's report (D154's final check): a browser page had no documented way to get library clips,
+  `openLibrary` being Node's; the tester baked `serialize(playable(clip, rest))` to a JSON file and read it back with
+  `parseClip`. The manual's complete example now does that as it plays (WP-F.29): its `clips` keeps each clip it
+  serves the graph, serialized, and after `play` (whose graph check asks for every clip the graph names) writes them
+  to `clips.json`; its comment gives a page's call, `play(knight, (id) => parseClip(baked[id]))`. Not a `bake` tool:
+  the 22 tools take 3,185 of their 3,200 tokens (D112), so a 23rd needs cuts in the others' descriptions. Not a
+  fetch-backed source in `@m3a/library`: new API for what core's `serialize` and `parseClip` already do. To keep the
+  manual within 8,000 tokens, the rules list's catalog-speed line (said again in Find's row comment and in Matching
+  speed) and the edits sentence (the op list's `retime` and `exaggerate` again) go; its anticipation tip stays.
+- **Checked:** manual.test.ts runs the example's simulation again on the clips read back from clips.json: no trace
+  difference, all 210 steps' body points the same, the four clips the graph names baked (28 KB). `pack --check` runs
+  the example on the packages and headless on m3a.js, the same output bit for bit. The manual: 7,997 of 8,000 tokens.
+- **Why:** the smallest change that shows a page its clips, in code every run of the manual's tests executes; a tool
+  can follow if testers ask for a bake without code.
+- **Answered:** by the session (reversible: the example's lines and the two cuts).
+- **Landed in:** 0.66.3
+
+## D160 · 2026-12-09 · Each surface writes a reply's calls its own way: MCP a tool and its JSON arguments
+
+- **Principle:** 2 (agent-operable: every capability on every surface, from one registry), D92
+- **Call:** the tester's report: on MCP a reply's `next:` was a CLI line (`m3a help retarget.apply`,
+  `retarget.apply tiny --clips '[...]'`), which an MCP client can't call. The tools still write each call once, as the
+  m3a command takes it (`tools/common.ts` `call`); the registry now rewrites each call a reply names in backticks (in
+  its verdict, lines, error and next) for the surface it goes to (`registry/command.ts` `inForm`, the CLI's grammar
+  moved there from `cli.ts`). The CLI keeps the line. MCP writes its tool's name and the arguments as JSON
+  (`retarget_apply {"character":"tiny","clips":[...]}`), `help X` as X's inputSchema and `help` as tools/list. The API
+  (tools.call, the console handle, m3a.js) writes the registry's name and the same JSON. A flag alone becomes the
+  argument to set (`if_revision: "r3"`). `Registry.call` takes the form, the API's by default. A reply's `data` stays
+  the tool's own on every surface, so D92's "one reply everywhere" holds for the data and the status, and the text
+  differs only in how a call is written. An edit's `request_id` keeps the reply as the tools wrote it, so a retry
+  through another surface reads in that one's form. The gallery's reply boxes show the API's form.
+- **Checked:** registry-surfaces.test.ts; the per-example sweep parses every example's `next` as an MCP and an API
+  call against the tool's schema; m3a.js's `tools.call` (bundle.test.ts); the MCP smoke test in T2.
+- **Why:** a hint its reader can't run costs that reader a turn on every reply; rewriting in the registry keeps one
+  source for each call, as D92 keeps one registry.
+- **Supersedes in part:** D92 (one text for every surface).
+- **Answered:** by the session (reversible: `inForm` and its three callers).
+- **Landed in:** 0.66.3
+
+## D161 · 2026-12-09 · A clip tool given the manual's recipe, graph or script id says what that id is
+
+- **Principle:** 1, 2
+- **Call:** the tester's report: `describe KNIGHT/Slash_Hit`, the manual's recipe id, answered "no set KNIGHT; did you
+  mean MESH2MOTION/Slide_Exit?", and metrics and sheet answered `GRAPHS/Knight` and `SIMS/Knight` the same way. Before
+  the closest library clip, every tool that loads a clip (`readClip` in `clips.ts`) now says what such an id names:
+  the clip recipe.compile made of it in the working directory (give that file instead); the manual's recipe
+  (`recipe.compile` it, naming the file it writes); the manual's graph or script (the graph.sim call that runs it,
+  with recipe.compile first while its clip isn't compiled). The code stays `E_NO_CLIP`, a usage error. `compiledPath`
+  and `compiledClip` are the one place recipe.compile's output path is written: compose.ts writes there, and
+  graph.validate's G-E009 fix names it.
+- **Checked:** `m3a describe KNIGHT/Slash_Hit`: "is the manual's recipe, not a clip", its next the compile call and
+  `check-output/recipe.compile/Slash_Hit.clip.json`; examples-anywhere.test.ts.
+- **Answered:** by the session (reversible: `namedElsewhere` in clips.ts).
+- **Landed in:** 0.66.3
+
+## D162 · 2026-12-09 · A next hint writes out what the reply knows, and says where a caller's value comes from
+
+- **Principle:** 1, 2
+- **Call:** the tester's report: some hints kept a placeholder no caller could fill. Each is now a value, or says where
+  its value comes from. graph.validate's pass names the manual's script for the manual's graph (`--script
+  SIMS/Knight`) and names any other graph's after it (`Locomotion-sim.json`, its game's input over time). graph.sim's
+  `--expect` is the trace's copy beside the script (`Walk_Run_Jump.trace.json`). film with no strike takes `--around`
+  its first event's time, else its middle. import's `--license` is the license its animations state, else `<its
+  license>` and where to read it (the SPDX id its source gives the file); import's catalog is `catalog.json`, written
+  as the manual's "Ship: licenses and import" shows. review's note is `<your reason>`. A placeholder in words stays
+  the caller's to fill; the per-example sweep fails a bare one-word one (`<script>`).
+- **Answered:** by the session (reversible: each value, in compose.ts, check.ts, exchange.ts, review.ts and
+  samples.ts).
+- **Landed in:** 0.66.3
+
+## D163 · 2026-12-09 · Replies cite what an install carries: the manual's sections, a tool, or a repository URL
+
+- **Principle:** 1 (the manual alone)
+- **Call:** the tester's report: replies sent their reader to files an installed package doesn't carry: the core
+  validators' fix lines (`spec/MOTION.md` §4 to §9, `spec/SKELETON.md`), the recipe validator's (`spec/RECIPE.md`),
+  validate's and edit's nexts, and the intake's `CONTRIBUTING.md` and `services/intake/README.md`. A fix line now says
+  what it asks for in its own words: the fields a clip's provenance or a set's `_set.json` holds, or the tool that
+  writes a field. A pointer names the manual's section, which `@m3a/tools` ships, and the repository's documents go
+  by URL (`intake/types.ts` `REPOSITORY`, `repositoryFile`). What the tools write for the owner in m3a's own checkout
+  keeps its citations, each listed in the test as still needed: the feedback log, the proposals list, and the note
+  `npm run library -- lock` writes into the lock, which is never a reply.
+- **Checked:** replies-cite.test.ts reads every string in the packages' sources for a document an install lacks,
+  checks that each URL'd one exists in the repository, and makes the replies that cited one again; the per-example
+  sweep fails any reply, on any surface, that names such a file or a section the manual lacks.
+- **Open:** some refusals still name a CLI flag in prose (`library submit`'s `--by`, import's `--license`, the
+  workshop's `--save_as`), which reads as the CLI's on MCP.
+- **Answered:** by the session (reversible: the messages' wording).
+- **Landed in:** 0.66.3
+
+## D164 · 2026-12-09 · The MCP line runs the project's own m3a: `npx -c "m3a mcp"`, never a lookup on npm
+
+- **Principle:** 2, 9 (pin what agents know), D152
+- **Call:** the tester's report: `claude mcp add m3a -- npx --no-install m3a mcp` (D152), run where m3a isn't
+  installed, asked npm for the package `m3a` first and stopped with npm's E404, which read as "not on npm"; the
+  manual's and the skill's plain `npx m3a mcp` would install whatever npm holds under that unclaimed name when started
+  without a TTY. The line is now `claude mcp add m3a -- npx -c "m3a mcp"` (`tools/bundle/build.ts` `MCP_LINE`, which
+  `npm run pack`'s report prints beside the install and skill lines). npx runs the command with the project's
+  `node_modules/.bin` on PATH and installs nothing, so outside an install the shell says `m3a: not found` (exit 127)
+  and npm is never asked. README, docs/TESTING.md, llms.txt, the shipped skill and the manual give it, each within its
+  budget (the skill 599 tokens to 598).
+- **Checked:** bundle.test.ts runs the line in an empty directory as a client would (npm offline, no inherited
+  `.bin`): exit 127, `m3a: not found`, no E404; in this workspace `initialize` and tools/list answer with all 22 tools
+  and nothing else on stdout. It holds every doc agents read to that line.
+- **Supersedes in part:** D152 (its MCP line).
+- **Answered:** by the session (reversible: `MCP_LINE` and the docs' line).
+- **Landed in:** 0.66.3
+
+## D165 · 2026-12-09 · Search: among equal scores, the plain motion a query names comes first
+
+- **Principle:** 1 (an agent finds its clip from the manual and the tools alone)
+- **Call:** the tester's report: "walk" ranked strafes and turns over walks, and "sword slash" a block over the attack.
+  They tied on score, and ties fell to the core list, then the id. Now, among equal scores, the clip the query
+  accounts for most comes first: the share of its tag words the query's words answer, then of its name's words (each
+  1 for the plain motion: Walk for "walk", Sword_Attack for "sword slash"), then core, then the id. Words match
+  through the vocabulary's concepts ("crouch" answers sneaking); a take's marks (digits, a lone letter) and words that
+  say how a clip is cut or carried (`loop`, `once`, `fwd`, `RM`, `inplace`, `emote`) don't count. It breaks ties only:
+  as a weight it overturned real score gaps. Every pinned query's expectation holds.
+- **Checked:** `m3a search walk`: MESH2MOTION/Walk and both Walk_Loops, then Walk_Backwards; `m3a search "sword
+  slash"`: the Sword_Attacks first.
+- **Answered:** by the session (reversible: `focus` in `packages/library/src/search/index.ts`).
+- **Landed in:** 0.66.3
+
+## D166 · 2026-12-09 · A set this install lacks names the pack that holds it; a failed license.check gives no credits
+
+- **Principle:** 1, D10 (the opt-in packs)
+- **Call:** the tester's report: without the cc-by pack, license.check on a `STYLE100/...` clip said "no clip, did you
+  mean" and printed the "no credit is owed" block under the failure. Each pack's lock, as `npm run pack` writes it
+  (`packLock`, `packedLock`), now lists in `elsewhere` the sets the other opt-in packs hold, with their tier, so no
+  pack hard-codes another's sets. `Library#missingPack(set)` reads it, and `packHint(tier)` words the pack to add (the
+  opt-in warning uses it too). license.check names the pack, and the opt-in when the game's tiers leave that tier out,
+  and gives no credits block on a failure (`data.block` is "", `credits` as before); a `--set` a missing pack holds is
+  `E_NO_SET`, not `E_ARGS`. Every tool that reads a library clip (`readClip`), and the graph tools for a clip a graph
+  names, refuse such a clip in the same words (`lacked` in clips.ts, shared with license.check). A pack made before
+  0.66.3 has no `elsewhere`, so its missing sets read as before.
+- **Checked:** the default pack alone in a scratch game (tools-ship.test.ts): license.check, describe, metrics and sheet
+  on a STYLE100 clip each name the cc-by pack; a set no pack holds keeps its did-you-mean.
+- **Answered:** by the session (reversible: the lock's `elsewhere` and its readers).
+- **Landed in:** 0.66.3
+
+## D167 · 2026-12-09 · m3a fix keeps facts.by; the submit gate keeps tool@N
+
+- **Principle:** 10 (provenance on everything), 11 (the library grows through gates)
+- **Call:** the tester's report: `m3a library submit` refused a clip `m3a fix` saved. When fix measured the facts again
+  it copied every changed fact, `by` too, so `m3a-facts@1` became `m3a-core@0.65.0`. D64 makes `by` the measurement's
+  revision, the spec takes `tool@N`, 26a747b's gate holds it, and the library reads any other `by` as facts a source
+  gave, so an adoption would have kept fix's measured speed as a captured one. The sensors' fix was wrong, not the
+  gate: fix keeps `by`, as it keeps captured facts, and what it saves equals what `withFacts` writes. A clip an older
+  fix saved is still refused, its refusal naming what wrote that `by` and saying to run fix again on the library clip
+  and send what it saves.
+- **Checked:** intake-library.test.ts: fix, then submit on one clip, passes every local gate; the same clip with
+  `facts.by` `m3a-core@0.65.0` is refused with that hint.
+- **Answered:** by the session (reversible: `given` in `packages/sensors/src/fix/fix.ts`, `OLD_FIX_BY` in
+  library-submit.ts).
+- **Landed in:** 0.66.3
+
+## D168 · 2026-12-09 · graph.sim's sensor findings whole, five or all; `verbose` reaches a tool
+
+- **Principle:** 2 (one reply on every surface), 3 (verifiable without a display)
+- **Call:** the tester's report: graph.sim's finding messages were cut short in `data.findings` and under `--verbose`
+  too. Three cuts did it: `sim.simulate` kept the sensors' first 12 findings, graph.sim kept 5, and it cut each
+  message and each warning at 90 characters. No file keeps them (the trace holds the states and hits), so simulate now
+  keeps every finding and graph.sim gives each whole: five, with a line naming the call that lists them all, or every
+  one, in its data and its lines, when the call is verbose. The registry hands a tool the call's `verbose` as
+  `ctx.verbose` (the argument itself still never reaches `run`); D92 had verbose change the text alone. Not a
+  `--limit` as metrics has: no file keeps the list, and the default stays bounded (a simulated minute of bad motion
+  gives about 330).
+- **Checked:** a sprint-then-stop script on tiny: 16 findings, all whole under `--verbose` (before: the first 12 kept,
+  5 shown, each cut at 90 characters).
+- **Supersedes in part:** D92 (`verbose` changing the text alone).
+- **Answered:** by the session (reversible: `ctx.verbose` and graph.sim's cap).
+- **Landed in:** 0.66.3
+
+## D169 · 2026-12-09 · A mapping patch takes a bone as three names it
+
+- **Principle:** 2, 7 (common ground)
+- **Call:** the tester's report: three's glTF loader drops `[ ] . : /` from bone names and turns whitespace into `_`
+  (r182's `PropertyBinding.sanitizeNodeName`), so `bind` reports `DEF-spine002` where the file says `DEF-spine.002`,
+  and the tools refused the name an agent read from bind. `threeName` in `packages/tools/src/tools/body.ts` does what
+  three does (its test checks it against three's own), and a patch's source bone is the file's own name when the file
+  has it, else the one bone three names so. A three name two bones share is refused, naming both, rather than
+  guessing three's `_1` suffixes, which follow load order. Every tool that takes `--mapping` binds through
+  `characterOf`, so all four take either form.
+- **Checked:** Rigify's patch, written in three's names, binds as in the file's (tools-retarget.test.ts).
+- **Answered:** by the session (reversible: the fallback in `checkPatch`).
+- **Landed in:** 0.66.3
+
+## D170 · 2026-12-09 · retarget.apply fails a clip the sensors fail by itself; D80's judge stays the sweep's
+
+- **Principle:** 3, D80
+- **Call:** the tester's report: apply judged each clip as G4's sweep judges a skeleton (D80: a pair passes unless the
+  body adds a fail), so a clip that fails on its own body read PASS ("own fail, played fail"), as every CC0 travelling
+  run loop did. A row now fails when the sensors fail the clip on its own body or as played, and says so ("the
+  sensors fail the clip itself (own fail, played fail); this body adds no fail"). It counts in the verdict, with
+  `ok: false` and a next naming `metrics <clip>`. `judge.ts` is unchanged: the sweep still judges the body alone.
+- **Checked:** MESH2MOTION/Jog on gen-7: FAIL (was PASS); Walk_Large still PASS.
+- **Open:** the run loops themselves (HANDOFF's follow-ups): each is cut on the left heel strike, and its seam reads
+  3.94 to 7.72 m/s.
+- **Answered:** by the session (reversible: `failsItself` in retarget.ts).
+- **Landed in:** 0.66.3

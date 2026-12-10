@@ -4,22 +4,25 @@
 // clip that says nowhere who or what made it refused naming --by, which fills a record that lacks it (D119), a recipe
 // sent as written, the same text again no second submission; what a gate fails not sent, each line saying the fix (a
 // motion source that served other terms than it states among them, D119; a clip that never moves unless its tags say it
-// is a held pose or the clip it improves never moved either, F.13); PER_DAY a day; the local store's reply saying the
-// submission stays on this machine (its data's sent false) and how it reaches the owner today (an issue; the hosted
-// queue by its URL, not open yet), the hosted one's that it was sent, status on an empty store saying which; no warning
-// of an opt-in pack a submission doesn't touch; status listing the contributor's own; the contributor the Node entry
-// opens (the local store with no hosted setting, the hosted one with both, E_KEY when half linked); and what the
-// tool costs a model to see.
+// is a held pose or the clip it improves never moved either, F.13); a clip `m3a fix` saved, its facts.by the library's
+// revision as fix leaves it, sent as it is (D154's final check); PER_DAY a day; the local store's reply saying the
+// submission stays on this machine (its data's sent false) and how it reaches the owner (an issue, or the hosted queue
+// with a paired key, CONTRIBUTING.md by its URL), the hosted one's that it was sent, status on an empty store saying
+// which; no warning of an opt-in pack a submission doesn't touch; status listing the contributor's own; the contributor
+// the Node entry opens (the local store with no hosted setting, the hosted one with both, E_KEY when half linked); and
+// what the tool costs a model to see.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { encode } from "gpt-tokenizer/encoding/cl100k_base";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { procedural, recipe, serialize, type Clip, type Rest } from "@m3a/core";
+import { FACTS_BY, withFacts } from "@m3a/library";
 import { runCli } from "../src/cli.ts";
 import { contentHash, type IntakeStore } from "../src/intake/index.ts";
 import { mcpName } from "../src/mcp.ts";
 import { nodeContributor } from "../src/node/intake.ts";
 import { Registry, type Host, type Reply } from "../src/registry/index.ts";
+import { fix } from "../src/tools/change.ts";
 import { tools } from "../src/tools/index.ts";
 import { clipGates, libraryTool, PER_DAY, SEND_ON, type GateInput } from "../src/tools/library-submit.ts";
 import { checkout, libraryClip, ROOT, TODAY, type Checkout } from "./review-helpers.ts";
@@ -49,10 +52,10 @@ describe("library submit", () => {
     put("stroll.json", gait(STROLL));
     const r = await call({ do: "submit", on: "stroll.json", by: "alice, keyed by hand" }), d = r.data as { sent: boolean; submissions: { id: string; state: string }[] };
     // the local store is this machine's: the reply never says it was sent (its data's sent false), and says how it
-    // reaches the owner today, an issue, the hosted queue named as not open yet by its URL (an install has no copy)
+    // reaches the owner: an issue, or the hosted queue with a paired key, CONTRIBUTING.md by its URL (an install has no copy)
     expect([r.status, d.sent, d.submissions[0]!.state, r.verdict]).toEqual(["ok", false, "submitted", expect.stringMatching(/^library submit: s-[0-9a-f]{16}@[0-9a-f]{12} kept on this machine as alice, clip, in \.cache\/intake\/: no one else sees it$/)]);
     expect(r.lines.slice(1)).toEqual([`${SEND_ON}; in m3a's own checkout, npm run intake -- check runs the checker on it`]);
-    expect(SEND_ON).toBe("to send it to the owner, attach the clip to an issue at https://github.com/michaelcrosato/my-3danimations/issues; the hosted queue isn't open yet (https://github.com/michaelcrosato/my-3danimations/blob/main/CONTRIBUTING.md says how it will take one)");
+    expect(SEND_ON).toBe("to send it to the owner, attach the clip to an issue at https://github.com/michaelcrosato/my-3danimations/issues, or submit it again with M3A_INTAKE_URL and a contributor key paired to your GitHub account as M3A_CONTRIBUTOR_KEY (the hosted queue: https://github.com/michaelcrosato/my-3danimations/blob/main/CONTRIBUTING.md, \"Where the queue is\")");
     const s = (await alice.get(d.submissions[0]!.id))!, clip = JSON.parse(s.text) as Clip & { provenance: { intake: Record<string, unknown> } };
     expect([s.content, clip.provenance.intake]).toEqual([contentHash(s.text), { by: "alice, keyed by hand", report: { sensors: "pass", findings: expect.any(Number), qaVersion: "m3a-sensors@1" } }]);
     expect((await call({ do: "submit", on: "stroll.json", by: "alice, keyed by hand" })).verdict).toMatch(/ already kept \(submitted\) on this machine as alice/);
@@ -142,6 +145,20 @@ describe("library submit", () => {
     const s = (await alice.get(id))!;
     expect([r.status, s.improves, (JSON.parse(s.text) as { provenance: { intake: { improves: object } } }).provenance.intake.improves]).toEqual(["ok", "QUATERNIUS_3D2DGE/Walk_Loop", { id: "QUATERNIUS_3D2DGE/Walk_Loop", sha256: contentHash(readFileSync(join(ROOT, "library/sets/QUATERNIUS_3D2DGE/Walk_Loop.json"), "utf8")) }]);
   });
+  it("sends a clip m3a fix saved, as it saved it: its facts by the library's revision (m3a-facts@1), not core's version", async () => {
+    // fix measures the facts of the clip it repairs again; whose measurement they follow stays the library's, as its
+    // writer gives them, so the text gate takes facts.by (tool@N) and the intake reads no other tool's facts in them
+    const dan = co.store("contributor", "dan"), both = new Registry([fix, libraryTool(() => ({ store: dan, today: () => TODAY }))]);
+    const fixed = await both.call("fix", { clip: "QUATERNIUS_3D2DGE/Walk_Loop", save_as: "WORKSHOP/Fixed_Walk" }, { host: co.host });
+    const saved = JSON.parse(co.file("workshop/Fixed_Walk.json")) as Clip, rest = (JSON.parse(readFileSync(join(ROOT, "library/sets/QUATERNIUS_3D2DGE/_set.json"), "utf8")) as { sources: Record<string, { rest: Rest }> }).sources[saved.restSrc]!.rest;
+    expect([fixed.status, fixed.lines.some((l) => l.includes("facts.travel")), fixed.lines.filter((l) => l.includes("facts.by")), saved.facts!.by, saved.facts]).toEqual(["ok", true, [], FACTS_BY, withFacts(saved, rest).facts]);
+    const r = await both.call("library", { do: "submit", on: "workshop/Fixed_Walk.json", by: "dan, with m3a fix" }, { host: co.host });
+    expect([r.status, r.lines[0], (await dan.list()).length]).toEqual(["ok", expect.stringMatching(/; \d+ local gates green /), 1]);
+    // what a fix before 0.66.3 saved, core's version in facts.by, is refused still, saying how to mend it
+    put("workshop/Old_Fix.json", { ...saved, facts: { ...saved.facts!, by: "m3a-core@0.65.0" } });
+    const old = await both.call("library", { do: "submit", on: "workshop/Old_Fix.json", by: "dan, with an older m3a fix" }, { host: co.host });
+    expect([old.status, old.lines.filter((l) => l.includes("facts.by")), (await dan.list()).length]).toEqual(["findings", [expect.stringContaining("facts.by is m3a-core@0.65.0, core's version, which m3a fix before 0.66.3 wrote when it measured the facts again: run that fix again on the library clip")], 1]);
+  });
   it("sends a recipe as it is written; a recipe's provenance is its steps", async () => {
     const text = readFileSync(join(ROOT, "spec/recipes/Eased_Nod.json"), "utf8");
     put("nod.json", text);
@@ -154,7 +171,7 @@ describe("library submit", () => {
     const hosted: IntakeStore = { ...co.store("contributor", "erin"), backend: "hosted" }, r2 = new Registry([libraryTool(() => ({ store: hosted, today: () => TODAY }))]);
     // status on an empty store says where a submission goes: sent from the hosted one, kept on this machine by the local
     const empty = new Registry([libraryTool(() => ({ store: co.store("contributor", "fay"), today: () => TODAY }))]);
-    expect([(await r2.call("library", {}, { host: co.host })).next, (await empty.call("library", {}, { host: co.host })).next]).toEqual(["`library submit <a clip or recipe>` sends one", "`library submit <a clip or recipe>` keeps one on this machine"]);
+    expect([(await r2.call("library", {}, { host: co.host, form: "cli" })).next, (await empty.call("library", {}, { host: co.host, form: "cli" })).next]).toEqual(["`library submit <a clip or recipe>` sends one", "`library submit <a clip or recipe>` keeps one on this machine"]);
     put("lope.json", gait({ ...STROLL, name: "lope", speed: 125 }));
     const r = await r2.call("library", { do: "submit", on: "lope.json", by: "erin" }, { host: co.host });
     expect([r.status, (r.data as { sent: boolean }).sent, r.verdict, r.lines.length]).toEqual(["ok", true, expect.stringMatching(/^library submit: s-[0-9a-f]{16}@[0-9a-f]{12} sent as erin, clip; the checker takes it next$/), 1]);

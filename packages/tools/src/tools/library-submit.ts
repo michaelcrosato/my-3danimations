@@ -17,6 +17,7 @@ import { format, recipe as recipes, serialize, validate, validation, type Clip, 
 import { capturedSpeed, catalogRow, LibraryError, measureClipFacts, ROW_BUDGET, tagConflicts, tierOf, type Library, type Tier, type Tokens } from "@m3a/library";
 import { checks, describe, metrics } from "@m3a/sensors";
 import { contentHash, IntakeError, MAX_BYTES, motionHash, STATES, type IntakeStore, type Kind, type Submission } from "../intake/index.ts";
+import { REPOSITORY, repositoryFile } from "../intake/types.ts";
 import { defineTool, ToolError, type LibraryAccess, type Tool, type ToolContext } from "../registry/registry.ts";
 import { allowlisted } from "../sources/deliver.ts";
 import { restFor } from "./clips.ts";
@@ -172,6 +173,9 @@ const HIDDEN = /[\u{ad}\u{61c}\u{180e}\u{200b}-\u{200f}\u{202a}-\u{202e}\u{2060}
 /** A key a path names as it is: a field's name. Any other key (a clip's id, or text) is `*`, so a path quotes none. */
 const KEY = /^[A-Za-z_][A-Za-z0-9_]{0,31}$/;
 
+/** What `m3a fix` before 0.66.3 wrote in facts.by when it measured a clip's facts again (D154's final check): core's
+ *  version, not the library's revision, which a fix now keeps. Such a clip's refusal says how to mend it. */
+const OLD_FIX_BY = /^m3a-core@\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 /** Every string in a clip but its keys, with its path (array indexes as [], a key that isn't a field's name as *). */
 function strings(v: unknown, path: string, out: [string, string][] = []): [string, string][] {
   if (typeof v === "string") out.push([path, v]);
@@ -196,7 +200,8 @@ export function textProblems(clip: Clip): string[] {
     if (OWNER.has(path)) continue;
     const kind = kindOf(path);
     if (kind) {
-      if (!kind[0].test(s)) out.push(`${path} isn't ${kind[1]}: the field holds no prose, so write only the value it takes`);
+      if (!kind[0].test(s))
+        out.push(path === "facts.by" && OLD_FIX_BY.test(s) ? `facts.by is ${s}, core's version, which m3a fix before 0.66.3 wrote when it measured the facts again: run that fix again on the library clip (it keeps the library's revision now) and send what it saves` : `${path} isn't ${kind[1]}: the field holds no prose, so write only the value it takes`);
       continue;
     }
     const max = PLAIN[path];
@@ -295,7 +300,7 @@ export function clipGates(i: GateInput): Gate[] {
   const out = [gate("schema", schema)];
   if (schema.length) return out;
   const R = i.rest!, budgets: string[] = [], bytes = new TextEncoder().encode(serialize(c)).length, row = catalogRow(c, i.tokens), n = (i.tokens ?? ((t: string) => Math.ceil(t.length / 2)))(row);
-  if (bytes > MAX_BYTES) budgets.push(`the clip is ${bytes} bytes, over the ${MAX_BYTES} a submission takes: split it (spec/MOTION.md §8)`);
+  if (bytes > MAX_BYTES) budgets.push(`the clip is ${bytes} bytes, over the ${MAX_BYTES} a submission takes: split it`);
   if (n > ROW_BUDGET) budgets.push(`its catalog row is ${n} tokens, past ${ROW_BUDGET} even with its description cut: shorten its tags or name`);
   try {
     boundHolds({ ...c, contacts: c.contacts ?? measureClipFacts(c, R).contacts }, "it");
@@ -486,10 +491,10 @@ function packsUnneeded(lib: LibraryAccess, clip: unknown, improves: string | und
 
 /** Where the local store keeps a submission: on this machine, where nothing sends it on. */
 export const LOCAL_ONLY = "in .cache/intake/: no one else sees it";
-/** How a submission kept in the local store reaches the owner today: an issue on the repository with the clip attached.
- *  The hosted queue isn't open until the owner links it (O8); CONTRIBUTING.md is named by its URL, since an installed
- *  package has no copy. */
-export const SEND_ON = "to send it to the owner, attach the clip to an issue at https://github.com/michaelcrosato/my-3danimations/issues; the hosted queue isn't open yet (https://github.com/michaelcrosato/my-3danimations/blob/main/CONTRIBUTING.md says how it will take one)";
+/** How a submission kept in the local store reaches the owner: an issue on the repository with the clip attached, or the
+ *  hosted queue (O8, D157) with a contributor key; CONTRIBUTING.md, which says how a key is paired, is named by its URL,
+ *  since an installed package has no copy. */
+export const SEND_ON = `to send it to the owner, attach the clip to an issue at ${REPOSITORY}/issues, or submit it again with M3A_INTAKE_URL and a contributor key paired to your GitHub account as M3A_CONTRIBUTOR_KEY (the hosted queue: ${repositoryFile("CONTRIBUTING.md")}, "Where the queue is")`;
 
 /** `library submit <clip | recipe>`: the clip read (its intake record set aside) and given the intake's provenance, who
  *  or what made it from --by or the record (refused with neither: the format requires it), the local gates run, and

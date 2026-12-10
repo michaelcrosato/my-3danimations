@@ -17,7 +17,8 @@ import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import { LIMITS } from "@m3a/io";
 import { png } from "@m3a/sensors/node";
-import { exampleLine, runCli } from "./cli.ts";
+import { runCli } from "./cli.ts";
+import { commandLine, shell } from "./registry/command.ts";
 import { mcpServer, type McpServer } from "./mcp.ts";
 import { engineCheck, isEntry } from "./node/engine.ts";
 import { errno, lockFile, shown, under, writable, writeAtomic } from "./node/files.ts";
@@ -44,8 +45,8 @@ function absent(path: string): string {
   if (by) {
     // the file another tool's first example reads is the one this tool's first example writes (help chains the two)
     const read = TOOLS.some((t) => Object.values(t.examples[0]!.args).flat().includes(p));
-    if (read) return `${exampleLine(by)} writes it from the example's input; your own input in its place writes yours`;
-    return `${by.name} writes the files under check-output/${by.name}/: run it first on what makes this one (m3a help ${by.name})`;
+    if (read) return `\`${shell(commandLine(by, by.examples[0]!.args))}\` writes it from the example's input; your own input in its place writes yours`;
+    return `\`${by.name}\` writes the files under check-output/${by.name}/: run it first on what makes this one (\`help ${by.name}\` lists its arguments)`;
   }
   // a character or a motion file has no JSON text to give in its place; a character may be a generated one
   if (/\.(glb|gltf|vrm|vrma|bvh|fbx)$/i.test(path)) return "give a file the working directory holds; a character may also be tiny or a generated one (gen-7), which need none";

@@ -1,6 +1,7 @@
 // The console handle (DOCTRINE.md principle 2): a registry's tools as functions on one global object, for a browser's
 // devtools or a page driven by Playwright, as riftlight's pages carry `window.__<TOOL>__`. `__M3A_TOOLS__.validate({
-// text })` resolves to the same Reply as the API, the CLI's report.json and MCP's structuredContent.
+// text })` resolves to the same Reply as the API, the CLI's report.json and MCP's structuredContent, the calls it names
+// written in the API's form (registry/command.ts).
 import { describeTool, type Description, type Host, type Registry } from "./registry.ts";
 import type { Reply } from "./reply.ts";
 
@@ -18,12 +19,12 @@ export interface ConsoleHandle {
 
 /** A registry as a console handle; the page's host (file reading, images), if it has one, comes in as `host`. */
 export function consoleHandle(registry: Registry, host?: Host): ConsoleHandle {
-  const call = (name: string, args: Record<string, unknown> = {}) => registry.call(name, args, { host });
+  const call = (name: string, args: Record<string, unknown> = {}) => registry.call(name, args, { host, form: "api" });
   const handle: ConsoleHandle = {
     list: () => registry.list().map(describeTool),
     help: (name) => {
       const t = registry.get(name);
-      return t ? describeTool(t) : registry.unknown(name);
+      return t ? describeTool(t) : registry.inForm(registry.unknown(name), "api");
     },
     call,
   };

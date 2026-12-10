@@ -1,12 +1,13 @@
 // @m3a/library's Node entry (PLAN.md §5.1): the library read from a directory, verified with Node's SHA-256, and its
 // lock written. The package's own `sets/` when it ships one (a packed package), else the repository's library/sets;
 // with them, the sets of each opt-in pack installed beside the package (D10, WP-7.4: `@m3a/library-cc-by` and
-// `@m3a/library-cmu`, the tiers the default CC0 pack leaves out), each pack with its own lock and license texts.
+// `@m3a/library-cmu`, the tiers the default CC0 pack leaves out), each pack with its own lock and license texts; a
+// pack's lock names the sets the other packs hold, so a set this install lacks names the pack that brings it.
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import { contentId, Library, type LibraryLock, type LibraryOptions, type LibrarySource, type Tier } from "./load/index.ts";
+import { contentId, Library, packHint, type LibraryLock, type LibraryOptions, type LibrarySource, type Tier } from "./load/index.ts";
 
 /** SHA-256 of a text's UTF-8 bytes, in hex. */
 export const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
@@ -58,12 +59,13 @@ export function withPacks(dir: string, packs: readonly string[] = Object.values(
   return { sets: () => [...new Set(all.flatMap((d) => d.sets()))], files: (set) => of(set).files(set), read: (set, file) => of(set).read(set, file) };
 }
 
-/** The locks beside directories of sets (`sets.lock.json`), merged, the first one's sets and aliases winning; undefined
- *  when none has one. */
+/** The locks beside directories of sets (`sets.lock.json`), merged, the first one's sets, aliases and sets it says other
+ *  packs hold (`elsewhere`) winning; undefined when none has one. */
 function locksOf(dirs: readonly string[]): LibraryLock | undefined {
   const locks = dirs.map((d) => join(dirname(d), "sets.lock.json")).filter((f) => existsSync(f)).map((f) => JSON.parse(readFileSync(f, "utf8")) as LibraryLock);
   if (locks.length < 2) return locks[0];
-  return { ...locks[0]!, sets: Object.assign({}, ...locks.toReversed().map((l) => l.sets)), aliases: Object.assign({}, ...locks.toReversed().map((l) => l.aliases ?? {})) };
+  const merged = <K extends "sets" | "aliases" | "elsewhere">(k: K) => Object.assign({}, ...locks.toReversed().map((l) => l[k] ?? {})) as NonNullable<LibraryLock[K]>;
+  return { ...locks[0]!, sets: merged("sets"), aliases: merged("aliases"), elsewhere: merged("elsewhere") };
 }
 
 /**
@@ -80,7 +82,7 @@ export function openLibrary(opts: LibraryOptions & { dir?: string; source?: Libr
   const missing = (opts.tiers ?? []).filter((t) => PACKS[t] && !packs[t]);
   if (missing.length) {
     const held = new Set(source.sets().map((s) => (JSON.parse(source.read(s, "_set.json")) as { tier: Tier }).tier));
-    for (const t of missing.filter((x) => !held.has(x))) warn(`library: no ${t} set is installed: the ${t} sets ship apart from the CC0 default pack (D10); add the m3a-library-${t} tarball npm run pack writes to the install (m3a's README, "Use it"), or npm install ${PACKS[t]} once published`);
+    for (const t of missing.filter((x) => !held.has(x))) warn(`library: no ${t} set is installed: ${packHint(t)}`);
   }
   return new Library(source, { sha256, ...opts, warn, ...(lock ? { lock } : {}) });
 }
@@ -94,6 +96,16 @@ export function lockLibrary(dir = defaultSets(), previous?: LibraryLock): Librar
     sets[s] = { content: contentId(files, sha256), files };
   }
   return { about: "Each set's content id (spec/MOTION.md §9.2) and each clip file's SHA-256, so the loader names a file that changed (WP-5.1). Written by npm run library -- lock; aliases map a deprecated id to its successor.", sets, aliases: previous?.aliases ?? {} };
+}
+
+/** A pack's lock, as npm run pack writes it beside the pack's sets (`held`): `lock` narrowed to them, the aliases to them
+ *  kept, and `elsewhere`: each set of an opt-in tier (`tiers`, every set's) the pack doesn't hold, with its tier, so an
+ *  install without that tier's pack names it for one of them (`Library#missingPack`). */
+export function packLock(lock: LibraryLock, held: readonly string[], tiers: Readonly<Record<string, Tier>>): LibraryLock {
+  const has = new Set(held), aliases = Object.fromEntries(Object.entries(lock.aliases ?? {}).filter(([, to]) => has.has(to.split("/")[0]!)));
+  const elsewhere = Object.fromEntries(Object.keys(tiers).sort().filter((s) => !has.has(s) && PACKS[tiers[s]!]).map((s) => [s, tiers[s]!]));
+  const about = `${lock.about ?? ""} A pack's lock (npm run pack) holds its own sets; elsewhere names each set an opt-in pack holds that this one doesn't, with its tier.`.trim();
+  return { ...lock, about, sets: Object.fromEntries(held.map((s) => [s, lock.sets[s]!])), aliases, elsewhere };
 }
 
 /** A license's text as the library keeps it (`LICENSES/<id>.txt` beside the sets, or beside an installed opt-in pack's
