@@ -3098,6 +3098,102 @@ picked by the owner on 2026-10-21. No gate follows them: each is held by its Ver
 - **Verify:** `npm run check`, `npm test -- intake`, `npm run e2e -- review`; by hand, `services/intake/README.md`'s
   "Running it on workerd"
 
+#### WP-F.29 A page's clips: the complete example bakes what its graph plays
+- **Owns:** `packages/tools/MANUAL.md` (its complete example, the rules list, the recipes' edits sentence),
+  `packages/tools/test/manual.test.ts`
+- **Needs:** WP-7.3 (the manual runs), WP-7.4 (m3a.js, pack)
+- **Size:** S (about 26 new lines, the test included)
+- **Carry:** none
+- **Trigger:** 2026-12-09 (D159): the tester's report (D154's final check): a browser page had no documented way to get
+  library clips; `openLibrary` is Node's.
+- **Build:** the example's `clips` keeps each clip it serves, serialized; `clips.json` is written after `play`, with a
+  page's call beside it; the test replays the example's simulation on the clips read back; two cuts for the budget.
+- **Done when:**
+  1. The complete example writes clips.json holding every clip its graph names and shows a page's call beside it.
+  2. The example's simulation on those clips, read back with `parseClip`, plays as on the library's: the same trace
+     and the same body points every step.
+  3. The manual fits its budget; T0, T1 and `pack --check` pass.
+- **Verify:** `npx vitest run packages/tools/test/manual.test.ts`, `npm run pack -- --check`, `npm run doctrine`
+
+#### WP-F.30 The MCP replies: each surface's calls, the manual's ids, and hints and citations a reader can use
+- **Owns:** `packages/tools/src/registry/command.ts` (new), `registry.ts`, `console.ts` and `index.ts`,
+  `src/cli.ts`, `src/mcp.ts`, `src/node.ts`, `src/tools/common.ts`, `clips.ts` (the manual's ids), `compose.ts`,
+  `check.ts`, `exchange.ts`, `review.ts`, `samples.ts`, `base.ts`, `change.ts`, `library-submit.ts` (its citations),
+  `src/intake/types.ts`, `hosted.ts` and `src/node/intake.ts`, `packages/core/src/validate/clip.ts`, `set.ts` and
+  `src/recipe/validate.ts` (their fix lines), `tools/bundle/build.ts` (`MCP_LINE`), `main.ts` and its README,
+  README.md, `docs/TESTING.md`, `llms.txt`, `skills/m3a/SKILL.md`, the manual's MCP line, their tests
+  (`registry-surfaces.test.ts` and `replies-cite.test.ts` new, `helpers/surfaces.ts`'s sweep,
+  `tests/e2e/mcp-smoke.e2e.ts`)
+- **Needs:** WP-7.1 (the registry), WP-7.4 (m3a.js, pack), WP-F.27
+- **Size:** M (about 810 new lines, tests included)
+- **Carry:** none
+- **Trigger:** 2026-12-09 (D160 to D164): the tester's report (D154's final check): MCP replies' `next:` were CLI
+  lines; the clip tools answered the manual's recipe id with an unrelated "did you mean"; some hints kept a
+  placeholder; replies cited `spec/MOTION.md` and `spec/RECIPE.md`; `npx --no-install m3a mcp` failed with npm's E404.
+- **Build:** the registry's form of each call a reply names, for the surface it goes to (`inForm`); `readClip` saying
+  what the manual's ids are; each hint's value; fix lines in their own words, the manual's sections and the
+  repository's URLs; `npx -c "m3a mcp"` in every doc agents read and in pack's report.
+- **Done when:**
+  1. An MCP reply's `next` names an MCP tool and its JSON arguments, and the API's the registry's name; every
+     example's parses as a call on each surface.
+  2. `describe KNIGHT/Slash_Hit` says it is the manual's recipe and names the compile call; the graph and script ids
+     name graph.sim.
+  3. No example's `next` holds a bare placeholder, and no reply names a file an install doesn't carry.
+  4. The documented MCP line fails with `m3a: not found` outside an install and serves MCP inside one.
+  5. T0, T1 and T2 pass.
+- **Verify:** `npx vitest run packages/tools/test/registry-surfaces.test.ts
+  packages/tools/test/examples-anywhere.test.ts packages/tools/test/replies-cite.test.ts tools/bundle/bundle.test.ts`,
+  `npx playwright test tests/e2e/mcp-smoke.e2e.ts`
+
+#### WP-F.31 The library-facing tools: search's order, a pack this install lacks, fix then submit, the queue named
+- **Owns:** `packages/library/src/search/index.ts`, `src/load/library.ts` and `index.ts`, `src/node.ts` and
+  `src/index.ts` (`packHint`, `missingPack`, the lock's `elsewhere`), `library/README.md`, `tools/bundle/build.ts`
+  (the packs' locks) and its README, `packages/tools/src/tools/ship.ts`, `clips.ts` (`lacked`), `library-submit.ts`
+  (`SEND_ON`, an older fix's refusal), `src/intake/local.ts` (its header), `packages/sensors/src/fix/fix.ts`,
+  `apps/gallery/src/contributors/main.ts` (its unlinked text), the manual's Grow line, their tests
+  (`tests/e2e/review.e2e.ts`'s contributors test among them)
+- **Needs:** WP-5.1, WP-5.3 (search), WP-7.4 (pack), WP-9.1a (submit), WP-F.28 (O8)
+- **Size:** S (about 285 new lines, tests included)
+- **Carry:** none
+- **Trigger:** 2026-12-09 (D165 to D167): the tester's report (D154's final check): search ranked strafes and turns
+  over walks and a block over the attack; without the cc-by pack, license.check said "no clip, did you mean" and
+  printed the credits block under its failure; `m3a library submit` refused a clip `m3a fix` saved. And O8's deploy
+  (D157): the submit reply, the manual and the contributor page still said the hosted queue wasn't open.
+- **Build:** the `focus` tiebreak; the packs' locks' `elsewhere`, `Library#missingPack` and `packHint`, read by
+  license.check and the clip tools; fix keeping `facts.by`, and an older fix's clip refused saying how to mend it; the
+  hosted queue named where a local submission says how to send it.
+- **Done when:**
+  1. "walk" puts a plain walk first and "sword slash" an attack above the block, every pinned query held.
+  2. With the default pack alone, license.check, describe, metrics and sheet on a STYLE100 clip name the cc-by pack,
+     and license.check prints no credits block.
+  3. A clip `m3a fix` saved passes every local gate of `m3a library submit`; one an older fix saved is refused saying
+     how to mend it.
+  4. No reply or page says the hosted queue isn't open.
+  5. T0, T1, `pack --check` and the contributor page's e2e pass.
+- **Verify:** `npm test -- packages/library/test/library/search.test.ts packages/library/test/library/packs.test.ts
+  packages/tools/test/tools-ship.test.ts packages/tools/test/intake-library.test.ts packages/sensors/test/fix.test.ts
+  tools/bundle`, `npx playwright test tests/e2e/review.e2e.ts -g contributors`
+
+#### WP-F.32 The motion tools: graph.sim's findings, three's bone names, retarget.apply's verdict
+- **Owns:** `packages/tools/src/sim/simulate.ts`, `src/tools/compose.ts` (graph.sim), `body.ts`, `retarget.ts`,
+  `src/registry/registry.ts` (`ctx.verbose`), their tests (`tools-compose.test.ts`, `tools-retarget.test.ts`)
+- **Needs:** WP-7.1 (the registry), WP-7.2b (compose, retarget)
+- **Size:** S (about 130 new lines, tests included)
+- **Carry:** the CC0 run loops' seams (HANDOFF's follow-ups)
+- **Trigger:** 2026-12-09 (D168 to D170): the tester's report (D154's final check): graph.sim's finding messages were
+  cut short, under `--verbose` too; `--mapping` refused the bone names three's `bind` reports; retarget.apply called
+  a clip that fails by itself PASS.
+- **Build:** every finding kept and given whole, five or all; `threeName` and the patch's fallback to it;
+  `failsItself` in apply's rows.
+- **Done when:**
+  1. graph.sim on a sprint-then-stop script on tiny lists all 16 findings whole under `--verbose`, and five with the
+     call that lists them otherwise.
+  2. Rigify's patch in three's names binds as in the file's names; a three name two bones share is refused, naming
+     both.
+  3. retarget.apply reads FAIL for MESH2MOTION/Jog on gen-7.
+  4. T0 and T1 pass.
+- **Verify:** `npx vitest run packages/tools/test/tools-compose.test.ts packages/tools/test/tools-retarget.test.ts`
+
 ### On demand
 
 Each starts only when its trigger fires; record the measurement that fired it. A trigger that never fires means the WP
@@ -3315,6 +3411,10 @@ commits named here are on their PR branches (`refs/pull/<n>/head`).
 | F.26 The problems a fresh agent hit in the tools and m3a.js | done | 0.65.0 | 7c2fec1, f69a55a, 1a6a416 | 2026-12-08 | m3a.js 1,316 KB (2,132 with two `@m3a/tools`): license.check, recipe.compile then its clip read back, sheet's PNG (1000x248, 40 KB) and `cli` on it alone; the manual's example verbatim in an empty project after pack's install line; thresholds in m/s ("fail at 3.69 m/s") (D153) |
 | F.27 What an adversarial review of F.23 to F.26 found | done | 0.65.0 | 53d996b to 9945cab | 2026-12-08 | 23 of 25 findings confirmed and fixed, each repro run again by a skeptic: `--out` keeps a hub's other games (a failed build changes nothing); the CC BY credit's source, license and change note, five 100STYLE sets in 9 lines; hostile visitor files render as one plain item under pandoc, ESC sequences shown as `\u{1b}`; 8 tools' help examples ENOENT → all 22 run in an empty directory; then a final check's 21 problems, 11 fixed (G-E009 no longer leads to overwriting a project's own slash), 10 left as follow-ups; T1 1,422 tests 61.1 s (D154) |
 | F.28 The hosted intake on Cloudflare | done | 0.66.0 | 6f32d6a to dd0a710 and the records' last (#40) | 2026-12-09 | the Worker and D1 in place of the Supabase project; contract suite on `hosted` (the Worker on node:sqlite), the Worker's own suite (sign-in, pairing, keys, the owner by id, 26 racing submits → 20 accepted and 6 refused, paging, the triggers, CORS); the contributor page's sign-in, pairing and revoke in Chromium; on workerd (`wrangler@4.151.2 dev --local`): the migration, submit, paging under every filter, moves, a batch decision, the seven triggers' refusals, the sign-in, pairing and the day's cap of keys; an adversarial review's 21 findings fixed, then the 60 that four rounds re-running each fix found (D156); T0 passes, T1 1,472 passed in 77.6 s, T2 40 of 41 here (three.e2e.ts:169, WebGPU on SwiftShader's fallback, fails the same at main in a worktree: HANDOFF). Not deployed: the owner's account, OAuth app and secrets (D156) |
+| F.29 A page's clips: the complete example bakes what its graph plays | done | 0.66.3 | c0969db (#43) | 2026-12-09 | clips.json: the 4 clips the knight's graph names, 28 KB; the simulation on them read back: no trace difference, all 210 steps' body points the same; `pack --check`: the example on the packages and headless on m3a.js, bit for bit; the manual 7,997 of 8,000 tokens (D159) |
+| F.30 The MCP replies: each surface's calls, the manual's ids, and hints and citations a reader can use | done | 0.66.3 | a381b7e, 964a410, a1015ba, fb6e1df, 3e946a2 (#43) | 2026-12-09 | every example's `next` parses as an MCP and an API call against its tool's schema; `describe KNIGHT/Slash_Hit`: the manual's recipe, its next the compile; no bare placeholder in any example's `next`; no string in the packages' sources names a document an install lacks, but the owner's three; `npx -c "m3a mcp"` in an empty directory: exit 127, `m3a: not found`, no E404, and in the workspace all 22 tools (D160 to D164) |
+| F.31 The library-facing tools: search's order, a pack this install lacks, fix then submit, the queue named | done | 0.66.3 | 4673fe5, 8eefe84, aebc675, e7080c9, 16f83df, e80f93b (#43) | 2026-12-09 | search "walk": MESH2MOTION/Walk, the two Walk_Loops, then Walk_Backwards; "sword slash": the Sword_Attacks first; no pinned query changed; the default pack alone: license.check, describe, metrics and sheet on a STYLE100 clip name the cc-by pack, no credits block; fix then submit: every local gate passes, an older fix's clip refused saying how to mend it; the submit reply names the hosted queue (D165 to D167) |
+| F.32 The motion tools: graph.sim's findings, three's bone names, retarget.apply's verdict | done | 0.66.3 | 8b88bb8, db68836, d8a3a19 (#43) | 2026-12-09 | graph.sim, a sprint-then-stop run on tiny: 16 findings, all whole under `--verbose` (before: the first 12 kept, 5 shown, each cut at 90 characters); Rigify's patch in three's names binds as in the file's; MESH2MOTION/Jog on gen-7 FAIL, was PASS; the run loops' seams are HANDOFF's (D168 to D170) |
 
 ---
 
