@@ -63,8 +63,9 @@ chat and out of every file but the owner's `~/.config/m3a/`.
   `Preview` and `Production` environments (no secrets, no variables) deleted, at the owner's word.
 - **Learned here:** on the owner's box T2 runs with
   `CHROMIUM_PATH=$HOME/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome` (build 1194 isn't there).
-  `three.e2e.ts:169` fails there as in the cloud container, and `capture.e2e.ts`'s first rig (gen-0) fails in the
-  whole run under four workers and passes alone, while CI's T2 passes both: CI's T2 decides. Git has no identity
+  Its SwiftShader is flaky, more so after a restart ("Follow-ups recorded" says how): `three.e2e.ts:169` failed
+  there and then passed, and `capture.e2e.ts` fails, in the whole run or alone. CI's T2 passes both and decides; T2's
+  steps after Playwright run there by hand, as `tools/run/e2e.ts` lists them. Git has no identity
   there: commit as `Claude <noreply@anthropic.com>`, per commit. workerd outlives `npx`'s kill and keeps answering on
   port 8787 over a deleted database (`E_STORE` on every route): stop it (`pkill -f workerd`) before the next run. The
   pinned wrangler and the compatibility date move together (a test holds both). Never run Playwright against
@@ -338,10 +339,13 @@ none of their triggers has fired). Add `ultracode` to the goal to run its WPs in
   way at main (38c6475) in a worktree, alone and in the whole run; the other 40 pass. CI's own browser is not that one,
   and the test is kept as it is (not skipped): it needs a run on the owner's box or a CI T2 to say whether three or the
   browser moved.
-- T2's Playwright on the owner's box (2026-12-09, D158): `capture.e2e.ts`'s first rig (gen-0) fails in the whole run,
-  at main as on the branch, and passes alone (9 of 9): three's WebGL readback (`_clientWaitAsync`) rejects with no
-  reason when SwiftShader's `clientWaitSync` answers `WAIT_FAILED` under four workers. CI passes it. If it should hold
-  there too: capture could turn a reasonless rejection into a `CaptureError` and read back once more.
+- T2's Playwright on the owner's box (2026-12-09): `capture.e2e.ts` fails there, at main as on a branch: in the morning
+  its first rig (gen-0) in the whole run alone, passing alone (9 of 9, D158); after a restart, 1 to 5 of its 9 rigs
+  alone too, with one worker as with four, at main's code as on #43's branch. Three's WebGL readback
+  (`_clientWaitAsync`) rejects with no reason when SwiftShader's `clientWaitSync` answers `WAIT_FAILED`, so the
+  page's catch reads `.message` of `undefined`. `three.e2e.ts:169` (WebGPU) failed there in the morning and passed
+  after the restart. CI passes both. If capture should hold there too: it could turn a reasonless rejection into a
+  `CaptureError` and read back once more.
 - A T2 hang seen once (2026-10-28, #37's 70a2754, a slow runner: Playwright 331 s): `tests/e2e/review.e2e.ts:553`
   ("one card at a time"), at line 410, waited out its 240 s on `__m3a.frame()`, whose readback (three's
   `readRenderTargetPixelsAsync`) never settled after the held clock resumed. The page and the test were unchanged since
